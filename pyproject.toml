@@ -1,0 +1,21 @@
+[project]
+name = "omnisite-ai"
+version = "0.1.0"
+description = "site mult plataforma"
+authors = [
+    {name = "rosembergfg",email = "ferreiragomesrosemberg@gmail.com"}
+]
+license = "mit"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi (>=0.165.0,<0.166.0)",
+    "uvicorn (>=0.55.0,<0.56.0)",
+    "sqlalchemy (>=2.1.9,<3.0.0)",
+    "python-dotenv (>=1.2.4,<2.0.0)",
+    "google-genai (>=3.6.1,<4.0.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
