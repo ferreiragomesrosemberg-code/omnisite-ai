@@ -1,4 +1,5 @@
 import os
+import asyncio
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -8,51 +9,64 @@ class AIService:
         self.api_key = os.getenv("GEMINI_API_KEY", "")
         self.client = None
         
-        # Se houver chave configurada, inicializa o cliente da Google
         if self.api_key:
             try:
                 from google import genai
                 self.client = genai.Client(api_key=self.api_key)
+                print("✅ Cliente Google Gemini inicializado com sucesso!")
             except Exception as e:
                 print(f"[Aviso] Falha ao iniciar cliente Gemini: {e}")
+        else:
+            print("[Aviso] GEMINI_API_KEY não encontrada no arquivo .env. Rodando em modo demonstração.")
 
     async def generate_reply(self, company_name: str, company_rules: str, user_message: str) -> str:
-        """Gera resposta assíncrona da IA com base nas regras exclusivas da empresa."""
+        """Gera resposta com IA real baseada no contexto da empresa."""
         
-        # 1. Montamos o Prompt do Sistema com a identidade da empresa
         system_prompt = f"""
-Você é o atendente virtual inteligente da empresa '{company_name}'.
-Seu objetivo é atender os clientes de forma educada, prestativa e objetiva.
+Você é o atendente virtual inteligente e prestativo da empresa '{company_name}'.
+Seu objetivo é tirar dúvidas de clientes sobre produtos, serviços, horários e atendimento.
 
-REGRAS DE ATENDIMENTO E INFORMAÇÕES DA EMPRESA:
+INFORMAÇÕES E REGRAS DA EMPRESA:
 {company_rules}
 
-INSTRUÇÕES IMPORTANTES:
-- Siga estritamente as regras e o tom de voz da empresa acima.
-- Se o cliente perguntar algo que não está nas regras ou que você não saiba, recomende gentilmente que ele entre em contato diretamente pelo telefone ou WhatsApp da empresa.
-- Não invente preços ou prazos não especificados.
+REGRAS DE CONDUTA:
+1. Responda em português com tom educado, acolhedor e compatível com a empresa.
+2. Baseie-se apenas nas informações e regras acima.
+3. Se perguntarem algo que não foi informado nas regras, oriente o cliente a chamar pelo WhatsApp ou telefone da empresa.
+4. Seja conciso e direto ao ponto.
 """
 
-        # 2. Se temos o cliente Gemini configurado, chamamos a IA
+        # Se houver cliente configurado com chave, usa a IA real
         if self.client:
-            try:
-                full_prompt = f"{system_prompt}\n\nMensagem do cliente: {user_message}\nResposta:"
-                # Chamada assíncrona para a API do Gemini
-                response = await self.client.aio.models.generate_content(
-                    model="gemini-2.5-flash",
-                    contents=full_prompt,
-                )
-                if response and response.text:
-                    return response.text.strip()
-            except Exception as err:
-                return f"Desculpe, tive uma instabilidade momentânea ({err}). Por favor, tente novamente ou use nosso WhatsApp!"
+            prompt_completo = f"{system_prompt}\n\nDúvida do cliente: {user_message}\nResposta:"
+            
+            # Modelos comprovadamente ativos na sua conta (priorizando os mais rápidos e livres de fila)
+            models_to_try = [
+                "gemini-2.5-flash-lite",
+                "gemini-3.1-flash-lite",
+                "gemini-2.5-flash"
+            ]
+            
+            for model_name in models_to_try:
+                try:
+                    response = await self.client.aio.models.generate_content(
+                        model=model_name,
+                        contents=prompt_completo,
+                    )
+                    if response and response.text:
+                        return response.text.strip()
+                except Exception as err:
+                    print(f"[Aviso] Modelo {model_name} ocupado: {err}. Tentando o próximo...")
+                    continue
 
-        # 3. Resposta de Demonstração (Fallback quando não há chave no .env)
+            return "Nosso atendente virtual está com alta demanda momentânea. Por favor, tente novamente em alguns segundos ou chame no nosso WhatsApp!"
+
+        # Fallback de demonstração
         return (
-            f"Olá! Sou o atendente virtual da {company_name}. "
+            f"[Modo Demonstração] Olá! Sou o atendente da {company_name}. "
             f"Recebi sua pergunta: \"{user_message}\". "
-            "(Modo Demonstração: configure sua GEMINI_API_KEY no arquivo .env para respostas da IA real!)"
+            "Configure sua GEMINI_API_KEY no arquivo .env para respostas da IA real!"
         )
 
-# Instância única do serviço para ser usada nas rotas
+# Instância exportada para as rotas usarem
 ai_service = AIService()
