@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OmniSite AI - Demonstração Multi-tenant</title>
-  <!-- Tailwind CSS para estilização rápida e moderna -->
+  <title>OmniSite AI - Vitrine Comercial</title>
+  <!-- Tailwind CSS para estilização moderna -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- FontAwesome para ícones -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
 </head>
 <body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col justify-between">
 
-  <!-- BARRA DE SIMULAÇÃO MULTI-TENANT (Troca de Domínio/Empresa) -->
-  <div class="bg-slate-900 text-white px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-50 shadow-md">
+  <!-- BARRA DE SIMULAÇÃO MULTI-TENANT (Ocultada automaticamente se for link direto do cliente!) -->
+  <div id="simulator-bar" class="bg-slate-900 text-white px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-50 shadow-md">
     <div class="flex items-center gap-2 text-sm">
       <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
       <span class="font-bold text-slate-200">OmniSite AI</span>
@@ -21,7 +21,7 @@
     <div class="flex items-center gap-3">
       <label class="text-xs text-slate-300 font-medium">Acessando como:</label>
       <select id="company-selector" onchange="changeCompany(this.value)" class="bg-slate-800 text-white text-sm font-semibold px-3 py-1.5 rounded-lg border border-slate-700 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
-        <option value="">Carregando empresas do banco...</option>
+        <option value="">Carregando empresas...</option>
       </select>
       <a href="admin.html" class="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 shadow transition">
         <i class="fa-solid fa-gear"></i> Painel Admin
@@ -29,8 +29,8 @@
     </div>
   </div>
 
-  <!-- NAVBAR DA EMPRESA -->
-  <header class="bg-white border-b border-slate-200 sticky top-12 z-40 shadow-sm">
+  <!-- NAVBAR DA EMPRESA (Fixa no topo) -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
     <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
       <div class="flex items-center gap-3">
         <div id="company-icon-box" class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-lg shadow">
@@ -39,7 +39,7 @@
         <span id="nav-company-name" class="font-extrabold text-xl text-slate-900 tracking-tight">Carregando...</span>
       </div>
       <nav class="flex items-center gap-6 text-sm font-medium text-slate-600">
-        <a href="#services" class="hover:text-blue-600 transition">Serviços</a>
+        <a href="#services" class="hover:text-blue-600 transition">Produtos & Serviços</a>
         <button onclick="toggleChat()" class="bg-slate-900 hover:opacity-90 text-white px-4 py-2 rounded-lg font-semibold flex items-center gap-2 shadow-sm transition">
           <i class="fa-solid fa-robot"></i> Falar com Atendente IA
         </button>
@@ -50,18 +50,15 @@
   <!-- HERO SECTION -->
   <main class="flex-1">
     <section class="max-w-6xl mx-auto px-4 py-16 text-center">
-      <div class="inline-flex items-center gap-2 px-3 py-1 bg-slate-100 border border-slate-200 rounded-full text-slate-700 text-xs font-semibold mb-4">
-        <i class="fa-solid fa-server text-blue-600"></i> Endpoint ativo: <code id="current-endpoint" class="text-blue-600 font-mono">/api/companies/...</code>
-      </div>
       <h1 id="hero-title" class="text-4xl md:text-6xl font-extrabold text-slate-900 mb-6 tracking-tight">
         Carregando informações...
       </h1>
       <p id="hero-tagline" class="text-lg md:text-xl text-slate-600 max-w-2xl mx-auto mb-8">
-        Buscando dados no banco de dados assíncrono...
+        Conectando com nossa base de dados...
       </p>
       <div class="flex justify-center gap-4">
         <a href="#services" class="bg-slate-900 hover:opacity-90 text-white px-6 py-3 rounded-xl font-medium shadow transition">
-          Conhecer Serviços
+          Ver Cardápio / Serviços
         </a>
         <button onclick="toggleChat()" class="bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 px-6 py-3 rounded-xl font-medium shadow-sm transition flex items-center gap-2">
           <i class="fa-solid fa-comment-dots text-slate-700"></i> Tirar Dúvidas
@@ -90,11 +87,11 @@
       </div>
     </section>
 
-    <!-- LISTA DE SERVIÇOS (Dinamica) -->
+    <!-- LISTA DE SERVIÇOS / PRODUTOS -->
     <section id="services" class="max-w-6xl mx-auto px-4 py-8">
       <div class="text-center mb-10">
-        <h2 class="text-2xl md:text-3xl font-bold text-slate-900">Nossos Serviços</h2>
-        <p class="text-slate-500 text-sm mt-1">Dados recuperados em tempo real do banco de dados relacional.</p>
+        <h2 class="text-2xl md:text-3xl font-bold text-slate-900">Nossos Produtos & Serviços</h2>
+        <p class="text-slate-500 text-sm mt-1">Confira nossas opções e faça seu pedido pelo WhatsApp ou tire dúvidas com nossa IA.</p>
       </div>
       <div id="services-grid" class="grid md:grid-cols-3 gap-6"></div>
     </section>
@@ -116,19 +113,19 @@
           <div>
             <h4 id="chat-title" class="font-bold text-sm">Atendente Virtual</h4>
             <span class="text-xs text-emerald-400 flex items-center gap-1">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block animate-ping"></span> Online
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block animate-ping"></span> Online com Gemini
             </span>
           </div>
         </div>
         <button onclick="toggleChat()" class="text-white/80 hover:text-white text-lg">&times;</button>
       </div>
 
-      <!-- Caixa de Mensagens -->
+      <!-- Mensagens -->
       <div id="chat-messages" class="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50 text-sm"></div>
 
-      <!-- Formulário de Envio -->
+      <!-- Envio -->
       <form onsubmit="sendChatMessage(event)" class="p-3 bg-white border-t border-slate-200 flex gap-2">
-        <input type="text" id="chat-input" placeholder="Faça uma pergunta sobre a empresa..." required class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-slate-900 outline-none" />
+        <input type="text" id="chat-input" placeholder="Pergunte sobre cardápio, horários..." required class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-slate-900 outline-none" />
         <button type="submit" class="bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:opacity-90 transition">
           <i class="fa-solid fa-paper-plane"></i>
         </button>
@@ -137,15 +134,31 @@
   </div>
 
   <footer class="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500">
-    OmniSite AI • Sistema Multi-tenant com FastAPI, SQLite & Google Gemini
+    <span id="footer-company-name">Empresa</span> • Atendimento com Inteligência Artificial
   </footer>
 
-  <!-- SCRIPT DE INTEGRAÇÃO COM A API FASTAPI -->
+  <!-- SCRIPT DINÂMICO MULTI-TENANT -->
   <script>
     const API_BASE_URL = "http://127.0.0.1:8000/api";
     let activeSlug = "";
 
-    // 1. Busca todas as empresas cadastradas no banco para preencher o seletor do topo
+    // 1. Inicialização: Verifica se o link veio com ?empresa=nome-da-empresa
+    async function initApp() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const directSlug = urlParams.get("empresa");
+
+      if (directSlug) {
+        // MODO EXCLUSIVO DO CLIENTE: Oculta a barra de simulação do topo!
+        document.getElementById("simulator-bar").classList.add("hidden");
+        activeSlug = directSlug;
+        fetchCompanyData(directSlug);
+      } else {
+        // MODO DEMONSTRAÇÃO / ADMINISTRADOR: Carrega todas as empresas no seletor
+        loadCompaniesSelector();
+      }
+    }
+
+    // Busca todas as empresas para preencher o seletor no modo demo
     async function loadCompaniesSelector() {
       try {
         const res = await fetch(`${API_BASE_URL}/companies/`);
@@ -162,31 +175,29 @@
           selector.appendChild(opt);
         });
 
-        // Carrega a primeira empresa por padrão
         if (companies.length > 0) {
           fetchCompanyData(companies[0].slug);
-        } else {
-          document.getElementById("hero-title").innerText = "Nenhuma empresa cadastrada";
-          document.getElementById("hero-tagline").innerHTML = `Cadastre uma empresa no <a href="admin.html" class="text-blue-600 underline">Painel Admin</a>!`;
         }
       } catch (e) {
         console.error("Erro ao carregar empresas:", e);
-        document.getElementById("hero-tagline").innerHTML = `<span class="text-rose-600 font-semibold">Aviso: Não foi possível conectar ao backend em http://127.0.0.1:8000. Verifique se o Uvicorn está rodando!</span>`;
       }
     }
 
-    // 2. Carrega os dados específicos da empresa selecionada via GET /api/companies/{slug}
+    // Carrega os dados da empresa selecionada
     async function fetchCompanyData(slug) {
       activeSlug = slug;
-      document.getElementById("current-endpoint").innerText = `/api/companies/${slug}`;
 
       try {
         const response = await fetch(`${API_BASE_URL}/companies/${slug}`);
-        if (!response.ok) throw new Error("Erro ao consultar a API.");
+        if (!response.ok) throw new Error("Empresa não encontrada.");
         const company = await response.json();
 
-        // Preenche os dados no HTML
+        // Atualiza título da aba do navegador
+        document.title = `${company.name} - Site Oficial`;
+
+        // Preenche textos no HTML
         document.getElementById("nav-company-name").innerText = company.name;
+        document.getElementById("footer-company-name").innerText = company.name;
         document.getElementById("hero-title").innerText = company.name;
         document.getElementById("hero-tagline").innerText = company.tagline || "Soluções completas com atendimento inteligente.";
         document.getElementById("company-hours").innerText = company.hours || "Consulte nossos horários";
@@ -194,19 +205,20 @@
         document.getElementById("company-address").innerText = company.address || "Atendimento online";
         document.getElementById("chat-title").innerText = `Atendente: ${company.name}`;
 
-        // Altera o ícone de acordo com o nome/segmento
+        // Altera ícone pelo segmento
         const icon = document.getElementById("company-icon");
-        if (slug.includes("barbearia")) {
+        const lowerSlug = slug.toLowerCase();
+        if (lowerSlug.includes("barbearia")) {
           icon.className = "fa-solid fa-scissors";
-        } else if (slug.includes("clinica") || slug.includes("odonto") || slug.includes("saude")) {
+        } else if (lowerSlug.includes("clinica") || lowerSlug.includes("odonto")) {
           icon.className = "fa-solid fa-tooth";
-        } else if (slug.includes("pizza") || slug.includes("burger") || slug.includes("restaurante")) {
-          icon.className = "fa-solid fa-pizza-slice";
+        } else if (lowerSlug.includes("espeto") || lowerSlug.includes("espetaria") || lowerSlug.includes("pizza") || lowerSlug.includes("burger")) {
+          icon.className = "fa-solid fa-utensils";
         } else {
           icon.className = "fa-solid fa-store";
         }
 
-        // Renderiza os serviços na grade
+        // Renderiza serviços / produtos
         const servicesGrid = document.getElementById("services-grid");
         servicesGrid.innerHTML = "";
         
@@ -223,11 +235,8 @@
             `;
             servicesGrid.appendChild(card);
           });
-        } else {
-          servicesGrid.innerHTML = `<p class="col-span-3 text-slate-400 italic">Nenhum serviço cadastrado ainda para esta empresa.</p>`;
         }
 
-        // Reinicia a janela do chat com a mensagem de boas-vindas daquela empresa
         resetChatWelcome(company.name);
 
       } catch (err) {
@@ -236,9 +245,7 @@
     }
 
     function changeCompany(newSlug) {
-      if (newSlug) {
-        fetchCompanyData(newSlug);
-      }
+      if (newSlug) fetchCompanyData(newSlug);
     }
 
     function toggleChat() {
@@ -258,7 +265,7 @@
       `;
     }
 
-    // 3. Envia mensagem para a IA via POST /api/companies/{slug}/chat
+    // Envio para a IA
     async function sendChatMessage(e) {
       e.preventDefault();
       const input = document.getElementById("chat-input");
@@ -267,7 +274,6 @@
 
       const chatBox = document.getElementById("chat-messages");
 
-      // Adiciona o balão do usuário
       const userMsg = document.createElement("div");
       userMsg.className = "bg-slate-900 text-white p-3 rounded-xl rounded-tr-none ml-auto max-w-[85%] shadow-sm";
       userMsg.innerText = userText;
@@ -275,7 +281,6 @@
       input.value = "";
       chatBox.scrollTop = chatBox.scrollHeight;
 
-      // Adiciona o indicador de carregamento
       const botMsg = document.createElement("div");
       botMsg.className = "bg-white border border-slate-200 p-3 rounded-xl rounded-tl-none text-slate-500 max-w-[85%] shadow-sm italic";
       botMsg.innerText = "Pensando...";
@@ -297,8 +302,7 @@
       chatBox.scrollTop = chatBox.scrollHeight;
     }
 
-    // Inicializa carregando dinamicamente a lista de empresas do banco
-    window.addEventListener("DOMContentLoaded", loadCompaniesSelector);
+    window.addEventListener("DOMContentLoaded", initApp);
   </script>
 </body>
 </html>
