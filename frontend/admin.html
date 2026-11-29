@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniSite AI - Painel Administrativo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+</head>
+<body class="bg-slate-100 font-sans text-slate-800 antialiased min-h-screen flex flex-col md:flex-row">
+
+  <!-- BARRA LATERAL (SIDEBAR) -->
+  <aside class="w-full md:w-64 bg-slate-900 text-white flex flex-col justify-between p-6 shadow-xl shrink-0">
+    <div>
+      <!-- Logo do Sistema -->
+      <div class="flex items-center gap-3 mb-8">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-xl shadow">
+          <i class="fa-solid fa-layer-group"></i>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-lg leading-tight tracking-tight">OmniSite AI</h1>
+          <span class="text-xs text-slate-400">Painel do Parceiro</span>
+        </div>
+      </div>
+
+      <!-- Links de Navegação -->
+      <nav class="space-y-2">
+        <a href="#cadastro" class="flex items-center gap-3 px-4 py-3 rounded-xl bg-blue-600 text-white font-medium shadow-sm transition">
+          <i class="fa-solid fa-plus-circle"></i> Cadastrar Empresa
+        </a>
+        <a href="#lista" onclick="loadCompanyList()" class="flex items-center gap-3 px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium transition">
+          <i class="fa-solid fa-building"></i> Empresas Ativas
+        </a>
+        <a href="index.html" target="_blank" class="flex items-center gap-3 px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium transition">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i> Ver Site Público
+        </a>
+      </nav>
+    </div>
+
+    <!-- Rodapé da Sidebar -->
+    <div class="pt-6 border-t border-slate-800 text-xs text-slate-400">
+      <p class="font-semibold text-slate-300">Modo Administrador</p>
+      <p class="text-[11px] text-emerald-400 mt-1">● Conectado à API FastAPI</p>
+    </div>
+  </aside>
+
+  <!-- ÁREA DE CONTEÚDO PRINCIPAL (DASHBOARD) -->
+  <main class="flex-1 p-6 md:p-10 max-w-5xl overflow-y-auto">
+
+    <!-- CABEÇALHO DO DASHBOARD -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+      <div>
+        <h2 class="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">Cadastrar Nova Empresa</h2>
+        <p class="text-sm text-slate-500 mt-1">Crie um site institucional completo com atendente de IA em segundos.</p>
+      </div>
+      <a href="index.html" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition">
+        <i class="fa-solid fa-globe text-blue-600"></i> Abrir Vitrine
+      </a>
+    </div>
+
+    <!-- FORMULÁRIO COMERCIAL DE CADASTRO -->
+    <form onsubmit="handleCreateCompany(event)" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      
+      <!-- SEÇÃO 1: DADOS BÁSICOS -->
+      <div class="p-6 md:p-8 border-b border-slate-200">
+        <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2 mb-4">
+          <i class="fa-solid fa-id-card text-blue-600"></i> Informações da Empresa
+        </h3>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-2">Nome Comercial</label>
+            <input type="text" id="name" required placeholder="Ex: Pizzaria Forno & Lenha" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm transition" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-2">Slug / Link do Site (Único)</label>
+            <div class="flex items-center">
+              <span class="px-3 py-2.5 bg-slate-100 border border-r-0 border-slate-300 rounded-l-xl text-xs text-slate-500">omnisite.ai/</span>
+              <input type="text" id="slug" required placeholder="pizzaria-forno" class="w-full px-4 py-2.5 rounded-r-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm transition" />
+            </div>
+            <p class="text-[11px] text-slate-400 mt-1">Sem espaços ou acentos (use hífens).</p>
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-2">Slogan / Descrição Rápida</label>
+            <input type="text" id="tagline" placeholder="Ex: Pizzas artesanais crocantes assadas na lenha com entrega rápida." class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm transition" />
+          </div>
+        </div>
+      </div>
+
+      <!-- SEÇÃO 2: CONTATOS E LOCALIZAÇÃO -->
+      <div class="p-6 md:p-8 border-b border-slate-200 bg-slate-50/50">
+        <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2 mb-4">
+          <i class="fa-solid fa-address-book text-emerald-600"></i> Atendimento & Contatos
+        </h3>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-2">WhatsApp / Telefone</label>
+            <input type="text" id="phone" placeholder="(11) 99999-8888" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm transition" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-2">E-mail</label>
+            <input type="email" id="email" placeholder="contato@pizzariaforno.com" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm transition" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-2">Horário de Funcionamento</label>
+            <input type="text" id="hours" placeholder="Terça a Domingo das 18h às 23h30" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm transition" />
+          </div>
+
+          <div class="md:col-span-3">
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-2">Endereço Físico</label>
+            <input type="text" id="address" placeholder="Rua das Flores, 123 - Centro" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm transition" />
+          </div>
+        </div>
+      </div>
+
+      <!-- SEÇÃO 3: TREINAMENTO DA INTELIGÊNCIA ARTIFICIAL -->
+      <div class="p-6 md:p-8 border-b border-slate-200">
+        <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2 mb-2">
+          <i class="fa-solid fa-brain text-purple-600"></i> Regras & Personalidade da IA
+        </h3>
+        <p class="text-xs text-slate-500 mb-4">Escreva em português claro como o atendente virtual deve falar e responder os clientes.</p>
+
+        <textarea id="ai_prompt_context" rows="4" placeholder="Exemplo:
+- Somos uma pizzaria artesanal com entrega e salão.
+- Entregamos em um raio de até 7km com taxa fixa de R$ 8.
+- Não aceitamos cheques. Aceitamos Pix, cartões e dinheiro.
+- Responda de forma alegre e apetitosa convidando a fazer o pedido!" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-purple-500 outline-none text-sm transition font-mono"></textarea>
+      </div>
+
+      <!-- SEÇÃO 4: SERVIÇOS OU PRODUTOS -->
+      <div class="p-6 md:p-8 border-b border-slate-200 bg-slate-50/50">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-list-check text-amber-600"></i> Serviços ou Produtos Principais
+          </h3>
+          <button type="button" onclick="addServiceRow()" class="text-xs bg-slate-900 hover:opacity-90 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 transition">
+            <i class="fa-solid fa-plus"></i> Adicionar Mais
+          </button>
+        </div>
+
+        <div id="services-container" class="space-y-3">
+          <div class="flex gap-3 service-item">
+            <input type="text" placeholder="Nome do Serviço (ex: Pizza Família Calabresa)" required class="service-title flex-1 px-4 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500" />
+            <input type="text" placeholder="Breve descrição ou preço" class="service-desc flex-1 px-4 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+      </div>
+
+      <!-- BOTÃO DE SALVAR -->
+      <div class="p-6 md:p-8 bg-slate-50 flex items-center justify-between">
+        <span id="feedback-msg" class="text-sm font-semibold hidden"></span>
+        <button type="submit" id="btn-save" class="ml-auto bg-blue-600 hover:bg-blue-700 text-white font-bold px-8 py-3 rounded-xl shadow-lg hover:shadow-xl transition flex items-center gap-2">
+          <i class="fa-solid fa-save"></i> Publicar Empresa no Sistema
+        </button>
+      </div>
+    </form>
+  </main>
+
+  <!-- JAVASCRIPT DO DASHBOARD -->
+  <script>
+    const API_URL = "http://127.0.0.1:8000/api/companies/";
+
+    // Adiciona uma nova linha de serviço dinamicamente
+    function addServiceRow() {
+      const container = document.getElementById("services-container");
+      const row = document.createElement("div");
+      row.className = "flex gap-3 service-item";
+      row.innerHTML = `
+        <input type="text" placeholder="Nome do Serviço" required class="service-title flex-1 px-4 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500" />
+        <input type="text" placeholder="Breve descrição ou preço" class="service-desc flex-1 px-4 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500" />
+        <button type="button" onclick="this.parentElement.remove()" class="text-rose-500 hover:text-rose-700 px-2 font-bold">&times;</button>
+      `;
+      container.appendChild(row);
+    }
+
+    // Envia o formulário completo para a API via POST assíncrono
+    async function handleCreateCompany(e) {
+      e.preventDefault();
+      const btn = document.getElementById("btn-save");
+      const feedback = document.getElementById("feedback-msg");
+
+      btn.disabled = true;
+      btn.innerText = "Salvando no Banco...";
+      feedback.className = "text-sm font-semibold text-slate-500 block";
+      feedback.innerText = "Gravando registros de forma assíncrona...";
+
+      // Monta lista de serviços
+      const serviceRows = document.querySelectorAll(".service-item");
+      const services = [];
+      serviceRows.forEach(row => {
+        const title = row.querySelector(".service-title").value.trim();
+        const description = row.querySelector(".service-desc").value.trim();
+        if (title) services.push({ title, description });
+      });
+
+      const payload = {
+        name: document.getElementById("name").value.trim(),
+        slug: document.getElementById("slug").value.trim().toLowerCase(),
+        tagline: document.getElementById("tagline").value.trim(),
+        phone: document.getElementById("phone").value.trim(),
+        email: document.getElementById("email").value.trim(),
+        hours: document.getElementById("hours").value.trim(),
+        address: document.getElementById("address").value.trim(),
+        ai_prompt_context: document.getElementById("ai_prompt_context").value.trim(),
+        services: services
+      };
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.detail || "Erro ao salvar empresa.");
+        }
+
+        feedback.className = "text-sm font-semibold text-emerald-600 block";
+        feedback.innerHTML = `✅ <b>${data.name}</b> cadastrada com sucesso! Abrindo site...`;
+
+        setTimeout(() => {
+          window.location.href = `index.html`;
+        }, 1500);
+
+      } catch (err) {
+        feedback.className = "text-sm font-semibold text-rose-600 block";
+        feedback.innerText = `Erro: ${err.message}`;
+        btn.disabled = false;
+        btn.innerHTML = `<i class="fa-solid fa-save mr-2"></i> Tentar Novamente`;
+      }
+    }
+  </script>
+</body>
+</html>

@@ -33,3 +33,22 @@ class ChatRequest(BaseModel):
 # Formato da resposta que o atendente de IA devolve
 class ChatResponse(BaseModel):
     reply: str
+
+# Adicione isso no final de app/schemas.py:
+
+class ServiceCreate(BaseModel):
+    title: str
+    description: str
+
+class CompanyCreate(BaseModel):
+    slug: str
+    name: str
+    tagline: str = ""
+    primary_color: str = "blue"
+    email: str = ""
+    phone: str = ""
+    address: str = ""
+    hours: str = ""
+    ai_prompt_context: str = ""
+    services: List[ServiceCreate] = []
+    
