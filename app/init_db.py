@@ -1,47 +1,49 @@
 import asyncio
-from sqlalchemy import select
+from sqlalchemy import select, text
 from app.database import engine, Base, AsyncSessionLocal
 from app.models import Company, Service, User
 from app.security import get_password_hash
 
+async def migrate_columns(conn):
+    """Adiciona colunas novas no SQLite caso o banco já exista, sem perder dados."""
+    migrations = {
+        "companies": [
+            ("font_family", "VARCHAR(30) DEFAULT 'sans'"),
+            ("section_title", "VARCHAR(60) DEFAULT 'Nossos Produtos & Serviços'"),
+            ("logo_url", "VARCHAR(300) DEFAULT ''"),
+            ("banner_url", "VARCHAR(300) DEFAULT ''"),
+            ("video_url", "VARCHAR(300) DEFAULT ''"),
+        ],
+        "services": [
+            ("price", "VARCHAR(40) DEFAULT ''"),
+            ("image_url", "VARCHAR(300) DEFAULT ''"),
+        ]
+    }
+    for table, cols in migrations.items():
+        res = await conn.execute(text(f"PRAGMA table_info({table})"))
+        existing = {row[1] for row in res.fetchall()}
+        for col_name, col_def in cols:
+            if col_name not in existing:
+                await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}"))
+
 async def init_db():
-    # Cria as tabelas se não existirem (incluindo a nova tabela users)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await migrate_columns(conn)
 
     async with AsyncSessionLocal() as session:
-        # 1. Verifica se já existem usuários cadastrados
         user_res = await session.execute(select(User))
         existing_users = user_res.scalars().all()
 
         if not existing_users:
-            print("Criando usuários de demonstração e o Super Admin...")
-
-            # 👑 1. VOCÊ: O Super Administrador com acesso total à plataforma
             super_admin = User(
                 email="admin@omnisite.com",
-                hashed_password=get_password_hash("admin123"), # Senha criptografada
+                hashed_password=get_password_hash("admin123"),
                 role="admin",
                 company_id=None
             )
             session.add(super_admin)
-
-            # 2. Busca a empresa Espetaria se existir para criar o login do dono dela
-            comp_res = await session.execute(select(Company).where(Company.slug == "espetaria"))
-            espetaria = comp_res.scalar_one_or_none()
-
-            if espetaria:
-                # 🍢 2. O DONO DO CLIENTE: Acesso restrito apenas à Espetos&CIA
-                owner_espetos = User(
-                    email="dono@espetoscia.com",
-                    hashed_password=get_password_hash("espeto123"),
-                    role="owner",
-                    company_id=espetaria.id
-                )
-                session.add(owner_espetos)
-
             await session.commit()
-            print("✅ Usuários criados com sucesso: admin@omnisite.com e dono@espetoscia.com!")
 
 if __name__ == "__main__":
     asyncio.run(init_db())

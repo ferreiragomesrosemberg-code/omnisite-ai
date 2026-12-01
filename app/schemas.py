@@ -1,22 +1,27 @@
 from pydantic import BaseModel
 from typing import List, Optional
 
-# Formato de saída de um Serviço
 class ServiceSchema(BaseModel):
     id: int
     title: str
     description: str
+    price: str = ""
+    image_url: str = ""
 
     class Config:
         from_attributes = True
 
-# Formato de saída de uma Empresa completa (com lista de serviços inclusa)
 class CompanySchema(BaseModel):
     id: int
     slug: str
     name: str
     tagline: str
     primary_color: str
+    font_family: str = "sans"
+    section_title: str = "Nossos Produtos & Serviços"
+    logo_url: str = ""
+    banner_url: str = ""
+    video_url: str = ""
     email: str
     phone: str
     address: str
@@ -26,23 +31,31 @@ class CompanySchema(BaseModel):
     class Config:
         from_attributes = True
 
-# Formato da mensagem que o visitante do site envia no chat
+class CompanyAdminSchema(CompanySchema):
+    ai_prompt_context: str = ""
+
 class ChatRequest(BaseModel):
     message: str
 
-# Formato da resposta que o atendente de IA devolve
 class ChatResponse(BaseModel):
     reply: str
 
 class ServiceCreate(BaseModel):
     title: str
-    description: str
+    description: str = ""
+    price: str = ""
+    image_url: str = ""
 
 class CompanyCreate(BaseModel):
     slug: str
     name: str
     tagline: str = ""
     primary_color: str = "blue"
+    font_family: str = "sans"
+    section_title: str = "Nossos Produtos & Serviços"
+    logo_url: str = ""
+    banner_url: str = ""
+    video_url: str = ""
     email: str = ""
     phone: str = ""
     address: str = ""
@@ -50,11 +63,26 @@ class CompanyCreate(BaseModel):
     ai_prompt_context: str = ""
     services: List[ServiceCreate] = []
 
-# Schemas para o CRUD de Usuários
+class CompanyUpdate(BaseModel):
+    name: Optional[str] = None
+    tagline: Optional[str] = None
+    primary_color: Optional[str] = None
+    font_family: Optional[str] = None
+    section_title: Optional[str] = None
+    logo_url: Optional[str] = None
+    banner_url: Optional[str] = None
+    video_url: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    hours: Optional[str] = None
+    ai_prompt_context: Optional[str] = None
+    services: Optional[List[ServiceCreate]] = None
+
 class UserCreate(BaseModel):
     email: str
     password: str
-    role: str = "owner"  # "admin" (Você) ou "owner" (Dono da empresa)
+    role: str = "owner"
     company_id: Optional[int] = None
 
 class UserUpdate(BaseModel):
@@ -73,14 +101,3 @@ class UserOut(BaseModel):
 
     class Config:
         from_attributes = True
-
-class CompanyUpdate(BaseModel):
-    name: Optional[str] = None
-    tagline: Optional[str] = None
-    primary_color: Optional[str] = None
-    email: Optional[str] = None
-    phone: Optional[str] = None
-    address: Optional[str] = None
-    hours: Optional[str] = None
-    ai_prompt_context: Optional[str] = None
-    services: Optional[List[ServiceCreate]] = None

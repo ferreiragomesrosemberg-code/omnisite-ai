@@ -5,7 +5,7 @@ from typing import List
 
 from app.database import get_db
 from app.models import Company, Service, User
-from app.schemas import CompanySchema, CompanyCreate, CompanyUpdate
+from app.schemas import CompanySchema, CompanyAdminSchema, CompanyCreate, CompanyUpdate
 from app.routers.auth import get_current_user, require_admin
 
 router = APIRouter(prefix="/companies", tags=["Empresas Multi-tenant"])
@@ -21,12 +21,29 @@ async def get_company(slug: str, db: AsyncSession = Depends(get_db)):
     """Busca os dados de uma empresa específica pelo seu slug (público para a vitrine)."""
     result = await db.execute(select(Company).where(Company.slug == slug))
     company = result.scalar_one_or_none()
-    
+
     if not company:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Empresa com identificador '{slug}' não foi encontrada."
         )
+    return company
+
+@router.get("/{slug}/admin", response_model=CompanyAdminSchema)
+async def get_company_for_admin(
+    slug: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Retorna todos os dados da empresa (incluindo prompt da IA) para edição autenticada."""
+    result = await db.execute(select(Company).where(Company.slug == slug))
+    company = result.scalar_one_or_none()
+    if not company:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
+
+    if current_user.role != "admin" and current_user.company_id != company.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso negado.")
+
     return company
 
 @router.post("/", response_model=CompanySchema, status_code=status.HTTP_201_CREATED)
@@ -48,6 +65,11 @@ async def create_company(
         name=payload.name,
         tagline=payload.tagline,
         primary_color=payload.primary_color,
+        font_family=payload.font_family,
+        section_title=payload.section_title,
+        logo_url=payload.logo_url,
+        banner_url=payload.banner_url,
+        video_url=payload.video_url,
         email=payload.email,
         phone=payload.phone,
         address=payload.address,
@@ -56,7 +78,9 @@ async def create_company(
     )
 
     for s in payload.services:
-        new_company.services.append(Service(title=s.title, description=s.description))
+        new_company.services.append(
+            Service(title=s.title, description=s.description, price=s.price, image_url=s.image_url)
+        )
 
     db.add(new_company)
     await db.commit()
@@ -70,13 +94,12 @@ async def update_company(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Atualiza dados e serviços da empresa (Admin edita qualquer uma; Dono só a sua)."""
+    """Atualiza dados, personalização visual e serviços da empresa."""
     result = await db.execute(select(Company).where(Company.slug == slug))
     company = result.scalar_one_or_none()
     if not company:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
 
-    # Regra de ouro Multi-tenant: dono só edita a própria empresa
     if current_user.role != "admin" and current_user.company_id != company.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -89,6 +112,16 @@ async def update_company(
         company.tagline = payload.tagline
     if payload.primary_color is not None:
         company.primary_color = payload.primary_color
+    if payload.font_family is not None:
+        company.font_family = payload.font_family
+    if payload.section_title is not None:
+        company.section_title = payload.section_title
+    if payload.logo_url is not None:
+        company.logo_url = payload.logo_url
+    if payload.banner_url is not None:
+        company.banner_url = payload.banner_url
+    if payload.video_url is not None:
+        company.video_url = payload.video_url
     if payload.email is not None:
         company.email = payload.email
     if payload.phone is not None:
@@ -100,11 +133,12 @@ async def update_company(
     if payload.ai_prompt_context is not None:
         company.ai_prompt_context = payload.ai_prompt_context
 
-    # Se enviou uma nova lista de serviços, substitui os antigos pelos novos
     if payload.services is not None:
         company.services.clear()
         for s in payload.services:
-            company.services.append(Service(title=s.title, description=s.description))
+            company.services.append(
+                Service(title=s.title, description=s.description, price=s.price, image_url=s.image_url)
+            )
 
     await db.commit()
     await db.refresh(company)
