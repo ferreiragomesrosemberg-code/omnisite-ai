@@ -1,0 +1,229 @@
+import { useState, useEffect } from "react";
+import { useParams, Link } from "react-router-dom";
+import { Clock, Phone, MapPin, Store, Settings } from "lucide-react";
+import { fetchCompanies, fetchCompanyBySlug } from "../services/api";
+import ServiceCard from "../components/ServiceCard";
+import ChatWidget from "../components/ChatWidget";
+
+const COLOR_MAP = {
+  blue:    { bg: "bg-blue-600",    badge: "bg-blue-50 text-blue-700" },
+  emerald: { bg: "bg-emerald-600", badge: "bg-emerald-50 text-emerald-700" },
+  amber:   { bg: "bg-amber-600",   badge: "bg-amber-50 text-amber-800" },
+  rose:    { bg: "bg-rose-600",    badge: "bg-rose-50 text-rose-700" },
+  purple:  { bg: "bg-purple-600",  badge: "bg-purple-50 text-purple-700" },
+  slate:   { bg: "bg-slate-900",   badge: "bg-slate-100 text-slate-800" },
+};
+
+const FONT_MAP = {
+  sans: "font-sans",
+  serif: "font-serif",
+  mono: "font-mono",
+};
+
+function getYoutubeEmbedUrl(url) {
+  if (!url) return null;
+  if (url.includes("youtube.com/watch?v=")) {
+    const id = url.split("v=")[1].split("&")[0];
+    return `https://www.youtube.com/embed/${id}`;
+  }
+  if (url.includes("youtu.be/")) {
+    const id = url.split("youtu.be/")[1].split("?")[0];
+    return `https://www.youtube.com/embed/${id}`;
+  }
+  return null;
+}
+
+export default function Storefront() {
+  const { slug: routeSlug } = useParams(); // Se vier /loja/:slug, routeSlug estará preenchido
+  const [companies, setCompanies] = useState([]);
+  const [activeSlug, setActiveSlug] = useState(routeSlug || "");
+  const [company, setCompany] = useState(null);
+  const [error, setError] = useState("");
+
+  // Carrega a lista de empresas apenas no modo demonstração (sem routeSlug)
+  useEffect(() => {
+    if (routeSlug) {
+      setActiveSlug(routeSlug);
+      return;
+    }
+
+    fetchCompanies()
+      .then((list) => {
+        setCompanies(list);
+        if (list.length > 0) setActiveSlug(list[0].slug);
+      })
+      .catch(() => setError("Não foi possível conectar ao backend FastAPI."));
+  }, [routeSlug]);
+
+  // Busca os dados completos da empresa selecionada
+  useEffect(() => {
+    if (!activeSlug) return;
+    setError("");
+    fetchCompanyBySlug(activeSlug)
+      .then((data) => {
+        setCompany(data);
+        document.title = `${data.name} - Site Oficial`;
+      })
+      .catch((err) => setError(err.message));
+  }, [activeSlug]);
+
+  const theme = COLOR_MAP[company?.primary_color] || COLOR_MAP.blue;
+  const fontClass = FONT_MAP[company?.font_family] || "font-sans";
+  const sectionTitle = company?.section_title || "Nossos Produtos & Serviços";
+  const youtubeUrl = getYoutubeEmbedUrl(company?.video_url);
+
+  return (
+    <div className={`bg-slate-50 text-slate-800 ${fontClass} antialiased min-h-screen flex flex-col justify-between`}>
+      {/* Barra de Simulação (oculta no link direto /loja/:slug) */}
+      {!routeSlug && (
+        <div className="bg-slate-900 text-white px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-50 shadow-md">
+          <div className="flex items-center gap-2 text-sm">
+            <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400" />
+            <span className="font-bold text-slate-200">OmniSite AI</span>
+            <span className="text-xs text-slate-400 hidden sm:inline">| Vitrine React Multi-tenant</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <label className="text-xs text-slate-300 font-medium">Acessando como:</label>
+            <select
+              value={activeSlug}
+              onChange={(e) => setActiveSlug(e.target.value)}
+              className="bg-slate-800 text-white text-sm font-semibold px-3 py-1.5 rounded-lg border border-slate-700 outline-none cursor-pointer"
+            >
+              {companies.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  🏢 {c.name}
+                </option>
+              ))}
+            </select>
+            <Link
+              to="/admin"
+              className="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 shadow transition"
+            >
+              <Settings className="w-3.5 h-3.5" /> Painel Admin
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {/* Navbar da Empresa */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
+        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className={`w-10 h-10 rounded-xl ${theme.bg} text-white flex items-center justify-center shadow overflow-hidden`}>
+              {company?.logo_url ? (
+                <img src={company.logo_url} alt="Logo" className="w-full h-full object-cover" />
+              ) : (
+                <Store className="w-5 h-5" />
+              )}
+            </div>
+            <span className="font-extrabold text-xl text-slate-900 tracking-tight">
+              {company?.name || "Carregando..."}
+            </span>
+          </div>
+          <nav className="flex items-center gap-6 text-sm font-medium text-slate-600">
+            <a href="#services" className="hover:text-slate-900 transition font-semibold">
+              {sectionTitle}
+            </a>
+          </nav>
+        </div>
+      </header>
+
+      {/* Conteúdo */}
+      <main className="flex-1">
+        {error && (
+          <div className="max-w-xl mx-auto mt-10 p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-center text-sm font-semibold">
+            {error}
+          </div>
+        )}
+
+        {company && (
+          <>
+            {company.banner_url && (
+              <div className="max-w-6xl mx-auto px-4 pt-6">
+                <img
+                  src={company.banner_url}
+                  alt={company.name}
+                  className="w-full h-56 md:h-80 object-cover rounded-2xl shadow-md border border-slate-200"
+                />
+              </div>
+            )}
+
+            <section className="max-w-6xl mx-auto px-4 py-12 text-center">
+              <h1 className="text-4xl md:text-6xl font-extrabold text-slate-900 mb-4 tracking-tight">
+                {company.name}
+              </h1>
+              <p className="text-lg md:text-xl text-slate-600 max-w-2xl mx-auto mb-8">
+                {company.tagline || "Soluções completas com atendimento inteligente."}
+              </p>
+              <a
+                href="#services"
+                className={`inline-block ${theme.bg} hover:opacity-90 text-white px-6 py-3 rounded-xl font-medium shadow transition`}
+              >
+                Ver {sectionTitle}
+              </a>
+            </section>
+
+            {company.video_url && (
+              <section className="max-w-4xl mx-auto px-4 mb-12">
+                <div className="rounded-2xl overflow-hidden shadow-lg border border-slate-200 bg-black aspect-video">
+                  {youtubeUrl ? (
+                    <iframe className="w-full h-full" src={youtubeUrl} allowFullScreen title="Vídeo" />
+                  ) : (
+                    <video className="w-full h-full object-cover" controls src={company.video_url} />
+                  )}
+                </div>
+              </section>
+            )}
+
+            <section className="max-w-5xl mx-auto px-4 mb-12">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+                <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-sm">
+                  <Clock className="w-5 h-5 text-slate-400 mx-auto mb-2" />
+                  <h4 className="text-xs uppercase font-bold text-slate-400">Horário de Funcionamento</h4>
+                  <p className="text-sm font-semibold text-slate-800 mt-1">{company.hours || "Consulte"}</p>
+                </div>
+                <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-sm">
+                  <Phone className="w-5 h-5 text-slate-400 mx-auto mb-2" />
+                  <h4 className="text-xs uppercase font-bold text-slate-400">WhatsApp / Telefone</h4>
+                  <p className="text-sm font-semibold text-slate-800 mt-1">{company.phone || "Não informado"}</p>
+                </div>
+                <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-sm">
+                  <MapPin className="w-5 h-5 text-slate-400 mx-auto mb-2" />
+                  <h4 className="text-xs uppercase font-bold text-slate-400">Endereço</h4>
+                  <p className="text-sm font-semibold text-slate-800 mt-1">{company.address || "Atendimento online"}</p>
+                </div>
+              </div>
+            </section>
+
+            <section id="services" className="max-w-6xl mx-auto px-4 py-8">
+              <div className="text-center mb-10">
+                <h2 className="text-2xl md:text-3xl font-bold text-slate-900">{sectionTitle}</h2>
+                <p className="text-slate-500 text-sm mt-1">
+                  Confira nossas opções ou tire dúvidas com nossa inteligência artificial.
+                </p>
+              </div>
+              <div className="grid md:grid-cols-3 gap-6">
+                {company.services.map((srv) => (
+                  <ServiceCard
+                    key={srv.id}
+                    service={srv}
+                    phone={company.phone}
+                    badgeClass={theme.badge}
+                  />
+                ))}
+              </div>
+            </section>
+          </>
+        )}
+      </main>
+
+      {company && (
+        <ChatWidget slug={company.slug} companyName={company.name} themeBg={theme.bg} />
+      )}
+
+      <footer className="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500">
+        {company?.name || "OmniSite AI"} • Atendimento com Inteligência Artificial
+      </footer>
+    </div>
+  );
+}
