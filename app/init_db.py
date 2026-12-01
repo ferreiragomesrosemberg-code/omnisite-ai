@@ -29,7 +29,8 @@ async def migrate_columns(conn):
 async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-        await migrate_columns(conn)
+        if conn.dialect.name == "sqlite":
+            await migrate_columns(conn)
 
     async with AsyncSessionLocal() as session:
         user_res = await session.execute(select(User))
