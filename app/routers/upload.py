@@ -16,7 +16,7 @@ async def upload_media(
     file: UploadFile = File(...),
     _: User = Depends(get_current_user)
 ):
-    """Recebe uma foto ou vídeo do painel e devolve a URL pública para usar no site."""
+    """Recebe uma foto ou vídeo do painel e devolve o caminho relativo (/uploads/...)."""
     ext = os.path.splitext(file.filename or "")[1].lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(
@@ -31,4 +31,4 @@ async def upload_media(
     with open(file_path, "wb") as f:
         f.write(content)
 
-    return {"url": f"http://127.0.0.1:8000/uploads/{unique_name}"}
+    return {"url": f"/uploads/{unique_name}"}

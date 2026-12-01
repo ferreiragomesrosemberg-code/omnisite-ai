@@ -1,27 +1,23 @@
-# Imagem base oficial do Python leve
-FROM python:3.12-slim
+# Etapa 1: Compilar o frontend React com Vite
+FROM node:22-slim AS frontend-builder
+WORKDIR /frontend-react
+COPY frontend-react/package*.json ./
+RUN npm ci
+COPY frontend-react/ ./
+RUN npm run build
 
-# Define diretório de trabalho
+# Etapa 2: Backend Python + FastAPI servindo a API e o React compilado
+FROM python:3.12-slim
 WORKDIR /app
 
-# Instala o Poetry
-RUN pip install poetry
+RUN pip install poetry && poetry config virtualenvs.create false
 
-# Configura o Poetry para não criar ambiente virtual dentro do container (usa o do sistema)
-RUN poetry config virtualenvs.create false
-
-# Copia os arquivos de dependências
 COPY pyproject.toml poetry.lock* /app/
-
-# Instala as dependências sem dependências de desenvolvimento
 RUN poetry install --no-root --no-interaction
 
-# Copia o código da aplicação
 COPY app /app/app
-COPY frontend /app/frontend
+COPY --from=frontend-builder /frontend-react/dist /app/frontend-react/dist
 
-# Porta que a API expõe
 EXPOSE 8000
 
-# Comando para rodar a aplicação
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

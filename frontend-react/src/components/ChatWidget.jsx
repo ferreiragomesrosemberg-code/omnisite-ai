@@ -29,12 +29,13 @@ export default function ChatWidget({ slug, companyName, themeBg }) {
     const text = input.trim();
     if (!text || !slug || isLoading) return;
 
+    const recentHistory = messages.slice(-8);
     setMessages((prev) => [...prev, { sender: "user", text }]);
     setInput("");
     setIsLoading(true);
 
     try {
-      const data = await sendChatMessage(slug, text);
+      const data = await sendChatMessage(slug, text, recentHistory);
       setMessages((prev) => [...prev, { sender: "bot", text: data.reply }]);
     } catch {
       setMessages((prev) => [

@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 
 from app.init_db import init_db
 from app.routers import companies, chat, auth, users, upload
@@ -38,11 +39,23 @@ app.include_router(upload.router, prefix="/api")
 os.makedirs("uploads", exist_ok=True)
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
-@app.get("/", tags=["Status"])
-async def root():
-    """Rota raiz para verificar se a API está no ar."""
-    return {
-        "status": "online",
-        "message": "OmniSite AI API está rodando com sucesso!",
-        "docs_url": "/docs"
-    }
+# Em produção, serve o build compilado do React (frontend-react/dist) no mesmo servidor
+DIST_DIR = os.path.join("frontend-react", "dist")
+if os.path.isdir(DIST_DIR):
+    assets_dir = os.path.join(DIST_DIR, "assets")
+    if os.path.isdir(assets_dir):
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_react_spa(full_path: str):
+        """Entrega o index.html do React para rotas como /loja/espetaria e /admin."""
+        return FileResponse(os.path.join(DIST_DIR, "index.html"))
+else:
+    @app.get("/", tags=["Status"])
+    async def root():
+        """Rota raiz para verificar se a API está no ar."""
+        return {
+            "status": "online",
+            "message": "OmniSite AI API está rodando com sucesso!",
+            "docs_url": "/docs"
+        }

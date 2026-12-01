@@ -20,11 +20,11 @@ export async function fetchCompanyBySlug(slug) {
   return res.json();
 }
 
-export async function sendChatMessage(slug, message) {
+export async function sendChatMessage(slug, message, history = []) {
   const res = await fetch(`${API_BASE_URL}/companies/${slug}/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, history }),
   });
   if (!res.ok) throw new Error("Erro ao falar com a IA.");
   return res.json();

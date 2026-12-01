@@ -19,9 +19,23 @@ class AIService:
         else:
             print("[Aviso] GEMINI_API_KEY não encontrada no arquivo .env. Rodando em modo demonstração.")
 
-    async def generate_reply(self, company_name: str, company_rules: str, user_message: str) -> str:
-        """Gera resposta com IA real baseada no contexto da empresa."""
+    async def generate_reply(
+        self,
+        company_name: str,
+        company_rules: str,
+        user_message: str,
+        history: list = None
+    ) -> str:
+        """Gera resposta com IA real baseada no contexto da empresa e no histórico recente."""
         
+        history_text = ""
+        if history:
+            linhas = []
+            for item in history[-8:]:
+                autor = "Cliente" if item.sender == "user" else "Atendente"
+                linhas.append(f"{autor}: {item.text}")
+            history_text = "\nHISTÓRICO RECENTE DA CONVERSA:\n" + "\n".join(linhas)
+
         system_prompt = f"""
 Você é o atendente virtual inteligente e prestativo da empresa '{company_name}'.
 Seu objetivo é tirar dúvidas de clientes sobre produtos, serviços, horários e atendimento.
@@ -34,17 +48,17 @@ REGRAS DE CONDUTA:
 2. Baseie-se apenas nas informações e regras acima.
 3. Se perguntarem algo que não foi informado nas regras, oriente o cliente a chamar pelo WhatsApp ou telefone da empresa.
 4. Seja conciso e direto ao ponto.
+5. Se já houver mensagens no histórico abaixo, NÃO repita saudações como "Olá" ou "Seja bem-vindo"; continue a conversa naturalmente.
 """
 
         # Se houver cliente configurado com chave, usa a IA real
         if self.client:
-            prompt_completo = f"{system_prompt}\n\nDúvida do cliente: {user_message}\nResposta:"
+            prompt_completo = f"{system_prompt}{history_text}\n\nNova mensagem do cliente: {user_message}\nResposta:"
             
-            # Modelos comprovadamente ativos na sua conta (priorizando os mais rápidos e livres de fila)
             models_to_try = [
-                "gemini-2.5-flash-lite",
+                "gemini-3.5-flash-lite",
                 "gemini-3.1-flash-lite",
-                "gemini-2.5-flash"
+                "gemini-3.8-flash"
             ]
             
             for model_name in models_to_try:

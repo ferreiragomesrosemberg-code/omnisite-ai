@@ -28,11 +28,38 @@ async def chat_with_company_ai(
             detail=f"Empresa '{slug}' não encontrada."
         )
 
-    # 2. Chama a IA passando o nome da empresa, o contexto/regras e a dúvida do cliente
+    # 2. Monta o catálogo e os dados oficiais direto do banco para a IA nunca desatualizar
+    if company.services:
+        itens_texto = "\n".join(
+            f"- {s.title}"
+            + (f" (Preço: {s.price})" if s.price else "")
+            + (f": {s.description}" if s.description else "")
+            for s in company.services
+        )
+    else:
+        itens_texto = "Nenhum item cadastrado no momento."
+
+    full_context = f"""
+DADOS OFICIAIS DA EMPRESA:
+- Nome: {company.name}
+- Slogan: {company.tagline or 'Não informado'}
+- Horário de Funcionamento: {company.hours or 'Não informado'}
+- Telefone / WhatsApp: {company.phone or 'Não informado'}
+- Endereço: {company.address or 'Não informado'}
+
+{company.section_title or 'PRODUTOS E SERVIÇOS'} DISPONÍVEIS:
+{itens_texto}
+
+REGRAS E PERSONALIDADE DEFINIDAS PELO DONO:
+{company.ai_prompt_context or 'Atenda com cordialidade e objetividade.'}
+""".strip()
+
+    # 3. Chama a IA passando o contexto completo atualizado do banco e histórico recente
     reply_text = await ai_service.generate_reply(
         company_name=company.name,
-        company_rules=company.ai_prompt_context,
-        user_message=payload.message
+        company_rules=full_context,
+        user_message=payload.message,
+        history=payload.history
     )
 
     return ChatResponse(reply=reply_text)

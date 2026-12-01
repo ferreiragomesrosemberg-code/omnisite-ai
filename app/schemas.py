@@ -34,8 +34,13 @@ class CompanySchema(BaseModel):
 class CompanyAdminSchema(CompanySchema):
     ai_prompt_context: str = ""
 
+class ChatHistoryItem(BaseModel):
+    sender: str
+    text: str
+
 class ChatRequest(BaseModel):
     message: str
+    history: List[ChatHistoryItem] = []
 
 class ChatResponse(BaseModel):
     reply: str
