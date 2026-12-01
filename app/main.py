@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.init_db import init_db
-from app.routers import companies, chat
+from app.routers import companies, chat, auth, users
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -34,6 +34,8 @@ app.add_middleware(
 # Conectando as rotas da nossa aplicação com o prefixo /api
 app.include_router(companies.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
+app.include_router(auth.router, prefix="/api")
+app.include_router(users.router, prefix="/api")
 
 @app.get("/", tags=["Status"])
 async def root():

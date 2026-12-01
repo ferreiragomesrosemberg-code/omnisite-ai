@@ -4,22 +4,21 @@ from sqlalchemy import select
 from typing import List
 
 from app.database import get_db
-from app.models import Company, Service
-from app.schemas import CompanySchema, CompanyCreate
+from app.models import Company, Service, User
+from app.schemas import CompanySchema, CompanyCreate, CompanyUpdate
+from app.routers.auth import get_current_user, require_admin
 
 router = APIRouter(prefix="/companies", tags=["Empresas Multi-tenant"])
 
 @router.get("/", response_model=List[CompanySchema])
 async def list_companies(db: AsyncSession = Depends(get_db)):
-    """Lista todas as empresas cadastradas na plataforma."""
-    # Consulta assíncrona com SQLAlchemy 2.0
+    """Lista todas as empresas cadastradas na plataforma (público para a vitrine)."""
     result = await db.execute(select(Company))
-    companies = result.scalars().all()
-    return companies
+    return result.scalars().all()
 
 @router.get("/{slug}", response_model=CompanySchema)
 async def get_company(slug: str, db: AsyncSession = Depends(get_db)):
-    """Busca os dados de uma empresa específica pelo seu slug (ex: 'barbearia-vip')."""
+    """Busca os dados de uma empresa específica pelo seu slug (público para a vitrine)."""
     result = await db.execute(select(Company).where(Company.slug == slug))
     company = result.scalar_one_or_none()
     
@@ -31,9 +30,12 @@ async def get_company(slug: str, db: AsyncSession = Depends(get_db)):
     return company
 
 @router.post("/", response_model=CompanySchema, status_code=status.HTTP_201_CREATED)
-async def create_company(payload: CompanyCreate, db: AsyncSession = Depends(get_db)):
-    """Cria uma nova empresa e seus serviços diretamente pelo painel administrativo."""
-    # 1. Verifica se já existe uma empresa com esse slug
+async def create_company(
+    payload: CompanyCreate,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin)
+):
+    """Cria uma nova empresa e seus serviços (somente Super Admin)."""
     existing = await db.execute(select(Company).where(Company.slug == payload.slug))
     if existing.scalar_one_or_none():
         raise HTTPException(
@@ -41,7 +43,6 @@ async def create_company(payload: CompanyCreate, db: AsyncSession = Depends(get_
             detail=f"Já existe uma empresa cadastrada com o identificador '{payload.slug}'."
         )
 
-    # 2. Cria a nova empresa
     new_company = Company(
         slug=payload.slug,
         name=payload.name,
@@ -54,7 +55,6 @@ async def create_company(payload: CompanyCreate, db: AsyncSession = Depends(get_
         ai_prompt_context=payload.ai_prompt_context
     )
 
-    # 3. Adiciona os serviços se houver
     for s in payload.services:
         new_company.services.append(Service(title=s.title, description=s.description))
 
@@ -62,3 +62,65 @@ async def create_company(payload: CompanyCreate, db: AsyncSession = Depends(get_
     await db.commit()
     await db.refresh(new_company)
     return new_company
+
+@router.put("/{slug}", response_model=CompanySchema)
+async def update_company(
+    slug: str,
+    payload: CompanyUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Atualiza dados e serviços da empresa (Admin edita qualquer uma; Dono só a sua)."""
+    result = await db.execute(select(Company).where(Company.slug == slug))
+    company = result.scalar_one_or_none()
+    if not company:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
+
+    # Regra de ouro Multi-tenant: dono só edita a própria empresa
+    if current_user.role != "admin" and current_user.company_id != company.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Acesso negado: você só pode editar a sua própria empresa."
+        )
+
+    if payload.name is not None:
+        company.name = payload.name
+    if payload.tagline is not None:
+        company.tagline = payload.tagline
+    if payload.primary_color is not None:
+        company.primary_color = payload.primary_color
+    if payload.email is not None:
+        company.email = payload.email
+    if payload.phone is not None:
+        company.phone = payload.phone
+    if payload.address is not None:
+        company.address = payload.address
+    if payload.hours is not None:
+        company.hours = payload.hours
+    if payload.ai_prompt_context is not None:
+        company.ai_prompt_context = payload.ai_prompt_context
+
+    # Se enviou uma nova lista de serviços, substitui os antigos pelos novos
+    if payload.services is not None:
+        company.services.clear()
+        for s in payload.services:
+            company.services.append(Service(title=s.title, description=s.description))
+
+    await db.commit()
+    await db.refresh(company)
+    return company
+
+@router.delete("/{slug}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_company(
+    slug: str,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin)
+):
+    """Remove uma empresa e seus serviços do sistema (somente Super Admin)."""
+    result = await db.execute(select(Company).where(Company.slug == slug))
+    company = result.scalar_one_or_none()
+    if not company:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
+
+    await db.delete(company)
+    await db.commit()

@@ -1,5 +1,6 @@
 from sqlalchemy import Column, Integer, String, Text, ForeignKey
 from sqlalchemy.orm import relationship
+from sqlalchemy import Boolean
 from app.database import Base
 
 class Company(Base):
@@ -45,3 +46,18 @@ class Service(Base):
 
     # Vincula o serviço de volta à sua empresa
     company = relationship("Company", back_populates="services")
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String(100), unique=True, index=True, nullable=False)
+    hashed_password = Column(String(200), nullable=False)
+    
+    # "admin" (Você: acesso total) ou "owner" (Cliente: só a empresa dele)
+    role = Column(String(20), default="owner")
+    
+    # Vinculado à empresa do cliente (para o Super Admin, esse campo fica None/vazio)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
+    
+    is_active = Column(Boolean, default=True)

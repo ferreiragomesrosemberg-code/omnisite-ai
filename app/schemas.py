@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import List
+from typing import List, Optional
 
 # Formato de saída de um Serviço
 class ServiceSchema(BaseModel):
@@ -34,8 +34,6 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     reply: str
 
-# Adicione isso no final de app/schemas.py:
-
 class ServiceCreate(BaseModel):
     title: str
     description: str
@@ -51,4 +49,38 @@ class CompanyCreate(BaseModel):
     hours: str = ""
     ai_prompt_context: str = ""
     services: List[ServiceCreate] = []
-    
+
+# Schemas para o CRUD de Usuários
+class UserCreate(BaseModel):
+    email: str
+    password: str
+    role: str = "owner"  # "admin" (Você) ou "owner" (Dono da empresa)
+    company_id: Optional[int] = None
+
+class UserUpdate(BaseModel):
+    email: Optional[str] = None
+    password: Optional[str] = None
+    role: Optional[str] = None
+    company_id: Optional[int] = None
+    is_active: Optional[bool] = None
+
+class UserOut(BaseModel):
+    id: int
+    email: str
+    role: str
+    company_id: Optional[int] = None
+    is_active: bool
+
+    class Config:
+        from_attributes = True
+
+class CompanyUpdate(BaseModel):
+    name: Optional[str] = None
+    tagline: Optional[str] = None
+    primary_color: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    hours: Optional[str] = None
+    ai_prompt_context: Optional[str] = None
+    services: Optional[List[ServiceCreate]] = None
