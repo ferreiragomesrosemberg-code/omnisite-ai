@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ShoppingCart, X, Plus, Minus, Trash2, MessageCircle } from "lucide-react";
+import { API_BASE_URL } from "../services/api";
 
 export function parsePrice(priceStr) {
   if (!priceStr) return 0;
@@ -7,7 +8,6 @@ export function parsePrice(priceStr) {
   if (!cleaned) return 0;
 
   if (cleaned.includes(",") && cleaned.includes(".")) {
-    // O último separador indica os centavos (ex: 1.250,00 vs 1,250.00)
     if (cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")) {
       cleaned = cleaned.replace(/\./g, "").replace(",", ".");
     } else {
@@ -17,7 +17,6 @@ export function parsePrice(priceStr) {
     cleaned = cleaned.replace(",", ".");
   } else if (cleaned.includes(".")) {
     const afterDot = cleaned.split(".").pop();
-    // Se depois do ponto tem 3 dígitos (ex: 1.500), trata como milhar; se tem 1 ou 2 (ex: 50.00), é centavo
     if (afterDot.length === 3) {
       cleaned = cleaned.replace(/\./g, "");
     }
@@ -31,55 +30,87 @@ export function formatBRL(value) {
   return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-export default function CartDrawer({ cart, onUpdateQty, onClear, companyName, phone, themeBg }) {
+export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyName, phone, themeBg }) {
   const [isOpen, setIsOpen] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [deliveryType, setDeliveryType] = useState("Entrega");
   const [address, setAddress] = useState("");
   const [payment, setPayment] = useState("Pix");
+  const [submitting, setSubmitting] = useState(false);
+  const [lastOrderMsg, setLastOrderMsg] = useState("");
 
   const totalItems = cart.reduce((acc, item) => acc + item.qty, 0);
   const totalValue = cart.reduce((acc, item) => acc + parsePrice(item.price) * item.qty, 0);
 
   if (totalItems === 0 && !isOpen) return null;
 
-  function handleCheckout(e) {
+  async function handleCheckout(e) {
     e.preventDefault();
-    const cleanPhone = (phone || "").replace(/\D/g, "");
-    if (!cleanPhone) {
-      alert("Esta empresa ainda não cadastrou um número de WhatsApp para pedidos.");
-      return;
-    }
+    setSubmitting(true);
+    setLastOrderMsg("");
 
     const itemsLines = cart
       .map((i) => `• ${i.qty}x ${i.title}${i.price ? ` (${i.price})` : ""}`)
       .join("\n");
+    const totalFormatted = totalValue > 0 ? formatBRL(totalValue) : "A combinar";
 
-    const msg = [
-      `🛒 *Novo Pedido - ${companyName}*`,
-      `👤 *Cliente:* ${customerName}`,
-      ``,
-      `*Itens:*`,
-      itemsLines,
-      ``,
-      totalValue > 0 ? `💰 *Total estimado:* ${formatBRL(totalValue)}` : "",
-      `🚚 *Tipo:* ${deliveryType}`,
-      deliveryType === "Entrega" && address ? `📍 *Endereço:* ${address}` : "",
-      `💳 *Pagamento:* ${payment}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    // 1. Salva o pedido no banco para aparecer no Painel ao Vivo e imprimir na cozinha
+    let orderId = "";
+    try {
+      const res = await fetch(`${API_BASE_URL}/companies/${slug}/orders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer_name: customerName.trim(),
+          delivery_type: deliveryType,
+          address: deliveryType === "Entrega" ? address.trim() : "",
+          payment_method: payment,
+          items_text: itemsLines,
+          total_display: totalFormatted,
+        }),
+      });
+      if (res.ok) {
+        const saved = await res.json();
+        orderId = `#${saved.id}`;
+      }
+    } catch (err) {
+      console.error("Erro ao registrar pedido no painel:", err);
+    }
 
-    const url = `https://wa.me/55${cleanPhone}?text=${encodeURIComponent(msg)}`;
-    window.open(url, "_blank");
+    // 2. Abre o WhatsApp com o pedido formatado se houver telefone cadastrado
+    const cleanPhone = (phone || "").replace(/\D/g, "");
+    if (cleanPhone) {
+      const msg = [
+        `🛒 *Novo Pedido ${orderId} - ${companyName}*`,
+        `👤 *Cliente:* ${customerName}`,
+        ``,
+        `*Itens:*`,
+        itemsLines,
+        ``,
+        totalValue > 0 ? `💰 *Total estimado:* ${totalFormatted}` : "",
+        `🚚 *Tipo:* ${deliveryType}`,
+        deliveryType === "Entrega" && address ? `📍 *Endereço:* ${address}` : "",
+        `💳 *Pagamento:* ${payment}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      window.open(`https://wa.me/55${cleanPhone}?text=${encodeURIComponent(msg)}`, "_blank");
+    }
+
+    setLastOrderMsg(`✅ Pedido ${orderId} enviado com sucesso para o estabelecimento!`);
+    onClear();
+    setSubmitting(false);
   }
 
   return (
     <>
-      {/* Botão flutuante inferior esquerdo */}
       {totalItems > 0 && (
         <button
-          onClick={() => setIsOpen(true)}
+          onClick={() => {
+            setLastOrderMsg("");
+            setIsOpen(true);
+          }}
           className={`fixed bottom-6 left-6 z-50 ${themeBg} text-white px-5 py-3.5 rounded-full shadow-2xl flex items-center gap-3 font-bold text-sm hover:scale-105 transition cursor-pointer`}
         >
           <ShoppingCart className="w-5 h-5" />
@@ -90,7 +121,6 @@ export default function CartDrawer({ cart, onUpdateQty, onClear, companyName, ph
         </button>
       )}
 
-      {/* Gaveta Lateral do Carrinho */}
       {isOpen && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs">
           <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col justify-between">
@@ -105,7 +135,11 @@ export default function CartDrawer({ cart, onUpdateQty, onClear, companyName, ph
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-6">
-              {cart.length === 0 ? (
+              {lastOrderMsg ? (
+                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold text-center">
+                  {lastOrderMsg}
+                </div>
+              ) : cart.length === 0 ? (
                 <p className="text-center text-slate-400 text-sm py-10">Seu carrinho está vazio.</p>
               ) : (
                 <>
@@ -150,7 +184,6 @@ export default function CartDrawer({ cart, onUpdateQty, onClear, companyName, ph
                     </div>
                   </div>
 
-                  {/* Dados de Entrega */}
                   <form id="checkout-form" onSubmit={handleCheckout} className="space-y-3 pt-4 border-t border-slate-200">
                     <h4 className="text-xs font-bold uppercase text-slate-500">Dados para Finalizar</h4>
                     <input
@@ -195,15 +228,16 @@ export default function CartDrawer({ cart, onUpdateQty, onClear, companyName, ph
               )}
             </div>
 
-            {cart.length > 0 && (
+            {cart.length > 0 && !lastOrderMsg && (
               <div className="p-5 border-t border-slate-200 bg-slate-50">
                 <button
                   type="submit"
                   form="checkout-form"
-                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition"
+                  disabled={submitting}
+                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition disabled:opacity-50"
                 >
                   <MessageCircle className="w-5 h-5" />
-                  Finalizar Pedido no WhatsApp
+                  {submitting ? "Enviando..." : "Finalizar Pedido"}
                 </button>
               </div>
             )}

@@ -1,3 +1,4 @@
+from datetime import datetime
 from pydantic import BaseModel
 from typing import List, Optional
 
@@ -104,6 +105,32 @@ class UserOut(BaseModel):
     role: str
     company_id: Optional[int] = None
     is_active: bool
+
+    class Config:
+        from_attributes = True
+
+class OrderCreate(BaseModel):
+    customer_name: str
+    delivery_type: str = "Entrega"
+    address: str = ""
+    payment_method: str = "Pix"
+    items_text: str
+    total_display: str = ""
+
+class OrderStatusUpdate(BaseModel):
+    status: str
+
+class OrderOut(BaseModel):
+    id: int
+    company_id: int
+    customer_name: str
+    delivery_type: str
+    address: str
+    payment_method: str
+    items_text: str
+    total_display: str
+    status: str
+    created_at: datetime
 
     class Config:
         from_attributes = True

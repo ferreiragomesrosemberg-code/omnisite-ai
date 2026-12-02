@@ -1,4 +1,5 @@
-from sqlalchemy import Column, Integer, String, Text, ForeignKey, Boolean
+from datetime import datetime, timezone
+from sqlalchemy import Column, Integer, String, Text, ForeignKey, Boolean, DateTime
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -54,3 +55,17 @@ class User(Base):
     role = Column(String(20), default="owner")
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
     is_active = Column(Boolean, default=True)
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    customer_name = Column(String(100), nullable=False)
+    delivery_type = Column(String(30), default="Entrega")
+    address = Column(String(250), default="")
+    payment_method = Column(String(40), default="Pix")
+    items_text = Column(Text, nullable=False)
+    total_display = Column(String(40), default="")
+    status = Column(String(30), default="novo")  # novo, em_preparo, concluido, cancelado
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))

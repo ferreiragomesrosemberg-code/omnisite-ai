@@ -247,6 +247,7 @@ export default function Storefront() {
             cart={cart}
             onUpdateQty={handleUpdateQty}
             onClear={() => setCart([])}
+            slug={company.slug}
             companyName={company.name}
             phone={company.phone}
             themeBg={theme.bg}
