@@ -3,7 +3,26 @@ import { ShoppingCart, X, Plus, Minus, Trash2, MessageCircle } from "lucide-reac
 
 export function parsePrice(priceStr) {
   if (!priceStr) return 0;
-  const cleaned = priceStr.replace(/[^\d.,]/g, "").replace(/\./g, "").replace(",", ".");
+  let cleaned = priceStr.replace(/[^\d.,]/g, "");
+  if (!cleaned) return 0;
+
+  if (cleaned.includes(",") && cleaned.includes(".")) {
+    // O último separador indica os centavos (ex: 1.250,00 vs 1,250.00)
+    if (cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")) {
+      cleaned = cleaned.replace(/\./g, "").replace(",", ".");
+    } else {
+      cleaned = cleaned.replace(/,/g, "");
+    }
+  } else if (cleaned.includes(",")) {
+    cleaned = cleaned.replace(",", ".");
+  } else if (cleaned.includes(".")) {
+    const afterDot = cleaned.split(".").pop();
+    // Se depois do ponto tem 3 dígitos (ex: 1.500), trata como milhar; se tem 1 ou 2 (ex: 50.00), é centavo
+    if (afterDot.length === 3) {
+      cleaned = cleaned.replace(/\./g, "");
+    }
+  }
+
   const val = parseFloat(cleaned);
   return Number.isNaN(val) ? 0 : val;
 }
