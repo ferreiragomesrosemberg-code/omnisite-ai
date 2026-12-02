@@ -44,6 +44,7 @@ class Service(Base):
     description = Column(Text, default="")
     price = Column(String(40), default="")
     image_url = Column(String(300), default="")
+    is_available = Column(Boolean, default=True)
 
     company = relationship("Company", back_populates="services")
 

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, Printer, RefreshCw } from "lucide-react";
+import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
+import { parsePrice, formatBRL } from "../CartDrawer";
 
 function playBeep() {
   try {
@@ -138,8 +139,45 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
   const currentCompanyName =
     companies.find((c) => c.slug === selectedSlug)?.name || selectedSlug || "Empresa";
 
+  const todayStr = new Date().toLocaleDateString("pt-BR");
+  const todayOrders = orders.filter(
+    (o) => new Date(o.created_at).toLocaleDateString("pt-BR") === todayStr && o.status !== "cancelado"
+  );
+  const todayRevenue = todayOrders.reduce((acc, o) => acc + parsePrice(o.total_display), 0);
+  const openOrdersCount = orders.filter((o) => o.status === "novo" || o.status === "em_preparo").length;
+
   return (
     <div className="space-y-6">
+      {/* Resumo do Dia */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex items-center gap-4">
+          <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+            <ShoppingBag className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs font-bold uppercase text-slate-400">Pedidos Hoje</p>
+            <p className="text-2xl font-extrabold text-slate-900">{todayOrders.length}</p>
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex items-center gap-4">
+          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <DollarSign className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs font-bold uppercase text-slate-400">Faturamento Hoje</p>
+            <p className="text-2xl font-extrabold text-emerald-700">{formatBRL(todayRevenue)}</p>
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex items-center gap-4">
+          <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+            <Clock className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs font-bold uppercase text-slate-400">Em Aberto</p>
+            <p className="text-2xl font-extrabold text-amber-700">{openOrdersCount}</p>
+          </div>
+        </div>
+      </div>
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-extrabold text-slate-900">Pedidos ao Vivo</h2>
@@ -230,6 +268,12 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
                     className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold"
                   >
                     Concluir
+                  </button>
+                  <button
+                    onClick={() => updateStatus(o.id, "cancelado")}
+                    className="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold"
+                  >
+                    Cancelar
                   </button>
                 </div>
               </div>

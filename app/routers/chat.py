@@ -31,7 +31,7 @@ async def chat_with_company_ai(
     # 2. Monta o catálogo e os dados oficiais direto do banco para a IA nunca desatualizar
     if company.services:
         itens_texto = "\n".join(
-            f"- {s.title}"
+            f"- {'[ESGOTADO NO MOMENTO] ' if s.is_available is False else ''}{s.title}"
             + (f" (Preço: {s.price})" if s.price else "")
             + (f": {s.description}" if s.description else "")
             for s in company.services

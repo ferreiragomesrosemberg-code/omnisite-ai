@@ -18,6 +18,7 @@ async def migrate_columns(conn):
         "services": [
             ("price", "VARCHAR(40) DEFAULT ''"),
             ("image_url", "VARCHAR(300) DEFAULT ''"),
+            ("is_available", "BOOLEAN DEFAULT TRUE"),
         ]
     }
 

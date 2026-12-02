@@ -1,16 +1,29 @@
 import { Plus, Minus, ShoppingCart } from "lucide-react";
 
 export default function ServiceCard({ service, badgeClass, themeBg, qty = 0, onUpdateQty }) {
+  const isAvailable = service.is_available !== false;
+
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition overflow-hidden flex flex-col justify-between">
+    <div
+      className={`bg-white rounded-2xl border border-slate-200 shadow-sm transition overflow-hidden flex flex-col justify-between ${
+        isAvailable ? "hover:shadow-md" : "opacity-75"
+      }`}
+    >
       <div>
-        {service.image_url && (
-          <img
-            src={service.image_url}
-            alt={service.title}
-            className="w-full h-48 object-cover border-b border-slate-100"
-          />
-        )}
+        <div className="relative">
+          {service.image_url && (
+            <img
+              src={service.image_url}
+              alt={service.title}
+              className={`w-full h-48 object-cover border-b border-slate-100 ${!isAvailable ? "grayscale" : ""}`}
+            />
+          )}
+          {!isAvailable && (
+            <span className="absolute top-3 right-3 px-3 py-1 rounded-full bg-rose-600 text-white text-xs font-extrabold shadow">
+              Esgotado
+            </span>
+          )}
+        </div>
         <div className="p-6">
           <div className="flex items-start justify-between gap-2 mb-2">
             <h3 className="text-lg font-bold text-slate-900">{service.title}</h3>
@@ -27,7 +40,15 @@ export default function ServiceCard({ service, badgeClass, themeBg, qty = 0, onU
       </div>
 
       <div className="px-6 pb-6">
-        {qty === 0 ? (
+        {!isAvailable ? (
+          <button
+            type="button"
+            disabled
+            className="w-full py-2.5 rounded-xl bg-slate-200 text-slate-500 text-xs font-bold cursor-not-allowed"
+          >
+            Indisponível no momento
+          </button>
+        ) : qty === 0 ? (
           <button
             type="button"
             onClick={() => onUpdateQty(service, 1)}

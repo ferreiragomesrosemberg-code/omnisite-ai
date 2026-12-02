@@ -23,7 +23,7 @@ const EMPTY_COMPANY = {
   address: "",
   order_channel: "both",
   ai_prompt_context: "",
-  services: [{ title: "", price: "", image_url: "", description: "" }],
+  services: [{ title: "", price: "", image_url: "", description: "", is_available: true }],
 };
 
 export default function Admin() {
@@ -89,8 +89,9 @@ export default function Admin() {
             price: s.price || "",
             image_url: s.image_url || "",
             description: s.description || "",
+            is_available: s.is_available !== false,
           }))
-        : [{ title: "", price: "", image_url: "", description: "" }],
+        : [{ title: "", price: "", image_url: "", description: "", is_available: true }],
     });
   }
 

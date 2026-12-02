@@ -80,7 +80,13 @@ async def create_company(
 
     for s in payload.services:
         new_company.services.append(
-            Service(title=s.title, description=s.description, price=s.price, image_url=s.image_url)
+            Service(
+                title=s.title,
+                description=s.description,
+                price=s.price,
+                image_url=s.image_url,
+                is_available=s.is_available,
+            )
         )
 
     db.add(new_company)
@@ -140,7 +146,13 @@ async def update_company(
         company.services.clear()
         for s in payload.services:
             company.services.append(
-                Service(title=s.title, description=s.description, price=s.price, image_url=s.image_url)
+                Service(
+                    title=s.title,
+                    description=s.description,
+                    price=s.price,
+                    image_url=s.image_url,
+                    is_available=s.is_available,
+                )
             )
 
     await db.commit()

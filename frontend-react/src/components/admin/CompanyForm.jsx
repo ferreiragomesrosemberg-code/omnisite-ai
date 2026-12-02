@@ -273,7 +273,7 @@ export default function CompanyForm({
             onClick={() =>
               setForm((prev) => ({
                 ...prev,
-                services: [...prev.services, { title: "", price: "", image_url: "", description: "" }],
+                services: [...prev.services, { title: "", price: "", image_url: "", description: "", is_available: true }],
               }))
             }
             className="text-xs bg-slate-900 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1"
@@ -334,6 +334,19 @@ export default function CompanyForm({
                 onChange={(e) => updateService(idx, "description", e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
               />
+              <div className="flex items-center justify-end">
+                <button
+                  type="button"
+                  onClick={() => updateService(idx, "is_available", srv.is_available === false)}
+                  className={`text-xs font-bold px-3 py-1 rounded-lg border transition cursor-pointer ${
+                    srv.is_available === false
+                      ? "bg-amber-50 text-amber-800 border-amber-300"
+                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  }`}
+                >
+                  {srv.is_available === false ? "⏸️ Pausado (Esgotado)" : "✅ Disponível na Vitrine"}
+                </button>
+              </div>
             </div>
           ))}
         </div>

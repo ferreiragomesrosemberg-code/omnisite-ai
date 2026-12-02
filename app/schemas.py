@@ -8,6 +8,7 @@ class ServiceSchema(BaseModel):
     description: str
     price: str = ""
     image_url: str = ""
+    is_available: bool = True
 
     class Config:
         from_attributes = True
@@ -53,6 +54,7 @@ class ServiceCreate(BaseModel):
     description: str = ""
     price: str = ""
     image_url: str = ""
+    is_available: bool = True
 
 class CompanyCreate(BaseModel):
     slug: str
