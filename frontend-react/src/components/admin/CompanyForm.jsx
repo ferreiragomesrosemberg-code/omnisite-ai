@@ -1,0 +1,345 @@
+import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2 } from "lucide-react";
+import { API_BASE_URL, getAuthHeaders } from "../../services/api";
+
+export default function CompanyForm({
+  form,
+  setForm,
+  editingSlug,
+  token,
+  feedback,
+  onSubmit,
+}) {
+  async function uploadFile(file) {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch(`${API_BASE_URL}/upload/`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Erro no upload.");
+    return data.url;
+  }
+
+  async function handleFieldUpload(e, field) {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const url = await uploadFile(file);
+      setForm((prev) => ({ ...prev, [field]: url }));
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  async function handleServiceUpload(e, index) {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const url = await uploadFile(file);
+      updateService(index, "image_url", url);
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  function updateService(index, key, value) {
+    setForm((prev) => {
+      const updated = [...prev.services];
+      updated[index] = { ...updated[index], [key]: value };
+      return { ...prev, services: updated };
+    });
+  }
+
+  // Garante que o formulário envie usando os headers já autenticados (import utilizado no pai)
+  void getAuthHeaders;
+
+  return (
+    <form onSubmit={onSubmit} className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div className="p-6 md:p-8 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-extrabold text-slate-900">
+            {editingSlug ? `Editando: ${form.name}` : "Cadastrar Nova Empresa"}
+          </h2>
+          <p className="text-xs text-slate-500 mt-1">
+            Personalize visual, mídias, cardápio/serviços e atendimento com IA.
+          </p>
+        </div>
+        {editingSlug && (
+          <span className="px-3 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-full">
+            Modo Edição
+          </span>
+        )}
+      </div>
+
+      {/* Dados básicos */}
+      <div className="p-6 md:p-8 border-b border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div>
+          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Nome Comercial</label>
+          <input
+            type="text"
+            required
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Slug / Link do Site</label>
+          <input
+            type="text"
+            required
+            disabled={!!editingSlug}
+            value={form.slug}
+            onChange={(e) => setForm({ ...form, slug: e.target.value })}
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none disabled:bg-slate-100"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Slogan</label>
+          <input
+            type="text"
+            value={form.tagline}
+            onChange={(e) => setForm({ ...form, tagline: e.target.value })}
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Personalização visual */}
+      <div className="p-6 md:p-8 border-b border-slate-200 bg-blue-50/30 space-y-6">
+        <h3 className="text-sm font-bold uppercase text-slate-700 flex items-center gap-2">
+          <Palette className="w-4 h-4 text-blue-600" /> Personalização Visual da Página
+        </h3>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Cor Principal</label>
+            <select
+              value={form.primary_color}
+              onChange={(e) => setForm({ ...form, primary_color: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+            >
+              <option value="blue">🔵 Azul Profissional</option>
+              <option value="emerald">🟢 Verde Esmeralda</option>
+              <option value="amber">🟠 Laranja / Âmbar</option>
+              <option value="rose">🔴 Vermelho / Rosa</option>
+              <option value="purple">🟣 Roxo Moderno</option>
+              <option value="slate">⚫ Grafite / Escuro</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Estilo da Fonte</label>
+            <select
+              value={form.font_family}
+              onChange={(e) => setForm({ ...form, font_family: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+            >
+              <option value="sans">Moderna (Sans-serif)</option>
+              <option value="serif">Clássica / Elegante (Serif)</option>
+              <option value="mono">Técnica / Industrial (Mono)</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Nome da Aba / Vitrine</label>
+            <input
+              type="text"
+              value={form.section_title}
+              onChange={(e) => setForm({ ...form, section_title: e.target.value })}
+              placeholder="Ex: Cardápio, Produtos & Preços"
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Logo</label>
+            <input
+              type="text"
+              value={form.logo_url}
+              onChange={(e) => setForm({ ...form, logo_url: e.target.value })}
+              placeholder="URL ou envie abaixo"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none mb-2"
+            />
+            <label className="inline-flex items-center gap-2 text-xs bg-white border border-slate-300 hover:bg-slate-50 px-3 py-1.5 rounded-lg font-semibold cursor-pointer">
+              <Upload className="w-3.5 h-3.5 text-blue-600" /> Enviar Logo
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFieldUpload(e, "logo_url")} />
+            </label>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Banner de Capa</label>
+            <input
+              type="text"
+              value={form.banner_url}
+              onChange={(e) => setForm({ ...form, banner_url: e.target.value })}
+              placeholder="URL ou envie abaixo"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none mb-2"
+            />
+            <label className="inline-flex items-center gap-2 text-xs bg-white border border-slate-300 hover:bg-slate-50 px-3 py-1.5 rounded-lg font-semibold cursor-pointer">
+              <ImageIcon className="w-3.5 h-3.5 text-emerald-600" /> Enviar Banner
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFieldUpload(e, "banner_url")} />
+            </label>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Vídeo (MP4 / YouTube)</label>
+            <input
+              type="text"
+              value={form.video_url}
+              onChange={(e) => setForm({ ...form, video_url: e.target.value })}
+              placeholder="Link YouTube ou envie MP4"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none mb-2"
+            />
+            <label className="inline-flex items-center gap-2 text-xs bg-white border border-slate-300 hover:bg-slate-50 px-3 py-1.5 rounded-lg font-semibold cursor-pointer">
+              <Video className="w-3.5 h-3.5 text-purple-600" /> Enviar Vídeo
+              <input type="file" accept="video/mp4,video/webm" className="hidden" onChange={(e) => handleFieldUpload(e, "video_url")} />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      {/* Contatos */}
+      <div className="p-6 md:p-8 border-b border-slate-200 bg-slate-50/50 grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div>
+          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">WhatsApp / Telefone</label>
+          <input
+            type="text"
+            value={form.phone}
+            onChange={(e) => setForm({ ...form, phone: e.target.value })}
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">E-mail</label>
+          <input
+            type="email"
+            value={form.email}
+            onChange={(e) => setForm({ ...form, email: e.target.value })}
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Horário</label>
+          <input
+            type="text"
+            value={form.hours}
+            onChange={(e) => setForm({ ...form, hours: e.target.value })}
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
+          />
+        </div>
+        <div className="md:col-span-3">
+          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Endereço</label>
+          <input
+            type="text"
+            value={form.address}
+            onChange={(e) => setForm({ ...form, address: e.target.value })}
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Regras da IA */}
+      <div className="p-6 md:p-8 border-b border-slate-200">
+        <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Regras & Personalidade da IA</label>
+        <textarea
+          rows="4"
+          value={form.ai_prompt_context}
+          onChange={(e) => setForm({ ...form, ai_prompt_context: e.target.value })}
+          className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-mono outline-none focus:ring-2 focus:ring-purple-500"
+        />
+      </div>
+
+      {/* Itens / Serviços */}
+      <div className="p-6 md:p-8 border-b border-slate-200 bg-slate-50/50">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-sm font-bold uppercase text-slate-700">Itens da Vitrine</h3>
+          <button
+            type="button"
+            onClick={() =>
+              setForm((prev) => ({
+                ...prev,
+                services: [...prev.services, { title: "", price: "", image_url: "", description: "" }],
+              }))
+            }
+            className="text-xs bg-slate-900 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" /> Adicionar Item
+          </button>
+        </div>
+
+        <div className="space-y-4">
+          {form.services.map((srv, idx) => (
+            <div key={idx} className="p-4 bg-white rounded-xl border border-slate-200 space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <input
+                  type="text"
+                  placeholder="Nome (ex: Espeto de Picanha)"
+                  required
+                  value={srv.title}
+                  onChange={(e) => updateService(idx, "title", e.target.value)}
+                  className="px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
+                />
+                <input
+                  type="text"
+                  placeholder="Preço (ex: R$ 50,00)"
+                  value={srv.price}
+                  onChange={(e) => updateService(idx, "price", e.target.value)}
+                  className="px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
+                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="URL da foto ou envie ->"
+                    value={srv.image_url}
+                    onChange={(e) => updateService(idx, "image_url", e.target.value)}
+                    className="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none"
+                  />
+                  <label className="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-semibold cursor-pointer flex items-center">
+                    <Camera className="w-4 h-4 text-blue-600" />
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => handleServiceUpload(e, idx)} />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        services: prev.services.filter((_, i) => i !== idx),
+                      }))
+                    }
+                    className="text-rose-500 hover:text-rose-700 px-2"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <input
+                type="text"
+                placeholder="Descrição detalhada do item"
+                value={srv.description}
+                onChange={(e) => updateService(idx, "description", e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="p-6 md:p-8 bg-slate-50 flex items-center justify-between gap-4">
+        {feedback.text && (
+          <span className={`text-sm font-semibold ${feedback.type === "ok" ? "text-emerald-600" : "text-rose-600"}`}>
+            {feedback.text}
+          </span>
+        )}
+        <button
+          type="submit"
+          className="ml-auto bg-blue-600 hover:bg-blue-700 text-white font-bold px-8 py-3 rounded-xl shadow transition"
+        >
+          Salvar Empresa
+        </button>
+      </div>
+    </form>
+  );
+}
