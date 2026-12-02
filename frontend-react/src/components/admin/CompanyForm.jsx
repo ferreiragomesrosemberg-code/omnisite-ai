@@ -230,7 +230,7 @@ export default function CompanyForm({
             className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
           />
         </div>
-        <div className="md:col-span-3">
+        <div className="md:col-span-2">
           <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Endereço</label>
           <input
             type="text"
@@ -238,6 +238,18 @@ export default function CompanyForm({
             onChange={(e) => setForm({ ...form, address: e.target.value })}
             className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
           />
+        </div>
+        <div>
+          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Como Receber Pedidos?</label>
+          <select
+            value={form.order_channel}
+            onChange={(e) => setForm({ ...form, order_channel: e.target.value })}
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+          >
+            <option value="both">Painel ao Vivo + WhatsApp</option>
+            <option value="live">Somente Painel ao Vivo / Impressora</option>
+            <option value="whatsapp">Somente WhatsApp</option>
+          </select>
         </div>
       </div>
 

@@ -27,6 +27,7 @@ class CompanySchema(BaseModel):
     phone: str
     address: str
     hours: str
+    order_channel: str = "both"
     services: List[ServiceSchema] = []
 
     class Config:
@@ -67,6 +68,7 @@ class CompanyCreate(BaseModel):
     phone: str = ""
     address: str = ""
     hours: str = ""
+    order_channel: str = "both"
     ai_prompt_context: str = ""
     services: List[ServiceCreate] = []
 
@@ -83,6 +85,7 @@ class CompanyUpdate(BaseModel):
     phone: Optional[str] = None
     address: Optional[str] = None
     hours: Optional[str] = None
+    order_channel: Optional[str] = None
     ai_prompt_context: Optional[str] = None
     services: Optional[List[ServiceCreate]] = None
 

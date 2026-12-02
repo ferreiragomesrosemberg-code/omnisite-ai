@@ -24,6 +24,7 @@ class Company(Base):
     phone = Column(String(50), default="")
     address = Column(String(200), default="")
     hours = Column(String(100), default="")
+    order_channel = Column(String(20), default="both")  # both, live, whatsapp
     ai_prompt_context = Column(Text, default="")
 
     services = relationship(

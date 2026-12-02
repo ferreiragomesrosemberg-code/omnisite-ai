@@ -74,6 +74,7 @@ async def create_company(
         phone=payload.phone,
         address=payload.address,
         hours=payload.hours,
+        order_channel=payload.order_channel,
         ai_prompt_context=payload.ai_prompt_context
     )
 
@@ -130,6 +131,8 @@ async def update_company(
         company.address = payload.address
     if payload.hours is not None:
         company.hours = payload.hours
+    if payload.order_channel is not None:
+        company.order_channel = payload.order_channel
     if payload.ai_prompt_context is not None:
         company.ai_prompt_context = payload.ai_prompt_context
 

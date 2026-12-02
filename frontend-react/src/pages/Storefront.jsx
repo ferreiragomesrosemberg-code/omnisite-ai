@@ -250,6 +250,7 @@ export default function Storefront() {
             slug={company.slug}
             companyName={company.name}
             phone={company.phone}
+            orderChannel={company.order_channel || "both"}
             themeBg={theme.bg}
           />
           <ChatWidget

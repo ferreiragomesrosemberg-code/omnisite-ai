@@ -5,7 +5,7 @@ from app.models import Company, Service, User
 from app.security import get_password_hash
 
 async def migrate_columns(conn):
-    """Adiciona colunas novas no SQLite caso o banco já exista, sem perder dados."""
+    """Adiciona colunas novas com segurança tanto no SQLite quanto no PostgreSQL."""
     migrations = {
         "companies": [
             ("font_family", "VARCHAR(30) DEFAULT 'sans'"),
@@ -13,24 +13,30 @@ async def migrate_columns(conn):
             ("logo_url", "VARCHAR(300) DEFAULT ''"),
             ("banner_url", "VARCHAR(300) DEFAULT ''"),
             ("video_url", "VARCHAR(300) DEFAULT ''"),
+            ("order_channel", "VARCHAR(20) DEFAULT 'both'"),
         ],
         "services": [
             ("price", "VARCHAR(40) DEFAULT ''"),
             ("image_url", "VARCHAR(300) DEFAULT ''"),
         ]
     }
-    for table, cols in migrations.items():
-        res = await conn.execute(text(f"PRAGMA table_info({table})"))
-        existing = {row[1] for row in res.fetchall()}
-        for col_name, col_def in cols:
-            if col_name not in existing:
-                await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}"))
+
+    if conn.dialect.name == "sqlite":
+        for table, cols in migrations.items():
+            res = await conn.execute(text(f"PRAGMA table_info({table})"))
+            existing = {row[1] for row in res.fetchall()}
+            for col_name, col_def in cols:
+                if col_name not in existing:
+                    await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}"))
+    else:
+        for table, cols in migrations.items():
+            for col_name, col_def in cols:
+                await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col_name} {col_def}"))
 
 async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-        if conn.dialect.name == "sqlite":
-            await migrate_columns(conn)
+        await migrate_columns(conn)
 
     async with AsyncSessionLocal() as session:
         user_res = await session.execute(select(User))

@@ -21,6 +21,7 @@ const EMPTY_COMPANY = {
   email: "",
   hours: "",
   address: "",
+  order_channel: "both",
   ai_prompt_context: "",
   services: [{ title: "", price: "", image_url: "", description: "" }],
 };
@@ -80,6 +81,7 @@ export default function Admin() {
       email: c.email || "",
       hours: c.hours || "",
       address: c.address || "",
+      order_channel: c.order_channel || "both",
       ai_prompt_context: c.ai_prompt_context || "",
       services: c.services?.length
         ? c.services.map((s) => ({

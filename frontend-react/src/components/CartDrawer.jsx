@@ -30,7 +30,7 @@ export function formatBRL(value) {
   return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyName, phone, themeBg }) {
+export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyName, phone, orderChannel = "both", themeBg }) {
   const [isOpen, setIsOpen] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [deliveryType, setDeliveryType] = useState("Entrega");
@@ -54,32 +54,34 @@ export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyNa
       .join("\n");
     const totalFormatted = totalValue > 0 ? formatBRL(totalValue) : "A combinar";
 
-    // 1. Salva o pedido no banco para aparecer no Painel ao Vivo e imprimir na cozinha
+    // 1. Salva no banco / Painel ao Vivo se o canal for 'live' ou 'both'
     let orderId = "";
-    try {
-      const res = await fetch(`${API_BASE_URL}/companies/${slug}/orders`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customer_name: customerName.trim(),
-          delivery_type: deliveryType,
-          address: deliveryType === "Entrega" ? address.trim() : "",
-          payment_method: payment,
-          items_text: itemsLines,
-          total_display: totalFormatted,
-        }),
-      });
-      if (res.ok) {
-        const saved = await res.json();
-        orderId = `#${saved.id}`;
+    if (orderChannel === "live" || orderChannel === "both") {
+      try {
+        const res = await fetch(`${API_BASE_URL}/companies/${slug}/orders`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            customer_name: customerName.trim(),
+            delivery_type: deliveryType,
+            address: deliveryType === "Entrega" ? address.trim() : "",
+            payment_method: payment,
+            items_text: itemsLines,
+            total_display: totalFormatted,
+          }),
+        });
+        if (res.ok) {
+          const saved = await res.json();
+          orderId = `#${saved.id}`;
+        }
+      } catch (err) {
+        console.error("Erro ao registrar pedido no painel:", err);
       }
-    } catch (err) {
-      console.error("Erro ao registrar pedido no painel:", err);
     }
 
-    // 2. Abre o WhatsApp com o pedido formatado se houver telefone cadastrado
+    // 2. Abre o WhatsApp se o canal for 'whatsapp' ou 'both' e houver telefone
     const cleanPhone = (phone || "").replace(/\D/g, "");
-    if (cleanPhone) {
+    if ((orderChannel === "whatsapp" || orderChannel === "both") && cleanPhone) {
       const msg = [
         `🛒 *Novo Pedido ${orderId} - ${companyName}*`,
         `👤 *Cliente:* ${customerName}`,
