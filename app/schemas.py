@@ -41,6 +41,7 @@ class ChatHistoryItem(BaseModel):
 class ChatRequest(BaseModel):
     message: str
     history: List[ChatHistoryItem] = []
+    cart_summary: str = ""
 
 class ChatResponse(BaseModel):
     reply: str

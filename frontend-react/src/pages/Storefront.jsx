@@ -4,6 +4,7 @@ import { Clock, Phone, MapPin, Store, Settings } from "lucide-react";
 import { fetchCompanies, fetchCompanyBySlug } from "../services/api";
 import ServiceCard from "../components/ServiceCard";
 import ChatWidget from "../components/ChatWidget";
+import CartDrawer, { parsePrice, formatBRL } from "../components/CartDrawer";
 
 const COLOR_MAP = {
   blue:    { bg: "bg-blue-600",    badge: "bg-blue-50 text-blue-700" },
@@ -38,6 +39,7 @@ export default function Storefront() {
   const [companies, setCompanies] = useState([]);
   const [activeSlug, setActiveSlug] = useState(routeSlug || "");
   const [company, setCompany] = useState(null);
+  const [cart, setCart] = useState([]);
   const [error, setError] = useState("");
 
   // Carrega a lista de empresas apenas no modo demonstração (sem routeSlug)
@@ -62,10 +64,27 @@ export default function Storefront() {
     fetchCompanyBySlug(activeSlug)
       .then((data) => {
         setCompany(data);
+        setCart([]);
         document.title = `${data.name} - Site Oficial`;
       })
       .catch((err) => setError(err.message));
   }, [activeSlug]);
+
+  function handleUpdateQty(service, newQty) {
+    setCart((prev) => {
+      if (newQty <= 0) return prev.filter((item) => item.id !== service.id);
+      const exists = prev.find((item) => item.id === service.id);
+      if (exists) {
+        return prev.map((item) => (item.id === service.id ? { ...item, qty: newQty } : item));
+      }
+      return [...prev, { ...service, qty: newQty }];
+    });
+  }
+
+  const cartSummary = cart.length
+    ? cart.map((i) => `- ${i.qty}x ${i.title}${i.price ? ` (${i.price})` : ""}`).join("\n") +
+      `\nTotal estimado: ${formatBRL(cart.reduce((acc, i) => acc + parsePrice(i.price) * i.qty, 0))}`
+    : "";
 
   const theme = COLOR_MAP[company?.primary_color] || COLOR_MAP.blue;
   const fontClass = FONT_MAP[company?.font_family] || "font-sans";
@@ -203,14 +222,19 @@ export default function Storefront() {
                 </p>
               </div>
               <div className="grid md:grid-cols-3 gap-6">
-                {company.services.map((srv) => (
-                  <ServiceCard
-                    key={srv.id}
-                    service={srv}
-                    phone={company.phone}
-                    badgeClass={theme.badge}
-                  />
-                ))}
+                {company.services.map((srv) => {
+                  const cartItem = cart.find((i) => i.id === srv.id);
+                  return (
+                    <ServiceCard
+                      key={srv.id}
+                      service={srv}
+                      badgeClass={theme.badge}
+                      themeBg={theme.bg}
+                      qty={cartItem ? cartItem.qty : 0}
+                      onUpdateQty={handleUpdateQty}
+                    />
+                  );
+                })}
               </div>
             </section>
           </>
@@ -218,7 +242,22 @@ export default function Storefront() {
       </main>
 
       {company && (
-        <ChatWidget slug={company.slug} companyName={company.name} themeBg={theme.bg} />
+        <>
+          <CartDrawer
+            cart={cart}
+            onUpdateQty={handleUpdateQty}
+            onClear={() => setCart([])}
+            companyName={company.name}
+            phone={company.phone}
+            themeBg={theme.bg}
+          />
+          <ChatWidget
+            slug={company.slug}
+            companyName={company.name}
+            themeBg={theme.bg}
+            cartSummary={cartSummary}
+          />
+        </>
       )}
 
       <footer className="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500">

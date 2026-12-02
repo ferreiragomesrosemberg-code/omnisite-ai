@@ -1,12 +1,6 @@
-import { MessageCircle } from "lucide-react";
+import { Plus, Minus, ShoppingCart } from "lucide-react";
 
-export default function ServiceCard({ service, phone, badgeClass }) {
-  // Remove tudo que não for número do telefone para montar o link wa.me
-  const cleanPhone = (phone || "").replace(/\D/g, "");
-  const whatsappUrl = cleanPhone
-    ? `https://wa.me/55${cleanPhone}?text=${encodeURIComponent(`Olá! Tenho interesse em: ${service.title}`)}`
-    : null;
-
+export default function ServiceCard({ service, badgeClass, themeBg, qty = 0, onUpdateQty }) {
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition overflow-hidden flex flex-col justify-between">
       <div>
@@ -32,19 +26,36 @@ export default function ServiceCard({ service, phone, badgeClass }) {
         </div>
       </div>
 
-      {whatsappUrl && (
-        <div className="px-6 pb-6">
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+      <div className="px-6 pb-6">
+        {qty === 0 ? (
+          <button
+            type="button"
+            onClick={() => onUpdateQty(service, 1)}
+            className={`inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl ${themeBg} hover:opacity-90 text-white text-xs font-bold transition cursor-pointer`}
           >
-            <MessageCircle className="w-4 h-4" />
-            Pedir / Consultar
-          </a>
-        </div>
-      )}
+            <ShoppingCart className="w-4 h-4" />
+            Adicionar ao Pedido
+          </button>
+        ) : (
+          <div className="flex items-center justify-between bg-slate-100 rounded-xl p-1.5 border border-slate-200">
+            <button
+              type="button"
+              onClick={() => onUpdateQty(service, qty - 1)}
+              className="w-8 h-8 rounded-lg bg-white shadow-xs flex items-center justify-center hover:bg-slate-50 cursor-pointer"
+            >
+              <Minus className="w-4 h-4" />
+            </button>
+            <span className="text-sm font-extrabold text-slate-900">{qty} no pedido</span>
+            <button
+              type="button"
+              onClick={() => onUpdateQty(service, qty + 1)}
+              className="w-8 h-8 rounded-lg bg-white shadow-xs flex items-center justify-center hover:bg-slate-50 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -52,6 +52,7 @@ DADOS OFICIAIS DA EMPRESA:
 
 REGRAS E PERSONALIDADE DEFINIDAS PELO DONO:
 {company.ai_prompt_context or 'Atenda com cordialidade e objetividade.'}
+{f"\nCARRINHO ATUAL DO CLIENTE NO SITE:\n{payload.cart_summary}" if payload.cart_summary else ""}
 """.strip()
 
     # 3. Chama a IA passando o contexto completo atualizado do banco e histórico recente

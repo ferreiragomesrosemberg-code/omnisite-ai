@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Bot, Send, X, Headphones } from "lucide-react";
 import { sendChatMessage } from "../services/api";
 
-export default function ChatWidget({ slug, companyName, themeBg }) {
+export default function ChatWidget({ slug, companyName, themeBg, cartSummary = "" }) {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -35,7 +35,7 @@ export default function ChatWidget({ slug, companyName, themeBg }) {
     setIsLoading(true);
 
     try {
-      const data = await sendChatMessage(slug, text, recentHistory);
+      const data = await sendChatMessage(slug, text, recentHistory, cartSummary);
       setMessages((prev) => [...prev, { sender: "bot", text: data.reply }]);
     } catch {
       setMessages((prev) => [
