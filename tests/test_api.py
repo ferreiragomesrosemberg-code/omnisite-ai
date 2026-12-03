@@ -171,3 +171,25 @@ async def test_create_and_list_orders():
         assert list_res.status_code == 200
         assert len(list_res.json()) == 1
         assert list_res.json()[0]["customer_name"] == "Carlos"
+
+@pytest.mark.asyncio
+async def test_chat_rate_limit():
+    from app.routers.chat import _chat_requests_by_ip, RATE_LIMIT_MAX
+    from app.services.ai_service import ai_service
+
+    _chat_requests_by_ip.clear()
+    original_client = ai_service.client
+    ai_service.client = None  # Usa modo demonstração para não gastar cota real nos testes
+
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            for _ in range(RATE_LIMIT_MAX):
+                res = await client.post("/api/companies/loja-a/chat", json={"message": "Oi"})
+                assert res.status_code == 200
+
+            blocked = await client.post("/api/companies/loja-a/chat", json={"message": "Spam"})
+            assert blocked.status_code == 429
+    finally:
+        ai_service.client = original_client
+        _chat_requests_by_ip.clear()

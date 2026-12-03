@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+import time
+from collections import defaultdict
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -9,15 +11,35 @@ from app.services.ai_service import ai_service
 
 router = APIRouter(prefix="/companies", tags=["Atendimento com IA"])
 
+# Rate limit simples em memória: máximo de 15 mensagens a cada 60 segundos por IP
+RATE_LIMIT_MAX = 15
+RATE_LIMIT_WINDOW_SECONDS = 60
+_chat_requests_by_ip: dict[str, list[float]] = defaultdict(list)
+
+def check_rate_limit(client_ip: str):
+    now = time.monotonic()
+    recent = [t for t in _chat_requests_by_ip[client_ip] if now - t < RATE_LIMIT_WINDOW_SECONDS]
+    if len(recent) >= RATE_LIMIT_MAX:
+        _chat_requests_by_ip[client_ip] = recent
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Muitas mensagens enviadas em pouco tempo. Aguarde alguns segundos e tente novamente."
+        )
+    recent.append(now)
+    _chat_requests_by_ip[client_ip] = recent
+
 @router.post("/{slug}/chat", response_model=ChatResponse)
 async def chat_with_company_ai(
     slug: str,
     payload: ChatRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db)
 ):
     """
     Endpoint onde o visitante conversa com o assistente da empresa identificada pelo 'slug'.
     """
+    client_ip = request.client.host if request.client else "unknown"
+    check_rate_limit(client_ip)
     # 1. Busca a empresa e suas regras exclusivas no banco de dados de forma assíncrona
     result = await db.execute(select(Company).where(Company.slug == slug))
     company = result.scalar_one_or_none()

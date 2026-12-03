@@ -37,10 +37,10 @@ export default function ChatWidget({ slug, companyName, themeBg, cartSummary = "
     try {
       const data = await sendChatMessage(slug, text, recentHistory, cartSummary);
       setMessages((prev) => [...prev, { sender: "bot", text: data.reply }]);
-    } catch {
+    } catch (err) {
       setMessages((prev) => [
         ...prev,
-        { sender: "bot", text: "Desculpe, não consegui conectar ao atendente agora." },
+        { sender: "bot", text: err.message || "Desculpe, não consegui conectar ao atendente agora." },
       ]);
     } finally {
       setIsLoading(false);

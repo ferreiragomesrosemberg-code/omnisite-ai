@@ -26,6 +26,9 @@ export async function sendChatMessage(slug, message, history = [], cartSummary =
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ message, history, cart_summary: cartSummary }),
   });
-  if (!res.ok) throw new Error("Erro ao falar com a IA.");
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.detail || "Erro ao falar com a IA.");
+  }
   return res.json();
 }
