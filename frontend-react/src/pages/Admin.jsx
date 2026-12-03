@@ -64,7 +64,13 @@ export default function Admin() {
   }
 
   async function loadCompanyIntoForm(slug) {
-    const res = await fetch(`${API_BASE_URL}/companies/${slug}/admin`, { headers: getAuthHeaders() });
+    const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(slug)}/admin`, {
+      headers: getAuthHeaders(),
+    });
+    if (res.status === 401) {
+      logout();
+      return;
+    }
     if (!res.ok) return alert("Erro ao carregar dados da empresa.");
     const c = await res.json();
     setEditingSlug(c.slug);
@@ -123,7 +129,12 @@ export default function Admin() {
     if (editingSlug) {
       delete payload.slug;
     } else {
-      payload.slug = payload.slug.trim().toLowerCase();
+      payload.slug = payload.slug
+        .trim()
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, "-");
     }
 
     const res = await fetch(url, {
@@ -131,6 +142,10 @@ export default function Admin() {
       headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     });
+    if (res.status === 401) {
+      logout();
+      return;
+    }
     const data = await res.json();
 
     if (!res.ok) {
