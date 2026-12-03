@@ -30,7 +30,7 @@ export function formatBRL(value) {
   return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyName, phone, orderChannel = "both", themeBg }) {
+export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyName, phone, orderChannel = "both", themeBg, themeBgStyle = {} }) {
   const [isOpen, setIsOpen] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [deliveryType, setDeliveryType] = useState("Entrega");
@@ -113,6 +113,7 @@ export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyNa
             setLastOrderMsg("");
             setIsOpen(true);
           }}
+          style={themeBgStyle}
           className={`fixed bottom-6 left-6 z-50 ${themeBg} text-white px-5 py-3.5 rounded-full shadow-2xl flex items-center gap-3 font-bold text-sm hover:scale-105 transition cursor-pointer`}
         >
           <ShoppingCart className="w-5 h-5" />
@@ -126,7 +127,7 @@ export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyNa
       {isOpen && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs">
           <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col justify-between">
-            <div className={`${themeBg} text-white p-5 flex items-center justify-between`}>
+            <div style={themeBgStyle} className={`${themeBg} text-white p-5 flex items-center justify-between`}>
               <div className="flex items-center gap-2 font-bold">
                 <ShoppingCart className="w-5 h-5" />
                 <span>Seu Pedido ({totalItems})</span>

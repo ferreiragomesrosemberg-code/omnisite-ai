@@ -74,6 +74,8 @@ async def create_company(
         phone=payload.phone,
         address=payload.address,
         hours=payload.hours,
+        instagram_url=payload.instagram_url,
+        maps_url=payload.maps_url,
         order_channel=payload.order_channel,
         ai_prompt_context=payload.ai_prompt_context
     )
@@ -82,6 +84,7 @@ async def create_company(
         new_company.services.append(
             Service(
                 title=s.title,
+                category=s.category,
                 description=s.description,
                 price=s.price,
                 image_url=s.image_url,
@@ -137,6 +140,10 @@ async def update_company(
         company.address = payload.address
     if payload.hours is not None:
         company.hours = payload.hours
+    if payload.instagram_url is not None:
+        company.instagram_url = payload.instagram_url
+    if payload.maps_url is not None:
+        company.maps_url = payload.maps_url
     if payload.order_channel is not None:
         company.order_channel = payload.order_channel
     if payload.ai_prompt_context is not None:
@@ -148,6 +155,7 @@ async def update_company(
             company.services.append(
                 Service(
                     title=s.title,
+                    category=s.category,
                     description=s.description,
                     price=s.price,
                     image_url=s.image_url,

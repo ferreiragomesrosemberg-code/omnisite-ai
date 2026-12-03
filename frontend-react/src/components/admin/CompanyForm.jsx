@@ -115,19 +115,33 @@ export default function CompanyForm({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div>
-            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Cor Principal</label>
-            <select
-              value={form.primary_color}
-              onChange={(e) => setForm({ ...form, primary_color: e.target.value })}
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
-            >
-              <option value="blue">🔵 Azul Profissional</option>
-              <option value="emerald">🟢 Verde Esmeralda</option>
-              <option value="amber">🟠 Laranja / Âmbar</option>
-              <option value="rose">🔴 Vermelho / Rosa</option>
-              <option value="purple">🟣 Roxo Moderno</option>
-              <option value="slate">⚫ Grafite / Escuro</option>
-            </select>
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Cor Principal (Preset ou Livre)</label>
+            <div className="flex items-center gap-2">
+              <select
+                value={form.primary_color.startsWith("#") ? "custom" : form.primary_color}
+                onChange={(e) => {
+                  if (e.target.value !== "custom") {
+                    setForm({ ...form, primary_color: e.target.value });
+                  }
+                }}
+                className="flex-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+              >
+                <option value="blue">🔵 Azul Profissional</option>
+                <option value="emerald">🟢 Verde Esmeralda</option>
+                <option value="amber">🟠 Laranja / Âmbar</option>
+                <option value="rose">🔴 Vermelho / Rosa</option>
+                <option value="purple">🟣 Roxo Moderno</option>
+                <option value="slate">⚫ Grafite / Escuro</option>
+                <option value="custom">🎨 Cor Personalizada</option>
+              </select>
+              <input
+                type="color"
+                value={form.primary_color.startsWith("#") ? form.primary_color : "#2563eb"}
+                onChange={(e) => setForm({ ...form, primary_color: e.target.value })}
+                title="Escolher cor livre"
+                className="w-11 h-10 p-1 rounded-xl border border-slate-300 bg-white cursor-pointer"
+              />
+            </div>
           </div>
           <div>
             <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Estilo da Fonte</label>
@@ -251,6 +265,26 @@ export default function CompanyForm({
             <option value="whatsapp">Somente WhatsApp</option>
           </select>
         </div>
+        <div>
+          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Instagram (URL ou @perfil)</label>
+          <input
+            type="text"
+            placeholder="Ex: @espetosecia ou https://instagram.com/..."
+            value={form.instagram_url}
+            onChange={(e) => setForm({ ...form, instagram_url: e.target.value })}
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Link do Google Maps (Opcional — se vazio usa o Endereço)</label>
+          <input
+            type="text"
+            placeholder="Cole o link de localização do Google Maps"
+            value={form.maps_url}
+            onChange={(e) => setForm({ ...form, maps_url: e.target.value })}
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
+          />
+        </div>
       </div>
 
       {/* Regras da IA */}
@@ -273,7 +307,7 @@ export default function CompanyForm({
             onClick={() =>
               setForm((prev) => ({
                 ...prev,
-                services: [...prev.services, { title: "", price: "", image_url: "", description: "", is_available: true }],
+                services: [...prev.services, { title: "", category: "", price: "", image_url: "", description: "", is_available: true }],
               }))
             }
             className="text-xs bg-slate-900 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1"
@@ -285,13 +319,20 @@ export default function CompanyForm({
         <div className="space-y-4">
           {form.services.map((srv, idx) => (
             <div key={idx} className="p-4 bg-white rounded-xl border border-slate-200 space-y-3">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <input
                   type="text"
                   placeholder="Nome (ex: Espeto de Picanha)"
                   required
                   value={srv.title}
                   onChange={(e) => updateService(idx, "title", e.target.value)}
+                  className="px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
+                />
+                <input
+                  type="text"
+                  placeholder="Categoria (ex: Espetos)"
+                  value={srv.category || ""}
+                  onChange={(e) => updateService(idx, "category", e.target.value)}
                   className="px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
                 />
                 <input

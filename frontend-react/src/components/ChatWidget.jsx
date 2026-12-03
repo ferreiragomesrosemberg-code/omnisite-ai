@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Bot, Send, X, Headphones } from "lucide-react";
 import { sendChatMessage } from "../services/api";
 
-export default function ChatWidget({ slug, companyName, themeBg, cartSummary = "" }) {
+export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = {}, cartSummary = "" }) {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -52,6 +52,7 @@ export default function ChatWidget({ slug, companyName, themeBg, cartSummary = "
       {/* Botão flutuante */}
       <button
         onClick={() => setIsOpen((prev) => !prev)}
+        style={themeBgStyle}
         className={`w-14 h-14 ${themeBg} text-white rounded-full flex items-center justify-center shadow-2xl hover:scale-105 transition cursor-pointer`}
       >
         <Bot className="w-7 h-7" />
@@ -60,7 +61,7 @@ export default function ChatWidget({ slug, companyName, themeBg, cartSummary = "
       {/* Janela do Chat */}
       {isOpen && (
         <div className="fixed bottom-24 right-6 w-96 max-w-[calc(100vw-3rem)] h-[500px] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
-          <div className={`${themeBg} text-white p-4 flex items-center justify-between`}>
+          <div style={themeBgStyle} className={`${themeBg} text-white p-4 flex items-center justify-between`}>
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
                 <Headphones className="w-4 h-4" />
@@ -82,6 +83,7 @@ export default function ChatWidget({ slug, companyName, themeBg, cartSummary = "
             {messages.map((msg, idx) => (
               <div
                 key={idx}
+                style={msg.sender === "user" ? themeBgStyle : undefined}
                 className={
                   msg.sender === "user"
                     ? `${themeBg} text-white p-3 rounded-xl rounded-tr-none ml-auto max-w-[85%] shadow-sm`
@@ -111,6 +113,7 @@ export default function ChatWidget({ slug, companyName, themeBg, cartSummary = "
             <button
               type="submit"
               disabled={isLoading}
+              style={themeBgStyle}
               className={`${themeBg} text-white px-4 py-2 rounded-lg text-sm font-semibold hover:opacity-90 transition disabled:opacity-50`}
             >
               <Send className="w-4 h-4" />

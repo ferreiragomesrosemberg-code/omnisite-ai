@@ -14,11 +14,14 @@ async def migrate_columns(conn):
             ("banner_url", "VARCHAR(300) DEFAULT ''"),
             ("video_url", "VARCHAR(300) DEFAULT ''"),
             ("order_channel", "VARCHAR(20) DEFAULT 'both'"),
+            ("instagram_url", "VARCHAR(300) DEFAULT ''"),
+            ("maps_url", "VARCHAR(300) DEFAULT ''"),
         ],
         "services": [
             ("price", "VARCHAR(40) DEFAULT ''"),
             ("image_url", "VARCHAR(300) DEFAULT ''"),
             ("is_available", "BOOLEAN DEFAULT TRUE"),
+            ("category", "VARCHAR(50) DEFAULT ''"),
         ]
     }
 

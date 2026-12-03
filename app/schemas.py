@@ -5,6 +5,7 @@ from typing import List, Optional
 class ServiceSchema(BaseModel):
     id: int
     title: str
+    category: str = ""
     description: str
     price: str = ""
     image_url: str = ""
@@ -28,6 +29,8 @@ class CompanySchema(BaseModel):
     phone: str
     address: str
     hours: str
+    instagram_url: str = ""
+    maps_url: str = ""
     order_channel: str = "both"
     services: List[ServiceSchema] = []
 
@@ -51,6 +54,7 @@ class ChatResponse(BaseModel):
 
 class ServiceCreate(BaseModel):
     title: str
+    category: str = ""
     description: str = ""
     price: str = ""
     image_url: str = ""
@@ -70,6 +74,8 @@ class CompanyCreate(BaseModel):
     phone: str = ""
     address: str = ""
     hours: str = ""
+    instagram_url: str = ""
+    maps_url: str = ""
     order_channel: str = "both"
     ai_prompt_context: str = ""
     services: List[ServiceCreate] = []
@@ -87,6 +93,8 @@ class CompanyUpdate(BaseModel):
     phone: Optional[str] = None
     address: Optional[str] = None
     hours: Optional[str] = None
+    instagram_url: Optional[str] = None
+    maps_url: Optional[str] = None
     order_channel: Optional[str] = None
     ai_prompt_context: Optional[str] = None
     services: Optional[List[ServiceCreate]] = None

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Clock, Phone, MapPin, Store, Settings } from "lucide-react";
+import { Clock, Phone, MapPin, Store, Settings, Navigation } from "lucide-react";
 import { fetchCompanies, fetchCompanyBySlug } from "../services/api";
 import ServiceCard from "../components/ServiceCard";
 import ChatWidget from "../components/ChatWidget";
@@ -21,6 +21,19 @@ const FONT_MAP = {
   mono: "font-mono",
 };
 
+function getThemeStyles(primaryColor) {
+  if (primaryColor && primaryColor.startsWith("#")) {
+    return {
+      bg: "",
+      badge: "",
+      bgStyle: { backgroundColor: primaryColor },
+      badgeStyle: { backgroundColor: `${primaryColor}1a`, color: primaryColor },
+    };
+  }
+  const preset = COLOR_MAP[primaryColor] || COLOR_MAP.blue;
+  return { ...preset, bgStyle: {}, badgeStyle: {} };
+}
+
 function getYoutubeEmbedUrl(url) {
   if (!url) return null;
   if (url.includes("youtube.com/watch?v=")) {
@@ -34,15 +47,27 @@ function getYoutubeEmbedUrl(url) {
   return null;
 }
 
+function getInstagramHref(val) {
+  if (!val) return "";
+  if (val.startsWith("http")) return val;
+  return `https://instagram.com/${val.replace(/^@/, "")}`;
+}
+
+function getMapsHref(mapsUrl, address) {
+  if (mapsUrl) return mapsUrl;
+  if (address) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+  return "";
+}
+
 export default function Storefront() {
-  const { slug: routeSlug } = useParams(); // Se vier /loja/:slug, routeSlug estará preenchido
+  const { slug: routeSlug } = useParams();
   const [companies, setCompanies] = useState([]);
   const [activeSlug, setActiveSlug] = useState(routeSlug || "");
   const [company, setCompany] = useState(null);
   const [cart, setCart] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState("Todos");
   const [error, setError] = useState("");
 
-  // Carrega a lista de empresas apenas no modo demonstração (sem routeSlug)
   useEffect(() => {
     if (routeSlug) {
       setActiveSlug(routeSlug);
@@ -57,7 +82,6 @@ export default function Storefront() {
       .catch(() => setError("Não foi possível conectar ao backend FastAPI."));
   }, [routeSlug]);
 
-  // Busca os dados completos da empresa selecionada
   useEffect(() => {
     if (!activeSlug) return;
     setError("");
@@ -65,6 +89,7 @@ export default function Storefront() {
       .then((data) => {
         setCompany(data);
         setCart([]);
+        setSelectedCategory("Todos");
         document.title = `${data.name} - Site Oficial`;
       })
       .catch((err) => setError(err.message));
@@ -86,14 +111,25 @@ export default function Storefront() {
       `\nTotal estimado: ${formatBRL(cart.reduce((acc, i) => acc + parsePrice(i.price) * i.qty, 0))}`
     : "";
 
-  const theme = COLOR_MAP[company?.primary_color] || COLOR_MAP.blue;
+  const theme = getThemeStyles(company?.primary_color);
   const fontClass = FONT_MAP[company?.font_family] || "font-sans";
   const sectionTitle = company?.section_title || "Nossos Produtos & Serviços";
   const youtubeUrl = getYoutubeEmbedUrl(company?.video_url);
+  const instagramHref = getInstagramHref(company?.instagram_url);
+  const mapsHref = getMapsHref(company?.maps_url, company?.address);
+
+  const rawCategories = company?.services
+    ? [...new Set(company.services.map((s) => (s.category || "").trim()).filter(Boolean))]
+    : [];
+  const categories = rawCategories.length > 0 ? ["Todos", ...rawCategories] : [];
+  const visibleServices = company?.services
+    ? selectedCategory === "Todos"
+      ? company.services
+      : company.services.filter((s) => (s.category || "").trim() === selectedCategory)
+    : [];
 
   return (
     <div className={`bg-slate-50 text-slate-800 ${fontClass} antialiased min-h-screen flex flex-col justify-between`}>
-      {/* Barra de Simulação (oculta no link direto /loja/:slug) */}
       {!routeSlug && (
         <div className="bg-slate-900 text-white px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-50 shadow-md">
           <div className="flex items-center gap-2 text-sm">
@@ -124,11 +160,13 @@ export default function Storefront() {
         </div>
       )}
 
-      {/* Navbar da Empresa */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-xl ${theme.bg} text-white flex items-center justify-center shadow overflow-hidden`}>
+            <div
+              style={theme.bgStyle}
+              className={`w-10 h-10 rounded-xl ${theme.bg} text-white flex items-center justify-center shadow overflow-hidden`}
+            >
               {company?.logo_url ? (
                 <img src={company.logo_url} alt="Logo" className="w-full h-full object-cover" />
               ) : (
@@ -139,15 +177,27 @@ export default function Storefront() {
               {company?.name || "Carregando..."}
             </span>
           </div>
-          <nav className="flex items-center gap-6 text-sm font-medium text-slate-600">
+          <nav className="flex items-center gap-4 text-sm font-medium text-slate-600">
             <a href="#services" className="hover:text-slate-900 transition font-semibold">
               {sectionTitle}
             </a>
+            {instagramHref && (
+              <a
+                href={instagramHref}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-pink-50 text-pink-600 hover:bg-pink-100 text-xs font-bold transition"
+              >
+                <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7.75 2h8.5A5.75 5.75 0 0 1 22 7.75v8.5A5.75 5.75 0 0 1 16.25 22h-8.5A5.75 5.75 0 0 1 2 16.25v-8.5A5.75 5.75 0 0 1 7.75 2Zm0 1.5A4.25 4.25 0 0 0 3.5 7.75v8.5A4.25 4.25 0 0 0 7.75 20.5h8.5a4.25 4.25 0 0 0 4.25-4.25v-8.5A4.25 4.25 0 0 0 16.25 3.5h-8.5ZM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0 1.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm5.25-2.1a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2Z" />
+                </svg>
+                <span className="hidden sm:inline">Instagram</span>
+              </a>
+            )}
           </nav>
         </div>
       </header>
 
-      {/* Conteúdo */}
       <main className="flex-1">
         {error && (
           <div className="max-w-xl mx-auto mt-10 p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-center text-sm font-semibold">
@@ -176,6 +226,7 @@ export default function Storefront() {
               </p>
               <a
                 href="#services"
+                style={theme.bgStyle}
                 className={`inline-block ${theme.bg} hover:opacity-90 text-white px-6 py-3 rounded-xl font-medium shadow transition`}
               >
                 Ver {sectionTitle}
@@ -210,19 +261,53 @@ export default function Storefront() {
                   <MapPin className="w-5 h-5 text-slate-400 mx-auto mb-2" />
                   <h4 className="text-xs uppercase font-bold text-slate-400">Endereço</h4>
                   <p className="text-sm font-semibold text-slate-800 mt-1">{company.address || "Atendimento online"}</p>
+                  {mapsHref && (
+                    <a
+                      href={mapsHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline"
+                    >
+                      <Navigation className="w-3.5 h-3.5" /> Como Chegar
+                    </a>
+                  )}
                 </div>
               </div>
             </section>
 
             <section id="services" className="max-w-6xl mx-auto px-4 py-8">
-              <div className="text-center mb-10">
+              <div className="text-center mb-8">
                 <h2 className="text-2xl md:text-3xl font-bold text-slate-900">{sectionTitle}</h2>
                 <p className="text-slate-500 text-sm mt-1">
                   Confira nossas opções ou tire dúvidas com nossa inteligência artificial.
                 </p>
               </div>
+
+              {categories.length > 0 && (
+                <div className="flex flex-wrap justify-center gap-2 mb-8">
+                  {categories.map((cat) => {
+                    const isActive = selectedCategory === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setSelectedCategory(cat)}
+                        style={isActive ? theme.bgStyle : undefined}
+                        className={`px-4 py-2 rounded-full text-xs font-bold transition cursor-pointer ${
+                          isActive
+                            ? `${theme.bg} text-white shadow`
+                            : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="grid md:grid-cols-3 gap-6">
-                {company.services.map((srv) => {
+                {visibleServices.map((srv) => {
                   const cartItem = cart.find((i) => i.id === srv.id);
                   return (
                     <ServiceCard
@@ -230,6 +315,8 @@ export default function Storefront() {
                       service={srv}
                       badgeClass={theme.badge}
                       themeBg={theme.bg}
+                      themeBgStyle={theme.bgStyle}
+                      themeBadgeStyle={theme.badgeStyle}
                       qty={cartItem ? cartItem.qty : 0}
                       onUpdateQty={handleUpdateQty}
                     />
@@ -252,11 +339,13 @@ export default function Storefront() {
             phone={company.phone}
             orderChannel={company.order_channel || "both"}
             themeBg={theme.bg}
+            themeBgStyle={theme.bgStyle}
           />
           <ChatWidget
             slug={company.slug}
             companyName={company.name}
             themeBg={theme.bg}
+            themeBgStyle={theme.bgStyle}
             cartSummary={cartSummary}
           />
         </>

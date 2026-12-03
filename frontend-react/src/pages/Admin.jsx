@@ -21,9 +21,11 @@ const EMPTY_COMPANY = {
   email: "",
   hours: "",
   address: "",
+  instagram_url: "",
+  maps_url: "",
   order_channel: "both",
   ai_prompt_context: "",
-  services: [{ title: "", price: "", image_url: "", description: "", is_available: true }],
+  services: [{ title: "", category: "", price: "", image_url: "", description: "", is_available: true }],
 };
 
 export default function Admin() {
@@ -81,17 +83,20 @@ export default function Admin() {
       email: c.email || "",
       hours: c.hours || "",
       address: c.address || "",
+      instagram_url: c.instagram_url || "",
+      maps_url: c.maps_url || "",
       order_channel: c.order_channel || "both",
       ai_prompt_context: c.ai_prompt_context || "",
       services: c.services?.length
         ? c.services.map((s) => ({
             title: s.title || "",
+            category: s.category || "",
             price: s.price || "",
             image_url: s.image_url || "",
             description: s.description || "",
             is_available: s.is_available !== false,
           }))
-        : [{ title: "", price: "", image_url: "", description: "", is_available: true }],
+        : [{ title: "", category: "", price: "", image_url: "", description: "", is_available: true }],
     });
   }
 

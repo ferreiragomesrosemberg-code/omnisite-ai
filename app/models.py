@@ -24,6 +24,8 @@ class Company(Base):
     phone = Column(String(50), default="")
     address = Column(String(200), default="")
     hours = Column(String(100), default="")
+    instagram_url = Column(String(300), default="")
+    maps_url = Column(String(300), default="")
     order_channel = Column(String(20), default="both")  # both, live, whatsapp
     ai_prompt_context = Column(Text, default="")
 
@@ -41,6 +43,7 @@ class Service(Base):
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
 
     title = Column(String(100), nullable=False)
+    category = Column(String(50), default="")
     description = Column(Text, default="")
     price = Column(String(40), default="")
     image_url = Column(String(300), default="")
