@@ -81,6 +81,7 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
   const [selectedSlug, setSelectedSlug] = useState(defaultSlug || companies[0]?.slug || "");
   const [orders, setOrders] = useState([]);
   const [alertsEnabled, setAlertsEnabled] = useState(false);
+  const [autoPrint, setAutoPrint] = useState(false);
   const lastOrderIdRef = useRef(null);
 
   useEffect(() => {
@@ -104,6 +105,9 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
           playBeep();
           showDesktopNotification(newest);
         }
+        if (autoPrint) {
+          printThermalReceipt(newest, currentCompanyName);
+        }
       }
       lastOrderIdRef.current = newest.id;
     } else if (lastOrderIdRef.current === null) {
@@ -117,7 +121,7 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
     fetchOrders(false);
     const timer = setInterval(() => fetchOrders(true), 5000);
     return () => clearInterval(timer);
-  }, [selectedSlug, alertsEnabled]);
+  }, [selectedSlug, alertsEnabled, autoPrint]);
 
   async function enableAlerts() {
     playBeep();
@@ -209,6 +213,19 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
           >
             <Bell className="w-4 h-4" />
             {alertsEnabled ? "Som & Notificações Ativos" : "Ativar Som & Notificações PC"}
+          </button>
+
+          <button
+            onClick={() => setAutoPrint((prev) => !prev)}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
+              autoPrint
+                ? "bg-blue-100 text-blue-800 border border-blue-200"
+                : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+            }`}
+            title="Imprime automaticamente assim que chegar um pedido novo"
+          >
+            <Printer className="w-4 h-4" />
+            {autoPrint ? "Auto-Imprimir: LIGADO" : "Auto-Imprimir: Desligado"}
           </button>
 
           <button
