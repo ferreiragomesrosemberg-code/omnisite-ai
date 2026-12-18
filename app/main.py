@@ -41,6 +41,13 @@ app.include_router(whatsapp.router, prefix="/api")
 os.makedirs("uploads", exist_ok=True)
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
+
+@app.api_route("/health", methods=["GET", "HEAD"], tags=["Status"])
+async def health_check():
+    """Endpoint leve de health check para Render e monitores de uptime."""
+    return {"status": "ok"}
+
+
 # Em produção, serve o build compilado do React (frontend-react/dist) no mesmo servidor
 DIST_DIR = os.path.join("frontend-react", "dist")
 if os.path.isdir(DIST_DIR):
@@ -48,12 +55,17 @@ if os.path.isdir(DIST_DIR):
     if os.path.isdir(assets_dir):
         app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
 
-    @app.get("/{full_path:path}", include_in_schema=False)
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     async def serve_react_spa(full_path: str):
-        """Entrega o index.html do React para rotas como /loja/espetaria e /admin."""
+        """Entrega arquivos estáticos da raiz do build ou index.html para rotas SPA."""
+        if full_path:
+            candidate = os.path.abspath(os.path.join(DIST_DIR, full_path))
+            dist_root = os.path.abspath(DIST_DIR)
+            if candidate.startswith(dist_root + os.sep) and os.path.isfile(candidate):
+                return FileResponse(candidate)
         return FileResponse(os.path.join(DIST_DIR, "index.html"))
 else:
-    @app.get("/", tags=["Status"])
+    @app.api_route("/", methods=["GET", "HEAD"], tags=["Status"])
     async def root():
         """Rota raiz para verificar se a API está no ar."""
         return {

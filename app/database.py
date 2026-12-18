@@ -8,7 +8,12 @@ load_dotenv()
 # Em desenvolvimento usa SQLite; em produção basta definir DATABASE_URL no .env (ex: postgresql+asyncpg://...)
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./omnisite.db")
 
-engine = create_async_engine(DATABASE_URL, echo=False)
+engine_kwargs = {"echo": False}
+if not DATABASE_URL.startswith("sqlite"):
+    engine_kwargs["pool_pre_ping"] = True
+    engine_kwargs["pool_recycle"] = 300
+
+engine = create_async_engine(DATABASE_URL, **engine_kwargs)
 
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
