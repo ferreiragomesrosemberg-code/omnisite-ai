@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import json
 from sqlalchemy import Column, Integer, String, Text, ForeignKey, Boolean, DateTime
 from sqlalchemy.orm import relationship
 from app.database import Base
@@ -15,6 +16,7 @@ class Company(Base):
     primary_color = Column(String(20), default="blue")
     font_family = Column(String(30), default="sans")
     section_title = Column(String(60), default="Nossos Produtos & Serviços")
+    menu_note = Column(Text, default="")
     logo_url = Column(String(300), default="")
     banner_url = Column(String(300), default="")
     video_url = Column(String(300), default="")
@@ -61,10 +63,21 @@ class Service(Base):
     category = Column(String(50), default="")
     description = Column(Text, default="")
     price = Column(String(40), default="")
+    options_json = Column(Text, default="[]")
     image_url = Column(String(300), default="")
     is_available = Column(Boolean, default=True)
 
     company = relationship("Company", back_populates="services")
+
+    @property
+    def options(self):
+        if not self.options_json:
+            return []
+        try:
+            data = json.loads(self.options_json)
+            return data if isinstance(data, list) else []
+        except (TypeError, ValueError):
+            return []
 
 class User(Base):
     __tablename__ = "users"

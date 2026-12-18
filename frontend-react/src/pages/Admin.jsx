@@ -15,6 +15,7 @@ const EMPTY_COMPANY = {
   primary_color: "blue",
   font_family: "sans",
   section_title: "Nossos Produtos & Serviços",
+  menu_note: "",
   logo_url: "",
   banner_url: "",
   video_url: "",
@@ -26,7 +27,7 @@ const EMPTY_COMPANY = {
   maps_url: "",
   order_channel: "both",
   ai_prompt_context: "",
-  services: [{ title: "", category: "", price: "", image_url: "", description: "", is_available: true }],
+  services: [{ title: "", category: "", price: "", options: [], image_url: "", description: "", is_available: true }],
 };
 
 export default function Admin() {
@@ -83,6 +84,7 @@ export default function Admin() {
       primary_color: c.primary_color || "blue",
       font_family: c.font_family || "sans",
       section_title: c.section_title || "Nossos Produtos & Serviços",
+      menu_note: c.menu_note || "",
       logo_url: c.logo_url || "",
       banner_url: c.banner_url || "",
       video_url: c.video_url || "",
@@ -99,11 +101,18 @@ export default function Admin() {
             title: s.title || "",
             category: s.category || "",
             price: s.price || "",
+            options: Array.isArray(s.options)
+              ? s.options.map((o) => ({
+                  name: o.name || "",
+                  price: o.price || "",
+                  description: o.description || "",
+                }))
+              : [],
             image_url: s.image_url || "",
             description: s.description || "",
             is_available: s.is_available !== false,
           }))
-        : [{ title: "", category: "", price: "", image_url: "", description: "", is_available: true }],
+        : [{ title: "", category: "", price: "", options: [], image_url: "", description: "", is_available: true }],
     });
   }
 
@@ -119,11 +128,16 @@ export default function Admin() {
 
     const payload = {
       ...form,
-      services: form.services.filter((s) => s.title.trim() !== ""),
+      services: form.services
+        .filter((s) => s.title.trim() !== "")
+        .map((s) => ({
+          ...s,
+          options: (s.options || []).filter((o) => (o.name || "").trim() !== ""),
+        })),
     };
 
     const url = editingSlug
-      ? `${API_BASE_URL}/companies/${editingSlug}`
+      ? `${API_BASE_URL}/companies/${encodeURIComponent(editingSlug)}`
       : `${API_BASE_URL}/companies/`;
     const method = editingSlug ? "PUT" : "POST";
 
@@ -160,7 +174,7 @@ export default function Admin() {
 
   async function handleDeleteCompany(slug) {
     if (!confirm(`Excluir a empresa '${slug}'?`)) return;
-    const res = await fetch(`${API_BASE_URL}/companies/${slug}`, {
+    const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(slug)}`, {
       method: "DELETE",
       headers: getAuthHeaders(),
     });

@@ -1,3 +1,4 @@
+import json
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -9,6 +10,19 @@ from app.schemas import CompanySchema, CompanyAdminSchema, CompanyCreate, Compan
 from app.routers.auth import get_current_user, require_admin
 
 router = APIRouter(prefix="/companies", tags=["Empresas Multi-tenant"])
+
+
+def _serialize_options(options) -> str:
+    cleaned = [
+        {
+            "name": opt.name.strip(),
+            "price": (opt.price or "").strip(),
+            "description": (opt.description or "").strip(),
+        }
+        for opt in (options or [])
+        if opt.name and opt.name.strip()
+    ]
+    return json.dumps(cleaned, ensure_ascii=False)
 
 @router.get("/", response_model=List[CompanySchema])
 async def list_companies(db: AsyncSession = Depends(get_db)):
@@ -67,6 +81,7 @@ async def create_company(
         primary_color=payload.primary_color,
         font_family=payload.font_family,
         section_title=payload.section_title,
+        menu_note=payload.menu_note,
         logo_url=payload.logo_url,
         banner_url=payload.banner_url,
         video_url=payload.video_url,
@@ -87,6 +102,7 @@ async def create_company(
                 category=s.category,
                 description=s.description,
                 price=s.price,
+                options_json=_serialize_options(s.options),
                 image_url=s.image_url,
                 is_available=s.is_available,
             )
@@ -126,6 +142,8 @@ async def update_company(
         company.font_family = payload.font_family
     if payload.section_title is not None:
         company.section_title = payload.section_title
+    if payload.menu_note is not None:
+        company.menu_note = payload.menu_note
     if payload.logo_url is not None:
         company.logo_url = payload.logo_url
     if payload.banner_url is not None:
@@ -158,6 +176,7 @@ async def update_company(
                     category=s.category,
                     description=s.description,
                     price=s.price,
+                    options_json=_serialize_options(s.options),
                     image_url=s.image_url,
                     is_available=s.is_available,
                 )

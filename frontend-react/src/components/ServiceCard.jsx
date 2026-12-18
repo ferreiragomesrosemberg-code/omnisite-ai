@@ -1,7 +1,48 @@
 import { Plus, Minus, ShoppingCart } from "lucide-react";
+import { parsePrice, formatBRL } from "./CartDrawer";
 
-export default function ServiceCard({ service, badgeClass, themeBg, themeBgStyle = {}, themeBadgeStyle = {}, qty = 0, onUpdateQty }) {
+function getStartingPriceBadge(service) {
+  if (service.price) return service.price;
+  const opts = service.options || [];
+  if (!opts.length) return "";
+  const numericPrices = opts
+    .map((o) => parsePrice(o.price))
+    .filter((v) => v > 0);
+  if (!numericPrices.length) return "";
+  const minVal = Math.min(...numericPrices);
+  return `A partir de ${formatBRL(minVal)}`;
+}
+
+export default function ServiceCard({
+  service,
+  badgeClass,
+  themeBg,
+  themeBgStyle = {},
+  themeBadgeStyle = {},
+  qty = 0,
+  cart = [],
+  onUpdateQty,
+}) {
   const isAvailable = service.is_available !== false;
+  const options = Array.isArray(service.options)
+    ? service.options.filter((o) => o && o.name && o.name.trim())
+    : [];
+  const hasOptions = options.length > 0;
+  const priceBadge = hasOptions ? getStartingPriceBadge(service) : service.price;
+
+  function buildOptionCartItem(opt) {
+    return {
+      id: `${service.id}::${opt.name}`,
+      serviceId: service.id,
+      title: `${service.title} (${opt.name})`,
+      price: opt.price || service.price || "",
+    };
+  }
+
+  function getOptionQty(opt) {
+    const entry = cart.find((i) => i.id === `${service.id}::${opt.name}`);
+    return entry ? entry.qty : 0;
+  }
 
   return (
     <div
@@ -24,15 +65,15 @@ export default function ServiceCard({ service, badgeClass, themeBg, themeBgStyle
             </span>
           )}
         </div>
-        <div className="p-6">
+        <div className="p-6 pb-4">
           <div className="flex items-start justify-between gap-2 mb-2">
             <h3 className="text-lg font-bold text-slate-900">{service.title}</h3>
-            {service.price && (
+            {priceBadge && (
               <span
                 style={themeBadgeStyle}
                 className={`inline-block shrink-0 px-3 py-1 rounded-full text-xs font-extrabold ${badgeClass}`}
               >
-                {service.price}
+                {priceBadge}
               </span>
             )}
           </div>
@@ -43,7 +84,77 @@ export default function ServiceCard({ service, badgeClass, themeBg, themeBgStyle
       </div>
 
       <div className="px-6 pb-6">
-        {!isAvailable ? (
+        {hasOptions ? (
+          <div className="space-y-2">
+            {options.map((opt) => {
+              const optQty = getOptionQty(opt);
+              const cartItem = buildOptionCartItem(opt);
+              return (
+                <div
+                  key={opt.name}
+                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-bold text-slate-900">{opt.name}</span>
+                      {opt.price && (
+                        <span className="text-xs font-extrabold text-slate-700">{opt.price}</span>
+                      )}
+                    </div>
+                    {opt.description && (
+                      <p className="text-[11px] text-slate-500 leading-snug mt-0.5">{opt.description}</p>
+                    )}
+                  </div>
+
+                  {isAvailable && (
+                    <div className="shrink-0">
+                      {optQty === 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateQty(cartItem, 1)}
+                          style={themeBgStyle}
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg ${themeBg} hover:opacity-90 text-white text-xs font-bold transition cursor-pointer`}
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Pedir
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-1.5 bg-white rounded-lg p-1 border border-slate-200 shadow-xs">
+                          <button
+                            type="button"
+                            onClick={() => onUpdateQty(cartItem, optQty - 1)}
+                            className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="text-xs font-extrabold text-slate-900 w-5 text-center">
+                            {optQty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onUpdateQty(cartItem, optQty + 1)}
+                            className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {!isAvailable && (
+              <button
+                type="button"
+                disabled
+                className="w-full py-2.5 rounded-xl bg-slate-200 text-slate-500 text-xs font-bold cursor-not-allowed mt-2"
+              >
+                Indisponível no momento
+              </button>
+            )}
+          </div>
+        ) : !isAvailable ? (
           <button
             type="button"
             disabled

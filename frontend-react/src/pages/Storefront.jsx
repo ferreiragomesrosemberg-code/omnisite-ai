@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Clock, Phone, MapPin, Store, Settings, Navigation } from "lucide-react";
+import { Clock, Phone, MapPin, Store, Settings, Navigation, Info } from "lucide-react";
 import { fetchCompanies, fetchCompanyBySlug } from "../services/api";
 import ServiceCard from "../components/ServiceCard";
 import ChatWidget from "../components/ChatWidget";
@@ -276,12 +276,19 @@ export default function Storefront() {
             </section>
 
             <section id="services" className="max-w-6xl mx-auto px-4 py-8">
-              <div className="text-center mb-8">
+              <div className="text-center mb-6">
                 <h2 className="text-2xl md:text-3xl font-bold text-slate-900">{sectionTitle}</h2>
                 <p className="text-slate-500 text-sm mt-1">
                   Confira nossas opções ou tire dúvidas com nossa inteligência artificial.
                 </p>
               </div>
+
+              {company.menu_note && company.menu_note.trim() && (
+                <div className="max-w-3xl mx-auto mb-6 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-950 text-xs sm:text-sm flex items-start gap-2.5 shadow-xs">
+                  <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <p className="leading-relaxed whitespace-pre-line font-medium">{company.menu_note}</p>
+                </div>
+              )}
 
               {categories.length > 0 && (
                 <div className="flex flex-wrap justify-center gap-2 mb-8">
@@ -318,6 +325,7 @@ export default function Storefront() {
                       themeBgStyle={theme.bgStyle}
                       themeBadgeStyle={theme.badgeStyle}
                       qty={cartItem ? cartItem.qty : 0}
+                      cart={cart}
                       onUpdateQty={handleUpdateQty}
                     />
                   );

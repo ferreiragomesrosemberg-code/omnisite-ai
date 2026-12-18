@@ -10,15 +10,35 @@ load_dotenv()
 def build_company_context(company, cart_summary: str = "") -> str:
     """Monta o catálogo e os dados oficiais direto do banco para a IA nunca desatualizar."""
     if company.services:
-        itens_texto = "\n".join(
-            f"- {'[ESGOTADO NO MOMENTO] ' if s.is_available is False else ''}{s.title}"
-            + (f" (Preço: {s.price})" if s.price else "")
-            + (f": {s.description}" if s.description else "")
-            for s in company.services
-        )
+        linhas = []
+        for s in company.services:
+            prefixo = "[ESGOTADO NO MOMENTO] " if s.is_available is False else ""
+            cat = f"[{s.category}] " if getattr(s, "category", "") else ""
+            opts = getattr(s, "options", None) or []
+            if opts:
+                opts_txt = " | ".join(
+                    f"{o.get('name', '')}"
+                    + (f" ({o.get('price')})" if o.get("price") else "")
+                    + (f" - {o.get('description')}" if o.get("description") else "")
+                    for o in opts
+                    if o.get("name")
+                )
+                linha = f"- {prefixo}{cat}{s.title} [Opções: {opts_txt}]"
+                if s.description:
+                    linha += f": {s.description}"
+            else:
+                linha = (
+                    f"- {prefixo}{cat}{s.title}"
+                    + (f" (Preço: {s.price})" if s.price else "")
+                    + (f": {s.description}" if s.description else "")
+                )
+            linhas.append(linha)
+        itens_texto = "\n".join(linhas)
     else:
         itens_texto = "Nenhum item cadastrado no momento."
 
+    menu_note = getattr(company, "menu_note", "") or ""
+    menu_note_block = f"\nOBSERVAÇÕES / LEGENDA DO CARDÁPIO:\n{menu_note}\n" if menu_note.strip() else ""
     cart_block = f"\nCARRINHO ATUAL DO CLIENTE NO SITE:\n{cart_summary}" if cart_summary else ""
     return f"""
 DADOS OFICIAIS DA EMPRESA:
@@ -30,7 +50,7 @@ DADOS OFICIAIS DA EMPRESA:
 
 {company.section_title or 'PRODUTOS E SERVIÇOS'} DISPONÍVEIS:
 {itens_texto}
-
+{menu_note_block}
 REGRAS E PERSONALIDADE DEFINIDAS PELO DONO:
 {company.ai_prompt_context or 'Atenda com cordialidade e objetividade.'}{cart_block}
 """.strip()

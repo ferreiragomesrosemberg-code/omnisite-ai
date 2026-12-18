@@ -384,3 +384,71 @@ async def test_whatsapp_multitenant_config_and_full_order_flow():
             assert from_me_evt.json()["human_takeover"] is True
     finally:
         ai_service.client = original_client
+
+
+@pytest.mark.asyncio
+async def test_service_options_and_menu_note():
+    from app.services.ai_service import build_company_context
+    from types import SimpleNamespace
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        login = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        token = login.json()["access_token"]
+
+        note = "Simples: acompanha mandioca e farofa • Completo: arroz, farofa, vinagrete e mandioca"
+        upd = await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "menu_note": note,
+                "services": [
+                    {
+                        "title": "Espeto de Carne",
+                        "category": "Espetos",
+                        "description": "Assado na brasa",
+                        "price": "",
+                        "options": [
+                            {"name": "Simples", "price": "R$ 15,00", "description": "Mandioca e farofa"},
+                            {"name": "Completo", "price": "R$ 26,00", "description": "Arroz, farofa, vinagrete e mandioca"},
+                        ],
+                    },
+                    {
+                        "title": "Coca-Cola Lata",
+                        "category": "Bebidas",
+                        "description": "350ml gelada",
+                        "price": "R$ 6,00",
+                        "options": [],
+                    },
+                ],
+            },
+        )
+        assert upd.status_code == 200
+        body = upd.json()
+        assert body["menu_note"] == note
+        assert len(body["services"]) == 2
+        assert len(body["services"][0]["options"]) == 2
+        assert body["services"][0]["options"][0]["name"] == "Simples"
+        assert body["services"][0]["options"][1]["price"] == "R$ 26,00"
+        assert body["services"][1]["options"] == []
+
+        # Valida também o contexto gerado para a IA (Site e WhatsApp)
+        fake_company = SimpleNamespace(
+            name=body["name"],
+            tagline="",
+            hours="",
+            phone="",
+            address="",
+            section_title="Cardápio",
+            menu_note=body["menu_note"],
+            ai_prompt_context="",
+            services=[SimpleNamespace(**s) for s in body["services"]],
+        )
+        ctx = build_company_context(fake_company)
+        assert "OBSERVAÇÕES / LEGENDA DO CARDÁPIO:" in ctx
+        assert "Simples (R$ 15,00) - Mandioca e farofa" in ctx
+        assert "Completo (R$ 26,00) - Arroz, farofa, vinagrete e mandioca" in ctx
+        assert "Coca-Cola Lata (Preço: R$ 6,00)" in ctx

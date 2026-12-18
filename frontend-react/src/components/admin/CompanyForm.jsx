@@ -1,4 +1,4 @@
-import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2 } from "lucide-react";
+import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2, Copy, Layers, X } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 
 export default function CompanyForm({
@@ -48,6 +48,52 @@ export default function CompanyForm({
     setForm((prev) => {
       const updated = [...prev.services];
       updated[index] = { ...updated[index], [key]: value };
+      return { ...prev, services: updated };
+    });
+  }
+
+  function duplicateService(index) {
+    setForm((prev) => {
+      const original = prev.services[index];
+      const cloned = {
+        ...original,
+        title: original.title ? `${original.title} (Cópia)` : "",
+        options: (original.options || []).map((o) => ({ ...o })),
+      };
+      const updated = [...prev.services];
+      updated.splice(index + 1, 0, cloned);
+      return { ...prev, services: updated };
+    });
+  }
+
+  function addOption(serviceIndex, presetOptions = null) {
+    setForm((prev) => {
+      const updated = [...prev.services];
+      const current = updated[serviceIndex].options || [];
+      const toAdd = presetOptions || [{ name: "", price: "", description: "" }];
+      updated[serviceIndex] = {
+        ...updated[serviceIndex],
+        options: [...current, ...toAdd],
+      };
+      return { ...prev, services: updated };
+    });
+  }
+
+  function updateOption(serviceIndex, optIndex, key, value) {
+    setForm((prev) => {
+      const updated = [...prev.services];
+      const opts = [...(updated[serviceIndex].options || [])];
+      opts[optIndex] = { ...opts[optIndex], [key]: value };
+      updated[serviceIndex] = { ...updated[serviceIndex], options: opts };
+      return { ...prev, services: updated };
+    });
+  }
+
+  function removeOption(serviceIndex, optIndex) {
+    setForm((prev) => {
+      const updated = [...prev.services];
+      const opts = (updated[serviceIndex].options || []).filter((_, i) => i !== optIndex);
+      updated[serviceIndex] = { ...updated[serviceIndex], options: opts };
       return { ...prev, services: updated };
     });
   }
@@ -300,6 +346,19 @@ export default function CompanyForm({
 
       {/* Itens / Serviços */}
       <div className="p-6 md:p-8 border-b border-slate-200 bg-slate-50/50">
+        <div className="mb-6">
+          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
+            Nota / Legenda do Cardápio (Opcional — aparece acima dos itens se preenchida)
+          </label>
+          <textarea
+            rows="2"
+            placeholder="Ex: Simples: acompanha mandioca e farofa • Completo: acompanha arroz, farofa, vinagrete e mandioca"
+            value={form.menu_note || ""}
+            onChange={(e) => setForm({ ...form, menu_note: e.target.value })}
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-bold uppercase text-slate-700">Itens da Vitrine</h3>
           <button
@@ -307,89 +366,176 @@ export default function CompanyForm({
             onClick={() =>
               setForm((prev) => ({
                 ...prev,
-                services: [...prev.services, { title: "", category: "", price: "", image_url: "", description: "", is_available: true }],
+                services: [
+                  ...prev.services,
+                  { title: "", category: "", price: "", options: [], image_url: "", description: "", is_available: true },
+                ],
               }))
             }
-            className="text-xs bg-slate-900 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1"
+            className="text-xs bg-slate-900 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" /> Adicionar Item
           </button>
         </div>
 
         <div className="space-y-4">
-          {form.services.map((srv, idx) => (
-            <div key={idx} className="p-4 bg-white rounded-xl border border-slate-200 space-y-3">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <input
-                  type="text"
-                  placeholder="Nome (ex: Espeto de Picanha)"
-                  required
-                  value={srv.title}
-                  onChange={(e) => updateService(idx, "title", e.target.value)}
-                  className="px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
-                />
-                <input
-                  type="text"
-                  placeholder="Categoria (ex: Espetos)"
-                  value={srv.category || ""}
-                  onChange={(e) => updateService(idx, "category", e.target.value)}
-                  className="px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
-                />
-                <input
-                  type="text"
-                  placeholder="Preço (ex: R$ 50,00)"
-                  value={srv.price}
-                  onChange={(e) => updateService(idx, "price", e.target.value)}
-                  className="px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
-                />
-                <div className="flex gap-2">
+          {form.services.map((srv, idx) => {
+            const opts = srv.options || [];
+            return (
+              <div key={idx} className="p-4 bg-white rounded-xl border border-slate-200 space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                   <input
                     type="text"
-                    placeholder="URL da foto ou envie ->"
-                    value={srv.image_url}
-                    onChange={(e) => updateService(idx, "image_url", e.target.value)}
-                    className="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none"
+                    placeholder="Nome (ex: Espeto de Carne)"
+                    required
+                    value={srv.title}
+                    onChange={(e) => updateService(idx, "title", e.target.value)}
+                    className="px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
                   />
-                  <label className="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-semibold cursor-pointer flex items-center">
-                    <Camera className="w-4 h-4 text-blue-600" />
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => handleServiceUpload(e, idx)} />
-                  </label>
+                  <input
+                    type="text"
+                    placeholder="Categoria (ex: Espetos)"
+                    value={srv.category || ""}
+                    onChange={(e) => updateService(idx, "category", e.target.value)}
+                    className="px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
+                  />
+                  <input
+                    type="text"
+                    placeholder={opts.length > 0 ? "Preço base (opcional)" : "Preço (ex: R$ 15,00)"}
+                    value={srv.price}
+                    onChange={(e) => updateService(idx, "price", e.target.value)}
+                    className="px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
+                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="URL da foto ou envie ->"
+                      value={srv.image_url}
+                      onChange={(e) => updateService(idx, "image_url", e.target.value)}
+                      className="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none"
+                    />
+                    <label className="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-semibold cursor-pointer flex items-center" title="Enviar imagem">
+                      <Camera className="w-4 h-4 text-blue-600" />
+                      <input type="file" accept="image/*" className="hidden" onChange={(e) => handleServiceUpload(e, idx)} />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => duplicateService(idx)}
+                      title="Duplicar item (com variações)"
+                      className="text-slate-500 hover:text-blue-600 px-2 cursor-pointer"
+                    >
+                      <Copy className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          services: prev.services.filter((_, i) => i !== idx),
+                        }))
+                      }
+                      title="Remover item"
+                      className="text-rose-500 hover:text-rose-700 px-2 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Descrição detalhada do item"
+                  value={srv.description}
+                  onChange={(e) => updateService(idx, "description", e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
+                />
+
+                {/* Variações / Opções (ex: Simples / Completo, P / M / G) */}
+                <div className="bg-slate-50 rounded-lg border border-slate-200/80 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-blue-600" />
+                      Variações / Opções de Preço (Opcional)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {opts.length === 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            addOption(idx, [
+                              { name: "Simples", price: "", description: "Mandioca e farofa" },
+                              { name: "Completo", price: "", description: "Arroz, farofa, vinagrete e mandioca" },
+                            ])
+                          }
+                          className="text-[11px] bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-md font-semibold cursor-pointer transition"
+                        >
+                          ⚡ Simples + Completo
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => addOption(idx)}
+                        className="text-[11px] bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 px-2.5 py-1 rounded-md font-semibold flex items-center gap-1 cursor-pointer transition"
+                      >
+                        <Plus className="w-3 h-3" /> Adicionar Variação
+                      </button>
+                    </div>
+                  </div>
+
+                  {opts.length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      {opts.map((opt, optIdx) => (
+                        <div key={optIdx} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
+                          <input
+                            type="text"
+                            placeholder="Opção (ex: Simples, Completo, G)"
+                            value={opt.name}
+                            onChange={(e) => updateOption(idx, optIdx, "name", e.target.value)}
+                            className="md:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs outline-none"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Preço (ex: R$ 15,00)"
+                            value={opt.price}
+                            onChange={(e) => updateOption(idx, optIdx, "price", e.target.value)}
+                            className="md:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs outline-none"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Acompanhamento / detalhe (opcional)"
+                            value={opt.description || ""}
+                            onChange={(e) => updateOption(idx, optIdx, "description", e.target.value)}
+                            className="md:col-span-5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeOption(idx, optIdx)}
+                            title="Remover variação"
+                            className="md:col-span-1 text-slate-400 hover:text-rose-600 flex items-center justify-center py-1 cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end">
                   <button
                     type="button"
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        services: prev.services.filter((_, i) => i !== idx),
-                      }))
-                    }
-                    className="text-rose-500 hover:text-rose-700 px-2"
+                    onClick={() => updateService(idx, "is_available", srv.is_available === false)}
+                    className={`text-xs font-bold px-3 py-1 rounded-lg border transition cursor-pointer ${
+                      srv.is_available === false
+                        ? "bg-amber-50 text-amber-800 border-amber-300"
+                        : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    }`}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    {srv.is_available === false ? "⏸️ Pausado (Esgotado)" : "✅ Disponível na Vitrine"}
                   </button>
                 </div>
               </div>
-              <input
-                type="text"
-                placeholder="Descrição detalhada do item"
-                value={srv.description}
-                onChange={(e) => updateService(idx, "description", e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
-              />
-              <div className="flex items-center justify-end">
-                <button
-                  type="button"
-                  onClick={() => updateService(idx, "is_available", srv.is_available === false)}
-                  className={`text-xs font-bold px-3 py-1 rounded-lg border transition cursor-pointer ${
-                    srv.is_available === false
-                      ? "bg-amber-50 text-amber-800 border-amber-300"
-                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                  }`}
-                >
-                  {srv.is_available === false ? "⏸️ Pausado (Esgotado)" : "✅ Disponível na Vitrine"}
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

@@ -2,12 +2,18 @@ from datetime import datetime
 from pydantic import BaseModel
 from typing import List, Optional
 
+class ServiceOptionSchema(BaseModel):
+    name: str
+    price: str = ""
+    description: str = ""
+
 class ServiceSchema(BaseModel):
     id: int
     title: str
     category: str = ""
     description: str
     price: str = ""
+    options: List[ServiceOptionSchema] = []
     image_url: str = ""
     is_available: bool = True
 
@@ -22,6 +28,7 @@ class CompanySchema(BaseModel):
     primary_color: str
     font_family: str = "sans"
     section_title: str = "Nossos Produtos & Serviços"
+    menu_note: str = ""
     logo_url: str = ""
     banner_url: str = ""
     video_url: str = ""
@@ -57,6 +64,7 @@ class ServiceCreate(BaseModel):
     category: str = ""
     description: str = ""
     price: str = ""
+    options: List[ServiceOptionSchema] = []
     image_url: str = ""
     is_available: bool = True
 
@@ -67,6 +75,7 @@ class CompanyCreate(BaseModel):
     primary_color: str = "blue"
     font_family: str = "sans"
     section_title: str = "Nossos Produtos & Serviços"
+    menu_note: str = ""
     logo_url: str = ""
     banner_url: str = ""
     video_url: str = ""
@@ -86,6 +95,7 @@ class CompanyUpdate(BaseModel):
     primary_color: Optional[str] = None
     font_family: Optional[str] = None
     section_title: Optional[str] = None
+    menu_note: Optional[str] = None
     logo_url: Optional[str] = None
     banner_url: Optional[str] = None
     video_url: Optional[str] = None

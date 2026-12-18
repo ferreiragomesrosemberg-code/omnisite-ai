@@ -10,6 +10,7 @@ async def migrate_columns(conn):
         "companies": [
             ("font_family", "VARCHAR(30) DEFAULT 'sans'"),
             ("section_title", "VARCHAR(60) DEFAULT 'Nossos Produtos & Serviços'"),
+            ("menu_note", "TEXT DEFAULT ''"),
             ("logo_url", "VARCHAR(300) DEFAULT ''"),
             ("banner_url", "VARCHAR(300) DEFAULT ''"),
             ("video_url", "VARCHAR(300) DEFAULT ''"),
@@ -29,6 +30,7 @@ async def migrate_columns(conn):
         ],
         "services": [
             ("price", "VARCHAR(40) DEFAULT ''"),
+            ("options_json", "TEXT DEFAULT '[]'"),
             ("image_url", "VARCHAR(300) DEFAULT ''"),
             ("is_available", "BOOLEAN DEFAULT TRUE"),
             ("category", "VARCHAR(50) DEFAULT ''"),
