@@ -406,39 +406,18 @@ export default function CompanyForm({
                     onChange={(e) => updateService(idx, "price", e.target.value)}
                     className="px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
                   />
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 min-w-0">
                     <input
                       type="text"
                       placeholder="URL da foto ou envie ->"
                       value={srv.image_url}
                       onChange={(e) => updateService(idx, "image_url", e.target.value)}
-                      className="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none"
+                      className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none"
                     />
-                    <label className="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-semibold cursor-pointer flex items-center" title="Enviar imagem">
+                    <label className="shrink-0 px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-semibold cursor-pointer flex items-center" title="Enviar imagem">
                       <Camera className="w-4 h-4 text-blue-600" />
                       <input type="file" accept="image/*" className="hidden" onChange={(e) => handleServiceUpload(e, idx)} />
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => duplicateService(idx)}
-                      title="Duplicar item (com variações)"
-                      className="text-slate-500 hover:text-blue-600 px-2 cursor-pointer"
-                    >
-                      <Copy className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setForm((prev) => ({
-                          ...prev,
-                          services: prev.services.filter((_, i) => i !== idx),
-                        }))
-                      }
-                      title="Remover item"
-                      className="text-rose-500 hover:text-rose-700 px-2 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
                   </div>
                 </div>
                 <input
@@ -520,7 +499,28 @@ export default function CompanyForm({
                   )}
                 </div>
 
-                <div className="flex items-center justify-end">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => duplicateService(idx)}
+                      className="text-xs font-semibold px-3 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 text-slate-600 flex items-center gap-1.5 transition cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" /> Duplicar item
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          services: prev.services.filter((_, i) => i !== idx),
+                        }))
+                      }
+                      className="text-xs font-semibold px-3 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center gap-1.5 transition cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Excluir
+                    </button>
+                  </div>
                   <button
                     type="button"
                     onClick={() => updateService(idx, "is_available", srv.is_available === false)}

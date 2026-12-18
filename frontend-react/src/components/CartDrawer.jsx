@@ -4,7 +4,8 @@ import { API_BASE_URL } from "../services/api";
 
 export function parsePrice(priceStr) {
   if (!priceStr) return 0;
-  let cleaned = priceStr.replace(/[^\d.,]/g, "");
+  let normalized = String(priceStr).replace(/(\d):(\d{2})\b/g, "$1,$2");
+  let cleaned = normalized.replace(/[^\d.,]/g, "");
   if (!cleaned) return 0;
 
   if (cleaned.includes(",") && cleaned.includes(".")) {
