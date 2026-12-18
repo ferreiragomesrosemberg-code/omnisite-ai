@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag } from "lucide-react";
+import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../services/api";
 import LoginForm from "../components/admin/LoginForm";
 import UsersTab from "../components/admin/UsersTab";
 import CompanyForm from "../components/admin/CompanyForm";
 import OrdersTab from "../components/admin/OrdersTab";
+import WhatsAppTab from "../components/admin/WhatsAppTab";
 
 const EMPTY_COMPANY = {
   name: "",
@@ -212,6 +213,15 @@ export default function Admin() {
               <ShoppingBag className="w-4 h-4" /> Pedidos ao Vivo
             </button>
 
+            <button
+              onClick={() => setActiveTab("whatsapp")}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
+                activeTab === "whatsapp" ? "bg-emerald-600 text-white" : "text-slate-300 hover:bg-slate-800"
+              }`}
+            >
+              <MessageCircle className="w-4 h-4" /> WhatsApp IA
+            </button>
+
             {auth.role === "admin" && (
               <button
                 onClick={() => setActiveTab("users")}
@@ -312,6 +322,14 @@ export default function Admin() {
 
         {activeTab === "orders" && (
           <OrdersTab
+            companies={companies}
+            defaultSlug={auth.companySlug || editingSlug}
+            role={auth.role}
+          />
+        )}
+
+        {activeTab === "whatsapp" && (
+          <WhatsAppTab
             companies={companies}
             defaultSlug={auth.companySlug || editingSlug}
             role={auth.role}

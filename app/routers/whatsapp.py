@@ -1,0 +1,747 @@
+import os
+from datetime import datetime, timedelta, timezone
+from typing import Any, List, Optional
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi.responses import PlainTextResponse
+from sqlalchemy import desc, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.models import Company, Order, User, WhatsAppConversation, WhatsAppMessage
+from app.routers.auth import get_current_user
+from app.schemas import (
+    WhatsAppConfigOut,
+    WhatsAppConfigUpdate,
+    WhatsAppConversationOut,
+    WhatsAppManualReplyRequest,
+    WhatsAppMessageOut,
+    WhatsAppPauseRequest,
+    WhatsAppSimulateRequest,
+)
+from app.services.ai_service import ai_service, build_company_context
+from app.services.whatsapp_service import normalize_phone, whatsapp_service
+
+router = APIRouter(tags=["WhatsApp IA"])
+
+VALID_PROVIDERS = {"simulator", "evolution", "cloud_api"}
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _is_paused(conv: WhatsAppConversation) -> bool:
+    until = _as_utc(conv.ai_paused_until)
+    return bool(until and until > _utcnow())
+
+
+async def _get_company_or_404(db: AsyncSession, slug: str) -> Company:
+    res = await db.execute(select(Company).where(Company.slug == slug))
+    company = res.scalar_one_or_none()
+    if not company:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Empresa '{slug}' não encontrada.")
+    return company
+
+
+def _check_company_access(current_user: User, company: Company):
+    if current_user.role != "admin" and current_user.company_id != company.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso negado.")
+
+
+async def get_or_create_conversation(
+    db: AsyncSession,
+    company_id: int,
+    customer_phone: str,
+    customer_name: str = "",
+) -> WhatsAppConversation:
+    clean_phone = normalize_phone(customer_phone)
+    res = await db.execute(
+        select(WhatsAppConversation).where(
+            WhatsAppConversation.company_id == company_id,
+            WhatsAppConversation.customer_phone == clean_phone,
+        )
+    )
+    conv = res.scalar_one_or_none()
+    now = _utcnow()
+    if not conv:
+        conv = WhatsAppConversation(
+            company_id=company_id,
+            customer_phone=clean_phone,
+            customer_name=customer_name or "",
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(conv)
+        await db.flush()
+    else:
+        if customer_name and not conv.customer_name:
+            conv.customer_name = customer_name
+        conv.updated_at = now
+    return conv
+
+
+async def process_incoming_whatsapp_event(
+    db: AsyncSession,
+    company: Company,
+    customer_phone: str,
+    customer_name: str = "",
+    message_text: str = "",
+    event_type: str = "text",  # text, audio, call
+    audio_bytes: Optional[bytes] = None,
+    audio_mime_type: str = "audio/ogg",
+    enforce_enabled: bool = True,
+) -> dict[str, Any]:
+    """Pipeline central para processar texto, áudio ou ligação recebidos no WhatsApp."""
+    clean_phone = normalize_phone(customer_phone)
+    if not clean_phone:
+        return {"handled": False, "reason": "invalid_phone"}
+
+    conv = await get_or_create_conversation(db, company.id, clean_phone, customer_name)
+
+    # 1. Evento de ligação recebida -> envia auto-resposta convidando para áudio/texto
+    if event_type == "call":
+        db.add(
+            WhatsAppMessage(
+                conversation_id=conv.id,
+                sender="user",
+                message_type="call",
+                text="📞 Tentativa de ligação no WhatsApp",
+            )
+        )
+        if enforce_enabled and not company.whatsapp_enabled:
+            await db.commit()
+            return {"handled": True, "ai_disabled": True, "reply": "", "conversation_id": conv.id}
+
+        auto_reply = (
+            company.whatsapp_call_auto_reply
+            or "Olá! Não atendemos ligações por aqui, mas pode mandar um áudio ou texto que eu anoto seu pedido em segundos!"
+        )
+        send_res = await whatsapp_service.send_text(company, clean_phone, auto_reply)
+        db.add(
+            WhatsAppMessage(
+                conversation_id=conv.id,
+                sender="assistant",
+                message_type="text",
+                text=auto_reply,
+            )
+        )
+        conv.updated_at = _utcnow()
+        await db.commit()
+        return {
+            "handled": True,
+            "event_type": "call",
+            "conversation_id": conv.id,
+            "reply": auto_reply,
+            "delivery": send_res,
+            "created_order": None,
+            "ai_paused": _is_paused(conv),
+        }
+
+    # 2. Carrega histórico anterior antes de gravar a nova mensagem
+    hist_res = await db.execute(
+        select(WhatsAppMessage)
+        .where(WhatsAppMessage.conversation_id == conv.id)
+        .order_by(WhatsAppMessage.id)
+    )
+    previous_messages = list(hist_res.scalars().all())
+
+    initial_user_text = message_text.strip() if message_text else "🎤 [Áudio enviado pelo cliente]"
+    user_msg = WhatsAppMessage(
+        conversation_id=conv.id,
+        sender="user",
+        message_type="audio" if audio_bytes else "text",
+        text=initial_user_text,
+    )
+    db.add(user_msg)
+    conv.updated_at = _utcnow()
+    await db.flush()
+
+    # 3. Se WhatsApp IA estiver desligado na empresa (em webhooks reais), só registra a mensagem
+    if enforce_enabled and not company.whatsapp_enabled:
+        await db.commit()
+        return {
+            "handled": True,
+            "ai_disabled": True,
+            "conversation_id": conv.id,
+            "reply": "",
+            "created_order": None,
+            "ai_paused": _is_paused(conv),
+        }
+
+    # 4. Se a conversa estiver pausada (human takeover), não interfere!
+    if _is_paused(conv):
+        await db.commit()
+        return {
+            "handled": True,
+            "ai_paused": True,
+            "conversation_id": conv.id,
+            "reply": "",
+            "created_order": None,
+        }
+
+    # 5. Chama a IA multimodal (texto e/ou áudio) com o cardápio atualizado da empresa
+    full_context = build_company_context(company)
+    ai_result = await ai_service.generate_whatsapp_reply(
+        company_name=company.name,
+        company_rules=full_context,
+        user_message=message_text.strip(),
+        history=previous_messages,
+        customer_name=conv.customer_name or customer_name,
+        audio_bytes=audio_bytes,
+        audio_mime_type=audio_mime_type,
+    )
+
+    transcript = ai_result.get("transcript") or ""
+    if audio_bytes and transcript:
+        user_msg.text = f"🎤 [Áudio]: {transcript}"
+
+    reply_text = ai_result.get("reply") or ""
+    created_order_out = None
+
+    # 6. Se a IA confirmou um pedido completo, cria na tabela Order automaticamente!
+    order_data = ai_result.get("create_order")
+    if isinstance(order_data, dict) and order_data.get("items_text"):
+        new_order = Order(
+            company_id=company.id,
+            customer_name=str(order_data.get("customer_name") or conv.customer_name or "Cliente WhatsApp")[:100],
+            customer_phone=clean_phone,
+            source="whatsapp",
+            delivery_type=str(order_data.get("delivery_type") or "Entrega")[:30],
+            address=str(order_data.get("address") or "")[:250],
+            payment_method=str(order_data.get("payment_method") or "Pix")[:40],
+            items_text=str(order_data.get("items_text")),
+            total_display=str(order_data.get("total_display") or "")[:40],
+            status="novo",
+        )
+        db.add(new_order)
+        await db.flush()
+        created_order_out = {
+            "id": new_order.id,
+            "customer_name": new_order.customer_name,
+            "customer_phone": new_order.customer_phone,
+            "delivery_type": new_order.delivery_type,
+            "address": new_order.address,
+            "payment_method": new_order.payment_method,
+            "items_text": new_order.items_text,
+            "total_display": new_order.total_display,
+            "status": new_order.status,
+            "source": new_order.source,
+        }
+        if f"#{new_order.id}" not in reply_text:
+            reply_text = f"{reply_text}\n\n🧾 *Número do pedido:* #{new_order.id}"
+
+    # 7. Se a IA detectou necessidade de atendente humano, pausa automaticamente!
+    if ai_result.get("handoff_to_human"):
+        pause_mins = max(1, int(company.whatsapp_pause_minutes or 30))
+        conv.ai_paused_until = _utcnow() + timedelta(minutes=pause_mins)
+
+    # 8. Envia resposta pelo provedor da empresa e salva no histórico
+    delivery_res = await whatsapp_service.send_text(company, clean_phone, reply_text)
+    if reply_text:
+        db.add(
+            WhatsAppMessage(
+                conversation_id=conv.id,
+                sender="assistant",
+                message_type="text",
+                text=reply_text,
+            )
+        )
+    conv.updated_at = _utcnow()
+    await db.commit()
+
+    return {
+        "handled": True,
+        "conversation_id": conv.id,
+        "reply": reply_text,
+        "transcript": transcript,
+        "handoff_to_human": bool(ai_result.get("handoff_to_human", False)),
+        "ai_paused": _is_paused(conv),
+        "created_order": created_order_out,
+        "delivery": delivery_res,
+    }
+
+
+# ==============================================================================
+# ROTAS ADMINISTRATIVAS (AUTENTICADAS POR EMPRESA / MULTI-TENANT)
+# ==============================================================================
+
+@router.get("/companies/{slug}/whatsapp/config", response_model=WhatsAppConfigOut)
+async def get_whatsapp_config(
+    slug: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    company = await _get_company_or_404(db, slug)
+    _check_company_access(current_user, company)
+
+    return WhatsAppConfigOut(
+        whatsapp_enabled=bool(company.whatsapp_enabled),
+        whatsapp_provider=company.whatsapp_provider or "simulator",
+        whatsapp_instance=company.whatsapp_instance or company.slug,
+        whatsapp_evolution_url=company.whatsapp_evolution_url or "",
+        whatsapp_evolution_key=company.whatsapp_evolution_key or "",
+        whatsapp_phone_number_id=company.whatsapp_phone_number_id or "",
+        whatsapp_access_token=company.whatsapp_access_token or "",
+        whatsapp_verify_token=company.whatsapp_verify_token or f"omnisite-{company.slug}",
+        whatsapp_pause_minutes=int(company.whatsapp_pause_minutes or 30),
+        whatsapp_call_auto_reply=company.whatsapp_call_auto_reply or "",
+        evolution_webhook_path=f"/api/whatsapp/webhook/evolution/{company.slug}",
+        cloud_webhook_path=f"/api/whatsapp/webhook/cloud/{company.slug}",
+    )
+
+
+@router.put("/companies/{slug}/whatsapp/config", response_model=WhatsAppConfigOut)
+async def update_whatsapp_config(
+    slug: str,
+    payload: WhatsAppConfigUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    company = await _get_company_or_404(db, slug)
+    _check_company_access(current_user, company)
+
+    if payload.whatsapp_provider is not None:
+        prov = payload.whatsapp_provider.strip().lower()
+        if prov not in VALID_PROVIDERS:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Provedor inválido. Use um de: {', '.join(sorted(VALID_PROVIDERS))}.",
+            )
+        company.whatsapp_provider = prov
+
+    if payload.whatsapp_enabled is not None:
+        company.whatsapp_enabled = payload.whatsapp_enabled
+    if payload.whatsapp_instance is not None:
+        company.whatsapp_instance = payload.whatsapp_instance.strip()
+    if payload.whatsapp_evolution_url is not None:
+        company.whatsapp_evolution_url = payload.whatsapp_evolution_url.strip()
+    if payload.whatsapp_evolution_key is not None:
+        company.whatsapp_evolution_key = payload.whatsapp_evolution_key.strip()
+    if payload.whatsapp_phone_number_id is not None:
+        company.whatsapp_phone_number_id = payload.whatsapp_phone_number_id.strip()
+    if payload.whatsapp_access_token is not None:
+        company.whatsapp_access_token = payload.whatsapp_access_token.strip()
+    if payload.whatsapp_verify_token is not None:
+        company.whatsapp_verify_token = payload.whatsapp_verify_token.strip()
+    if payload.whatsapp_pause_minutes is not None:
+        company.whatsapp_pause_minutes = max(1, min(1440, int(payload.whatsapp_pause_minutes)))
+    if payload.whatsapp_call_auto_reply is not None:
+        company.whatsapp_call_auto_reply = payload.whatsapp_call_auto_reply.strip()
+
+    await db.commit()
+    await db.refresh(company)
+
+    return WhatsAppConfigOut(
+        whatsapp_enabled=bool(company.whatsapp_enabled),
+        whatsapp_provider=company.whatsapp_provider or "simulator",
+        whatsapp_instance=company.whatsapp_instance or company.slug,
+        whatsapp_evolution_url=company.whatsapp_evolution_url or "",
+        whatsapp_evolution_key=company.whatsapp_evolution_key or "",
+        whatsapp_phone_number_id=company.whatsapp_phone_number_id or "",
+        whatsapp_access_token=company.whatsapp_access_token or "",
+        whatsapp_verify_token=company.whatsapp_verify_token or f"omnisite-{company.slug}",
+        whatsapp_pause_minutes=int(company.whatsapp_pause_minutes or 30),
+        whatsapp_call_auto_reply=company.whatsapp_call_auto_reply or "",
+        evolution_webhook_path=f"/api/whatsapp/webhook/evolution/{company.slug}",
+        cloud_webhook_path=f"/api/whatsapp/webhook/cloud/{company.slug}",
+    )
+
+
+@router.get("/companies/{slug}/whatsapp/status")
+async def get_whatsapp_status(
+    slug: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    company = await _get_company_or_404(db, slug)
+    _check_company_access(current_user, company)
+    status_data = await whatsapp_service.get_connection_status(company)
+    status_data["whatsapp_enabled"] = bool(company.whatsapp_enabled)
+    return status_data
+
+
+@router.post("/companies/{slug}/whatsapp/evolution/qrcode")
+async def generate_evolution_qrcode(
+    slug: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    company = await _get_company_or_404(db, slug)
+    _check_company_access(current_user, company)
+    public_base = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    if not public_base:
+        public_base = str(request.base_url).rstrip("/")
+    webhook_url = f"{public_base}/api/whatsapp/webhook/evolution/{company.slug}"
+    return await whatsapp_service.connect_evolution_qr(company, webhook_url=webhook_url)
+
+
+@router.get("/companies/{slug}/whatsapp/conversations", response_model=List[WhatsAppConversationOut])
+async def list_whatsapp_conversations(
+    slug: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    company = await _get_company_or_404(db, slug)
+    _check_company_access(current_user, company)
+
+    res = await db.execute(
+        select(WhatsAppConversation)
+        .where(WhatsAppConversation.company_id == company.id)
+        .order_by(desc(WhatsAppConversation.updated_at))
+        .limit(50)
+    )
+    conversations = res.scalars().all()
+    output: list[WhatsAppConversationOut] = []
+    for conv in conversations:
+        msgs = conv.messages or []
+        last_text = msgs[-1].text if msgs else ""
+        output.append(
+            WhatsAppConversationOut(
+                id=conv.id,
+                company_id=conv.company_id,
+                customer_phone=conv.customer_phone,
+                customer_name=conv.customer_name or conv.customer_phone,
+                is_ai_paused=_is_paused(conv),
+                ai_paused_until=conv.ai_paused_until,
+                updated_at=conv.updated_at,
+                last_message=last_text[:120],
+                message_count=len(msgs),
+            )
+        )
+    return output
+
+
+@router.get(
+    "/companies/{slug}/whatsapp/conversations/{conversation_id}/messages",
+    response_model=List[WhatsAppMessageOut],
+)
+async def get_whatsapp_conversation_messages(
+    slug: str,
+    conversation_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    company = await _get_company_or_404(db, slug)
+    _check_company_access(current_user, company)
+
+    res = await db.execute(
+        select(WhatsAppConversation).where(
+            WhatsAppConversation.id == conversation_id,
+            WhatsAppConversation.company_id == company.id,
+        )
+    )
+    conv = res.scalar_one_or_none()
+    if not conv:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversa não encontrada.")
+    return conv.messages
+
+
+@router.post("/companies/{slug}/whatsapp/conversations/{conversation_id}/pause")
+async def toggle_conversation_pause(
+    slug: str,
+    conversation_id: int,
+    payload: WhatsAppPauseRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    company = await _get_company_or_404(db, slug)
+    _check_company_access(current_user, company)
+
+    res = await db.execute(
+        select(WhatsAppConversation).where(
+            WhatsAppConversation.id == conversation_id,
+            WhatsAppConversation.company_id == company.id,
+        )
+    )
+    conv = res.scalar_one_or_none()
+    if not conv:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversa não encontrada.")
+
+    if payload.paused:
+        minutes = max(1, int(payload.minutes or company.whatsapp_pause_minutes or 30))
+        conv.ai_paused_until = _utcnow() + timedelta(minutes=minutes)
+    else:
+        conv.ai_paused_until = None
+
+    conv.updated_at = _utcnow()
+    await db.commit()
+    return {
+        "conversation_id": conv.id,
+        "is_ai_paused": _is_paused(conv),
+        "ai_paused_until": conv.ai_paused_until,
+    }
+
+
+@router.post("/companies/{slug}/whatsapp/conversations/{conversation_id}/reply")
+async def send_manual_human_reply(
+    slug: str,
+    conversation_id: int,
+    payload: WhatsAppManualReplyRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Dono responde manualmente pelo painel — envia no WhatsApp e pausa a IA automaticamente."""
+    company = await _get_company_or_404(db, slug)
+    _check_company_access(current_user, company)
+
+    res = await db.execute(
+        select(WhatsAppConversation).where(
+            WhatsAppConversation.id == conversation_id,
+            WhatsAppConversation.company_id == company.id,
+        )
+    )
+    conv = res.scalar_one_or_none()
+    if not conv:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversa não encontrada.")
+
+    text = payload.text.strip()
+    if not text:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Mensagem não pode ser vazia.")
+
+    delivery = await whatsapp_service.send_text(company, conv.customer_phone, text)
+    pause_mins = max(1, int(company.whatsapp_pause_minutes or 30))
+    conv.ai_paused_until = _utcnow() + timedelta(minutes=pause_mins)
+    conv.updated_at = _utcnow()
+
+    msg = WhatsAppMessage(
+        conversation_id=conv.id,
+        sender="human_agent",
+        message_type="text",
+        text=text,
+    )
+    db.add(msg)
+    await db.commit()
+    return {
+        "sent": delivery.get("sent", False),
+        "delivery": delivery,
+        "is_ai_paused": True,
+        "ai_paused_until": conv.ai_paused_until,
+    }
+
+
+@router.post("/companies/{slug}/whatsapp/simulate")
+async def simulate_whatsapp_message(
+    slug: str,
+    payload: WhatsAppSimulateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Simula mensagem de texto ou ligação recebida no WhatsApp para testes e demonstrações."""
+    company = await _get_company_or_404(db, slug)
+    _check_company_access(current_user, company)
+
+    return await process_incoming_whatsapp_event(
+        db=db,
+        company=company,
+        customer_phone=payload.customer_phone,
+        customer_name=payload.customer_name,
+        message_text=payload.message,
+        event_type=payload.event_type or "text",
+        enforce_enabled=False,
+    )
+
+
+@router.post("/companies/{slug}/whatsapp/simulate-audio")
+async def simulate_whatsapp_audio(
+    slug: str,
+    file: UploadFile = File(...),
+    customer_phone: str = Form("5565999990000"),
+    customer_name: str = Form("Cliente Teste"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Simula o recebimento de um áudio (.ogg, .webm, .mp3, .wav) no WhatsApp."""
+    company = await _get_company_or_404(db, slug)
+    _check_company_access(current_user, company)
+
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Arquivo de áudio vazio.")
+    if len(audio_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Áudio muito grande (máximo 10MB).")
+
+    mime_type = (file.content_type or "audio/ogg").split(";")[0].strip()
+    return await process_incoming_whatsapp_event(
+        db=db,
+        company=company,
+        customer_phone=customer_phone,
+        customer_name=customer_name,
+        event_type="audio",
+        audio_bytes=audio_bytes,
+        audio_mime_type=mime_type,
+        enforce_enabled=False,
+    )
+
+
+# ==============================================================================
+# WEBHOOKS PÚBLICOS (CHAMADOS PELA EVOLUTION API OU META CLOUD API)
+# ==============================================================================
+
+@router.post("/whatsapp/webhook/evolution/{slug}")
+async def evolution_webhook(
+    slug: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Recebe eventos da Evolution API (mensagens de texto, áudios, pausa humana e ligações)."""
+    company = await _get_company_or_404(db, slug)
+    body = await request.json()
+
+    event = str(body.get("event") or "").lower()
+    data = body.get("data") or {}
+
+    # Evento de chamada de voz/vídeo no WhatsApp
+    if "call" in event:
+        caller = str(data.get("from") or data.get("chatId") or data.get("remoteJid") or "")
+        if not caller or "@g.us" in caller:
+            return {"ignored": True, "reason": "group_or_empty_caller"}
+        return await process_incoming_whatsapp_event(
+            db=db,
+            company=company,
+            customer_phone=caller,
+            event_type="call",
+            enforce_enabled=True,
+        )
+
+    # Eventos de mensagem (MESSAGES_UPSERT)
+    key = data.get("key") or {}
+    remote_jid = str(key.get("remoteJid") or "")
+    if not remote_jid or "@g.us" in remote_jid or remote_jid == "status@broadcast":
+        return {"ignored": True, "reason": "group_or_broadcast"}
+
+    message_obj = data.get("message") or {}
+    text_body = (
+        message_obj.get("conversation")
+        or (message_obj.get("extendedTextMessage") or {}).get("text")
+        or ""
+    ).strip()
+
+    # Se foi o próprio dono quem respondeu pelo celular -> pausa a IA automaticamente!
+    if key.get("fromMe") is True:
+        conv = await get_or_create_conversation(db, company.id, remote_jid)
+        pause_mins = max(1, int(company.whatsapp_pause_minutes or 30))
+        conv.ai_paused_until = _utcnow() + timedelta(minutes=pause_mins)
+        conv.updated_at = _utcnow()
+        if text_body:
+            db.add(
+                WhatsAppMessage(
+                    conversation_id=conv.id,
+                    sender="human_agent",
+                    message_type="text",
+                    text=text_body,
+                )
+            )
+        await db.commit()
+        return {"handled": True, "human_takeover": True, "paused_minutes": pause_mins}
+
+    push_name = str(data.get("pushName") or "")
+
+    # Mensagem de áudio (PTT / voice note)
+    if "audioMessage" in message_obj:
+        audio_bytes, mime_type = await whatsapp_service.download_evolution_audio(company, data)
+        return await process_incoming_whatsapp_event(
+            db=db,
+            company=company,
+            customer_phone=remote_jid,
+            customer_name=push_name,
+            event_type="audio",
+            audio_bytes=audio_bytes,
+            audio_mime_type=mime_type,
+            enforce_enabled=True,
+        )
+
+    if not text_body:
+        return {"ignored": True, "reason": "unsupported_message_type"}
+
+    return await process_incoming_whatsapp_event(
+        db=db,
+        company=company,
+        customer_phone=remote_jid,
+        customer_name=push_name,
+        message_text=text_body,
+        event_type="text",
+        enforce_enabled=True,
+    )
+
+
+@router.get("/whatsapp/webhook/cloud/{slug}")
+async def cloud_api_verify_webhook(
+    slug: str,
+    hub_mode: str = Query("", alias="hub.mode"),
+    hub_verify_token: str = Query("", alias="hub.verify_token"),
+    hub_challenge: str = Query("", alias="hub.challenge"),
+    db: AsyncSession = Depends(get_db),
+):
+    """Verificação oficial de Webhook exigida pela Meta WhatsApp Cloud API."""
+    company = await _get_company_or_404(db, slug)
+    expected_token = (company.whatsapp_verify_token or f"omnisite-{company.slug}").strip()
+    if hub_mode == "subscribe" and hub_verify_token == expected_token:
+        return PlainTextResponse(content=hub_challenge, status_code=200)
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Verify token inválido.")
+
+
+@router.post("/whatsapp/webhook/cloud/{slug}")
+async def cloud_api_webhook(
+    slug: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Recebe mensagens oficiais (texto e áudio) da Meta WhatsApp Cloud API."""
+    company = await _get_company_or_404(db, slug)
+    body = await request.json()
+
+    results = []
+    for entry in body.get("entry") or []:
+        for change in entry.get("changes") or []:
+            value = change.get("value") or {}
+            contacts = value.get("contacts") or []
+            contact_name = ""
+            if contacts:
+                contact_name = (contacts[0].get("profile") or {}).get("name") or ""
+
+            for msg in value.get("messages") or []:
+                sender_phone = str(msg.get("from") or "")
+                msg_type = str(msg.get("type") or "")
+
+                if msg_type == "text":
+                    text_body = ((msg.get("text") or {}).get("body") or "").strip()
+                    if text_body:
+                        res = await process_incoming_whatsapp_event(
+                            db=db,
+                            company=company,
+                            customer_phone=sender_phone,
+                            customer_name=contact_name,
+                            message_text=text_body,
+                            event_type="text",
+                            enforce_enabled=True,
+                        )
+                        results.append(res)
+                elif msg_type == "audio":
+                    audio_obj = msg.get("audio") or {}
+                    media_id = str(audio_obj.get("id") or "")
+                    mime_type = str(audio_obj.get("mime_type") or "audio/ogg")
+                    audio_bytes, resolved_mime = await whatsapp_service.download_cloud_audio(
+                        company, media_id, default_mime=mime_type
+                    )
+                    res = await process_incoming_whatsapp_event(
+                        db=db,
+                        company=company,
+                        customer_phone=sender_phone,
+                        customer_name=contact_name,
+                        event_type="audio",
+                        audio_bytes=audio_bytes,
+                        audio_mime_type=resolved_mime,
+                        enforce_enabled=True,
+                    )
+                    results.append(res)
+
+    return {"processed": len(results), "results": results}

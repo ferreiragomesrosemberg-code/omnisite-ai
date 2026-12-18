@@ -16,12 +16,26 @@ async def migrate_columns(conn):
             ("order_channel", "VARCHAR(20) DEFAULT 'both'"),
             ("instagram_url", "VARCHAR(300) DEFAULT ''"),
             ("maps_url", "VARCHAR(300) DEFAULT ''"),
+            ("whatsapp_enabled", "BOOLEAN DEFAULT FALSE"),
+            ("whatsapp_provider", "VARCHAR(20) DEFAULT 'simulator'"),
+            ("whatsapp_instance", "VARCHAR(100) DEFAULT ''"),
+            ("whatsapp_evolution_url", "VARCHAR(300) DEFAULT ''"),
+            ("whatsapp_evolution_key", "VARCHAR(200) DEFAULT ''"),
+            ("whatsapp_phone_number_id", "VARCHAR(100) DEFAULT ''"),
+            ("whatsapp_access_token", "TEXT DEFAULT ''"),
+            ("whatsapp_verify_token", "VARCHAR(100) DEFAULT ''"),
+            ("whatsapp_pause_minutes", "INTEGER DEFAULT 30"),
+            ("whatsapp_call_auto_reply", "VARCHAR(300) DEFAULT 'Olá! Não atendemos ligações por aqui, mas pode mandar um áudio ou texto que eu anoto seu pedido em segundos!'"),
         ],
         "services": [
             ("price", "VARCHAR(40) DEFAULT ''"),
             ("image_url", "VARCHAR(300) DEFAULT ''"),
             ("is_available", "BOOLEAN DEFAULT TRUE"),
             ("category", "VARCHAR(50) DEFAULT ''"),
+        ],
+        "orders": [
+            ("customer_phone", "VARCHAR(50) DEFAULT ''"),
+            ("source", "VARCHAR(20) DEFAULT 'web'"),
         ]
     }
 

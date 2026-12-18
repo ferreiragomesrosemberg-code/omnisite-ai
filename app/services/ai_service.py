@@ -1,14 +1,82 @@
+import json
 import os
-import asyncio
+import re
+from typing import Any, Optional
 from dotenv import load_dotenv
 
 load_dotenv()
+
+
+def build_company_context(company, cart_summary: str = "") -> str:
+    """Monta o catálogo e os dados oficiais direto do banco para a IA nunca desatualizar."""
+    if company.services:
+        itens_texto = "\n".join(
+            f"- {'[ESGOTADO NO MOMENTO] ' if s.is_available is False else ''}{s.title}"
+            + (f" (Preço: {s.price})" if s.price else "")
+            + (f": {s.description}" if s.description else "")
+            for s in company.services
+        )
+    else:
+        itens_texto = "Nenhum item cadastrado no momento."
+
+    cart_block = f"\nCARRINHO ATUAL DO CLIENTE NO SITE:\n{cart_summary}" if cart_summary else ""
+    return f"""
+DADOS OFICIAIS DA EMPRESA:
+- Nome: {company.name}
+- Slogan: {company.tagline or 'Não informado'}
+- Horário de Funcionamento: {company.hours or 'Não informado'}
+- Telefone / WhatsApp: {company.phone or 'Não informado'}
+- Endereço: {company.address or 'Não informado'}
+
+{company.section_title or 'PRODUTOS E SERVIÇOS'} DISPONÍVEIS:
+{itens_texto}
+
+REGRAS E PERSONALIDADE DEFINIDAS PELO DONO:
+{company.ai_prompt_context or 'Atenda com cordialidade e objetividade.'}{cart_block}
+""".strip()
+
+
+def _extract_json_object(raw_text: str) -> Optional[dict[str, Any]]:
+    """Extrai objeto JSON mesmo se o modelo envolver em blocos markdown ```json."""
+    if not raw_text:
+        return None
+    cleaned = raw_text.strip()
+    fence_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, re.DOTALL)
+    if fence_match:
+        cleaned = fence_match.group(1).strip()
+    elif not cleaned.startswith("{"):
+        brace_match = re.search(r"(\{.*\})", cleaned, re.DOTALL)
+        if brace_match:
+            cleaned = brace_match.group(1).strip()
+    try:
+        parsed = json.loads(cleaned)
+        return parsed if isinstance(parsed, dict) else None
+    except json.JSONDecodeError:
+        return None
+
+
+def _format_history(history: list | None, limit: int = 12) -> str:
+    if not history:
+        return ""
+    linhas = []
+    for item in history[-limit:]:
+        sender = item["sender"] if isinstance(item, dict) else getattr(item, "sender", "user")
+        text = item["text"] if isinstance(item, dict) else getattr(item, "text", "")
+        if sender == "user":
+            autor = "Cliente"
+        elif sender == "human_agent":
+            autor = "Atendente Humano"
+        else:
+            autor = "Atendente IA"
+        linhas.append(f"{autor}: {text}")
+    return "\nHISTÓRICO RECENTE DA CONVERSA:\n" + "\n".join(linhas)
+
 
 class AIService:
     def __init__(self):
         self.api_key = os.getenv("GEMINI_API_KEY", "")
         self.client = None
-        
+
         if self.api_key:
             try:
                 from google import genai
@@ -19,6 +87,16 @@ class AIService:
         else:
             print("[Aviso] GEMINI_API_KEY não encontrada no arquivo .env. Rodando em modo demonstração.")
 
+    @property
+    def models_to_try(self) -> list[str]:
+        return [
+            "gemini-2.5-flash-lite",
+            "gemini-2.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
+            "gemini-2.0-flash",
+        ]
+
     async def generate_reply(
         self,
         company_name: str,
@@ -26,15 +104,8 @@ class AIService:
         user_message: str,
         history: list = None
     ) -> str:
-        """Gera resposta com IA real baseada no contexto da empresa e no histórico recente."""
-        
-        history_text = ""
-        if history:
-            linhas = []
-            for item in history[-8:]:
-                autor = "Cliente" if item.sender == "user" else "Atendente"
-                linhas.append(f"{autor}: {item.text}")
-            history_text = "\nHISTÓRICO RECENTE DA CONVERSA:\n" + "\n".join(linhas)
+        """Gera resposta com IA real baseada no contexto da empresa e no histórico recente (Chat Web)."""
+        history_text = _format_history(history, limit=8)
 
         system_prompt = f"""
 Você é o atendente virtual inteligente e prestativo da empresa '{company_name}'.
@@ -51,17 +122,10 @@ REGRAS DE CONDUTA:
 5. Se já houver mensagens no histórico abaixo, NÃO repita saudações como "Olá" ou "Seja bem-vindo"; continue a conversa naturalmente.
 """
 
-        # Se houver cliente configurado com chave, usa a IA real
         if self.client:
             prompt_completo = f"{system_prompt}{history_text}\n\nNova mensagem do cliente: {user_message}\nResposta:"
-            
-            models_to_try = [
-                "gemini-3.5-flash-lite",
-                "gemini-3.1-flash-lite",
-                "gemini-3.8-flash"
-            ]
-            
-            for model_name in models_to_try:
+
+            for model_name in self.models_to_try:
                 try:
                     response = await self.client.aio.models.generate_content(
                         model=model_name,
@@ -75,12 +139,171 @@ REGRAS DE CONDUTA:
 
             return "Nosso atendente virtual está com alta demanda momentânea. Por favor, tente novamente em alguns segundos ou chame no nosso WhatsApp!"
 
-        # Fallback de demonstração
         return (
             f"[Modo Demonstração] Olá! Sou o atendente da {company_name}. "
             f"Recebi sua pergunta: \"{user_message}\". "
             "Configure sua GEMINI_API_KEY no arquivo .env para respostas da IA real!"
         )
+
+    async def generate_whatsapp_reply(
+        self,
+        company_name: str,
+        company_rules: str,
+        user_message: str = "",
+        history: list | None = None,
+        customer_name: str = "",
+        audio_bytes: Optional[bytes] = None,
+        audio_mime_type: str = "audio/ogg",
+    ) -> dict[str, Any]:
+        """
+        Gera resposta estruturada para atendimento de Delivery no WhatsApp.
+        Suporta texto e áudio nativamente no Gemini, detecção de transferência para humano
+        e criação automática de pedido confirmado.
+        """
+        history_text = _format_history(history, limit=12)
+
+        system_prompt = f"""
+Você é o atendente virtual de WhatsApp da loja '{company_name}'.
+Você atende clientes de delivery/retirada de forma simpática, rápida e natural para WhatsApp (mensagens curtas, organizadas e fáceis de ler no celular).
+
+{company_rules}
+
+NOME CONHECIDO DO CLIENTE: {customer_name or 'Não informado ainda'}
+{history_text}
+
+SUAS TAREFAS:
+1. Responder dúvidas sobre cardápio, preços, horários e entrega usando SOMENTE os dados oficiais acima.
+2. Nunca aceitar pedidos de itens marcados como [ESGOTADO NO MOMENTO] — avise educadamente e sugira alternativas disponíveis.
+3. Para FECHAR UM PEDIDO, você precisa coletar:
+   - Itens e quantidades (e observações se houver)
+   - Tipo: "Entrega" ou "Retirada"
+   - Endereço completo (obrigatório se for Entrega; vazio se for Retirada)
+   - Forma de pagamento (ex: Pix, Cartão, Dinheiro + troco)
+   - Nome do cliente (use o nome conhecido acima se já tiver)
+4. Antes de confirmar o pedido, apresente o resumo com o total calculado e peça um "ok/pode confirmar" — MAS se o cliente já enviou todos os dados completos e pediu explicitamente para fechar/confirmar agora, pode criar o pedido imediatamente!
+5. Se o cliente reclamar de problema em pedido, pedir para falar com atendente/dono/humano, ou mandar assunto que NÃO seja atendimento da loja (ex: fornecedor, assunto pessoal), responda educadamente que vai chamar um atendente humano e defina "handoff_to_human": true.
+6. Se já houver histórico, NÃO repita "Olá, seja bem-vindo!". Continue naturalmente.
+7. Se receber um ÁUDIO, ouça com atenção, transcreva brevemente em "transcript" e responda normalmente ao pedido/dúvida do áudio.
+
+RESPONDA EXCLUSIVAMENTE EM JSON VÁLIDO (sem texto fora do JSON) neste formato exato:
+{{
+  "reply": "Texto que será enviado no WhatsApp do cliente",
+  "transcript": "",
+  "handoff_to_human": false,
+  "create_order": null
+}}
+
+Quando o pedido estiver COMPLETO e CONFIRMADO para ser enviado à cozinha, preencha "create_order" assim:
+{{
+  "reply": "Pedido confirmado! Já enviei para a cozinha...",
+  "transcript": "",
+  "handoff_to_human": false,
+  "create_order": {{
+    "customer_name": "Nome do cliente",
+    "delivery_type": "Entrega",
+    "address": "Rua Exemplo, 123 - Centro",
+    "payment_method": "Pix",
+    "items_text": "• 1x Item Exemplo\\n• 1x Bebida",
+    "total_display": "R$ 45,00"
+  }}
+}}
+""".strip()
+
+        if self.client:
+            from google.genai import types
+
+            contents: list[Any] = [system_prompt]
+            if audio_bytes:
+                contents.append(types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime_type))
+                contents.append(
+                    user_message
+                    or "O cliente enviou este áudio no WhatsApp. Ouça, transcreva em 'transcript' e responda ao pedido ou dúvida."
+                )
+            else:
+                contents.append(f"Nova mensagem do cliente no WhatsApp: {user_message}")
+
+            for model_name in self.models_to_try:
+                try:
+                    response = await self.client.aio.models.generate_content(
+                        model=model_name,
+                        contents=contents,
+                        config=types.GenerateContentConfig(response_mime_type="application/json"),
+                    )
+                    if response and response.text:
+                        parsed = _extract_json_object(response.text)
+                        if parsed and isinstance(parsed.get("reply"), str):
+                            return {
+                                "reply": parsed["reply"].strip(),
+                                "transcript": str(parsed.get("transcript") or "").strip(),
+                                "handoff_to_human": bool(parsed.get("handoff_to_human", False)),
+                                "create_order": parsed.get("create_order") if isinstance(parsed.get("create_order"), dict) else None,
+                            }
+                        return {
+                            "reply": response.text.strip(),
+                            "transcript": "",
+                            "handoff_to_human": False,
+                            "create_order": None,
+                        }
+                except Exception as err:
+                    print(f"[Aviso] Modelo {model_name} falhou no WhatsApp: {err}. Tentando o próximo...")
+                    continue
+
+            return {
+                "reply": "Nosso atendente virtual está com alta demanda agora. Aguarde um instante que já te respondemos!",
+                "transcript": "",
+                "handoff_to_human": False,
+                "create_order": None,
+            }
+
+        # Modo demonstração / testes sem GEMINI_API_KEY
+        msg_lower = (user_message or "").lower()
+        if any(word in msg_lower for word in ("atendente", "humano", "gerente", "reclamação", "reclamacao", "dono")):
+            return {
+                "reply": f"Entendido! Vou chamar um atendente humano da {company_name} agora mesmo e pausar o atendimento automático.",
+                "transcript": "",
+                "handoff_to_human": True,
+                "create_order": None,
+            }
+
+        if audio_bytes and not user_message:
+            return {
+                "reply": (
+                    f"[Modo Demonstração] Recebi seu áudio ({len(audio_bytes)} bytes) na {company_name}! "
+                    "Com a GEMINI_API_KEY configurada no .env, eu ouço e anoto seu pedido automaticamente."
+                ),
+                "transcript": "[Áudio recebido em modo demonstração]",
+                "handoff_to_human": False,
+                "create_order": None,
+            }
+
+        if any(phrase in msg_lower for phrase in ("confirmar pedido", "pode fechar", "fechar pedido", "quero pedir")):
+            return {
+                "reply": (
+                    f"✅ Pedido anotado na {company_name}! Já enviei para a cozinha e aviso por aqui assim que entrar em preparo."
+                ),
+                "transcript": "",
+                "handoff_to_human": False,
+                "create_order": {
+                    "customer_name": customer_name or "Cliente WhatsApp",
+                    "delivery_type": "Entrega",
+                    "address": "Endereço informado no WhatsApp",
+                    "payment_method": "Pix",
+                    "items_text": f"• {user_message}",
+                    "total_display": "A confirmar",
+                },
+            }
+
+        return {
+            "reply": (
+                f"[Modo Demonstração WhatsApp] Olá! Sou o atendente da {company_name}. "
+                f"Recebi: \"{user_message}\". Para testar a criação automática de pedido no modo demo, "
+                "digite 'quero pedir 1 combo' ou configure sua GEMINI_API_KEY no .env!"
+            ),
+            "transcript": "",
+            "handoff_to_human": False,
+            "create_order": None,
+        }
+
 
 # Instância exportada para as rotas usarem
 ai_service = AIService()

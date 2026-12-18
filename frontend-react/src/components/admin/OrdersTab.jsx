@@ -247,17 +247,23 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
           {orders.map((o) => (
             <div key={o.id} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-extrabold text-slate-900">Pedido #{o.id}</span>
                   <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full uppercase ${STATUS_BADGE[o.status] || "bg-slate-100"}`}>
                     {o.status.replace("_", " ")}
                   </span>
+                  {o.source === "whatsapp" && (
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                      📱 WhatsApp
+                    </span>
+                  )}
                   <span className="text-xs text-slate-400">
                     {new Date(o.created_at).toLocaleString("pt-BR")}
                   </span>
                 </div>
                 <p className="text-sm font-semibold text-slate-800">
-                  {o.customer_name} • {o.delivery_type} • {o.payment_method} •{" "}
+                  {o.customer_name}
+                  {o.customer_phone ? ` (${o.customer_phone})` : ""} • {o.delivery_type} • {o.payment_method} •{" "}
                   <span className="text-emerald-700">{o.total_display}</span>
                 </p>
                 {o.address && <p className="text-xs text-slate-500">📍 {o.address}</p>}

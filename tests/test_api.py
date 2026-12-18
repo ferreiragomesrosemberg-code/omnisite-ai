@@ -193,3 +193,194 @@ async def test_chat_rate_limit():
     finally:
         ai_service.client = original_client
         _chat_requests_by_ip.clear()
+
+
+@pytest.mark.asyncio
+async def test_whatsapp_multitenant_config_and_full_order_flow():
+    from app.services.ai_service import ai_service
+
+    original_client = ai_service.client
+    ai_service.client = None  # Modo demonstração determinístico nos testes
+
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            # Login Dono A e Admin
+            login_a = await client.post(
+                "/api/auth/login",
+                data={"username": "donoa@test.com", "password": "dono123"},
+            )
+            token_a = login_a.json()["access_token"]
+
+            login_admin = await client.post(
+                "/api/auth/login",
+                data={"username": "admin@test.com", "password": "admin123"},
+            )
+            token_admin = login_admin.json()["access_token"]
+
+            # Dono A não pode alterar WhatsApp da Loja B -> 403
+            forbidden = await client.put(
+                "/api/companies/loja-b/whatsapp/config",
+                headers={"Authorization": f"Bearer {token_a}"},
+                json={"whatsapp_provider": "evolution"},
+            )
+            assert forbidden.status_code == 403
+
+            # Loja A escolhe Simulador ativo; Loja B escolhe Meta Cloud API (multi-tenant independente!)
+            cfg_a = await client.put(
+                "/api/companies/loja-a/whatsapp/config",
+                headers={"Authorization": f"Bearer {token_a}"},
+                json={
+                    "whatsapp_enabled": True,
+                    "whatsapp_provider": "simulator",
+                    "whatsapp_pause_minutes": 15,
+                },
+            )
+            assert cfg_a.status_code == 200
+            assert cfg_a.json()["whatsapp_provider"] == "simulator"
+
+            cfg_b = await client.put(
+                "/api/companies/loja-b/whatsapp/config",
+                headers={"Authorization": f"Bearer {token_admin}"},
+                json={
+                    "whatsapp_enabled": True,
+                    "whatsapp_provider": "cloud_api",
+                    "whatsapp_verify_token": "segredo-loja-b",
+                },
+            )
+            assert cfg_b.status_code == 200
+            assert cfg_b.json()["whatsapp_provider"] == "cloud_api"
+
+            # Verificação oficial de webhook da Meta Cloud API para Loja B
+            verify_ok = await client.get(
+                "/api/whatsapp/webhook/cloud/loja-b",
+                params={
+                    "hub.mode": "subscribe",
+                    "hub.verify_token": "segredo-loja-b",
+                    "hub.challenge": "123456",
+                },
+            )
+            assert verify_ok.status_code == 200
+            assert verify_ok.text == "123456"
+
+            verify_bad = await client.get(
+                "/api/whatsapp/webhook/cloud/loja-b",
+                params={
+                    "hub.mode": "subscribe",
+                    "hub.verify_token": "errado",
+                    "hub.challenge": "123456",
+                },
+            )
+            assert verify_bad.status_code == 403
+
+            # 1. Simular pedido via WhatsApp -> cria pedido automático com source='whatsapp'
+            sim_order = await client.post(
+                "/api/companies/loja-a/whatsapp/simulate",
+                headers={"Authorization": f"Bearer {token_a}"},
+                json={
+                    "customer_phone": "5565999998888",
+                    "customer_name": "Maria",
+                    "message": "Quero pedir 2 X-Bacon na Rua das Flores, pago no Pix",
+                },
+            )
+            assert sim_order.status_code == 200
+            body = sim_order.json()
+            assert body["created_order"] is not None
+            assert body["created_order"]["source"] == "whatsapp"
+            assert body["created_order"]["customer_phone"] == "5565999998888"
+            order_id = body["created_order"]["id"]
+            conv_id = body["conversation_id"]
+
+            # 2. Mudar status do pedido -> envia notificação automática no histórico do WhatsApp!
+            upd_status = await client.put(
+                f"/api/orders/{order_id}/status",
+                headers={"Authorization": f"Bearer {token_a}"},
+                json={"status": "em_preparo"},
+            )
+            assert upd_status.status_code == 200
+
+            msgs_res = await client.get(
+                f"/api/companies/loja-a/whatsapp/conversations/{conv_id}/messages",
+                headers={"Authorization": f"Bearer {token_a}"},
+            )
+            assert msgs_res.status_code == 200
+            assert any(m["sender"] == "system" and "em preparo" in m["text"] for m in msgs_res.json())
+
+            # 3. Simular ligação -> responde com auto-resposta
+            sim_call = await client.post(
+                "/api/companies/loja-a/whatsapp/simulate",
+                headers={"Authorization": f"Bearer {token_a}"},
+                json={
+                    "customer_phone": "5565999998888",
+                    "customer_name": "Maria",
+                    "event_type": "call",
+                },
+            )
+            assert sim_call.status_code == 200
+            assert "ligações" in sim_call.json()["reply"].lower() or "áudio" in sim_call.json()["reply"].lower()
+
+            # 4. Simular áudio -> processa bytes do áudio
+            sim_audio = await client.post(
+                "/api/companies/loja-a/whatsapp/simulate-audio",
+                headers={"Authorization": f"Bearer {token_a}"},
+                data={"customer_phone": "5565999998888", "customer_name": "Maria"},
+                files={"file": ("nota.ogg", b"OggS-fake-audio-bytes", "audio/ogg")},
+            )
+            assert sim_audio.status_code == 200
+            assert sim_audio.json()["handled"] is True
+
+            # 5. Cliente pede atendente humano -> IA pausa automaticamente e fica muda na próxima msg
+            handoff = await client.post(
+                "/api/companies/loja-a/whatsapp/simulate",
+                headers={"Authorization": f"Bearer {token_a}"},
+                json={
+                    "customer_phone": "5565999998888",
+                    "customer_name": "Maria",
+                    "message": "Quero falar com um atendente humano",
+                },
+            )
+            assert handoff.status_code == 200
+            assert handoff.json()["handoff_to_human"] is True
+            assert handoff.json()["ai_paused"] is True
+
+            silenced = await client.post(
+                "/api/companies/loja-a/whatsapp/simulate",
+                headers={"Authorization": f"Bearer {token_a}"},
+                json={
+                    "customer_phone": "5565999998888",
+                    "customer_name": "Maria",
+                    "message": "Tem alguém aí?",
+                },
+            )
+            assert silenced.status_code == 200
+            assert silenced.json()["ai_paused"] is True
+            assert silenced.json()["reply"] == ""
+
+            # 6. Webhook Evolution ignora grupos e detecta fromMe (pausa humana pelo celular do dono)
+            group_evt = await client.post(
+                "/api/whatsapp/webhook/evolution/loja-a",
+                json={
+                    "event": "messages.upsert",
+                    "data": {
+                        "key": {"remoteJid": "120363000000@g.us", "fromMe": False},
+                        "message": {"conversation": "Mensagem de grupo"},
+                    },
+                },
+            )
+            assert group_evt.status_code == 200
+            assert group_evt.json()["ignored"] is True
+
+            from_me_evt = await client.post(
+                "/api/whatsapp/webhook/evolution/loja-a",
+                json={
+                    "event": "messages.upsert",
+                    "data": {
+                        "key": {"remoteJid": "5565999997777@s.whatsapp.net", "fromMe": True},
+                        "message": {"conversation": "Oi, aqui é o dono falando!"},
+                    },
+                },
+            )
+            assert from_me_evt.status_code == 200
+            assert from_me_evt.json()["human_takeover"] is True
+    finally:
+        ai_service.client = original_client

@@ -29,6 +29,21 @@ class Company(Base):
     order_channel = Column(String(20), default="both")  # both, live, whatsapp
     ai_prompt_context = Column(Text, default="")
 
+    # Integração WhatsApp Multi-tenant (por empresa)
+    whatsapp_enabled = Column(Boolean, default=False)
+    whatsapp_provider = Column(String(20), default="simulator")  # simulator, evolution, cloud_api
+    whatsapp_instance = Column(String(100), default="")
+    whatsapp_evolution_url = Column(String(300), default="")
+    whatsapp_evolution_key = Column(String(200), default="")
+    whatsapp_phone_number_id = Column(String(100), default="")
+    whatsapp_access_token = Column(Text, default="")
+    whatsapp_verify_token = Column(String(100), default="")
+    whatsapp_pause_minutes = Column(Integer, default=30)
+    whatsapp_call_auto_reply = Column(
+        String(300),
+        default="Olá! Não atendemos ligações por aqui, mas pode mandar um áudio ou texto que eu anoto seu pedido em segundos!"
+    )
+
     services = relationship(
         "Service",
         back_populates="company",
@@ -67,6 +82,8 @@ class Order(Base):
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
     customer_name = Column(String(100), nullable=False)
+    customer_phone = Column(String(50), default="")
+    source = Column(String(20), default="web")  # web, whatsapp
     delivery_type = Column(String(30), default="Entrega")
     address = Column(String(250), default="")
     payment_method = Column(String(40), default="Pix")
@@ -74,3 +91,36 @@ class Order(Base):
     total_display = Column(String(40), default="")
     status = Column(String(30), default="novo")  # novo, em_preparo, concluido, cancelado
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+class WhatsAppConversation(Base):
+    __tablename__ = "whatsapp_conversations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), index=True, nullable=False)
+    customer_phone = Column(String(50), index=True, nullable=False)
+    customer_name = Column(String(100), default="")
+    ai_paused_until = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    messages = relationship(
+        "WhatsAppMessage",
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        order_by="WhatsAppMessage.id",
+        lazy="selectin"
+    )
+
+
+class WhatsAppMessage(Base):
+    __tablename__ = "whatsapp_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id"), index=True, nullable=False)
+    sender = Column(String(20), nullable=False)  # user, assistant, human_agent, system
+    message_type = Column(String(20), default="text")  # text, audio, call
+    text = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    conversation = relationship("WhatsAppConversation", back_populates="messages")

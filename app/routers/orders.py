@@ -4,9 +4,11 @@ from sqlalchemy import select, desc
 from typing import List
 
 from app.database import get_db
-from app.models import Company, Order, User
+from app.models import Company, Order, User, WhatsAppMessage
 from app.schemas import OrderCreate, OrderStatusUpdate, OrderOut
 from app.routers.auth import get_current_user
+from app.routers.whatsapp import get_or_create_conversation
+from app.services.whatsapp_service import build_order_status_message, whatsapp_service
 
 router = APIRouter(tags=["Pedidos Online"])
 
@@ -25,6 +27,8 @@ async def create_order(
     new_order = Order(
         company_id=company.id,
         customer_name=payload.customer_name,
+        customer_phone=payload.customer_phone,
+        source=payload.source or "web",
         delivery_type=payload.delivery_type,
         address=payload.address,
         payment_method=payload.payment_method,
@@ -76,4 +80,25 @@ async def update_order_status(
     order.status = payload.status
     await db.commit()
     await db.refresh(order)
+
+    # Notificação automática no WhatsApp quando o pedido tem telefone do cliente
+    if order.customer_phone and payload.status in {"em_preparo", "concluido", "cancelado"}:
+        comp_res = await db.execute(select(Company).where(Company.id == order.company_id))
+        company = comp_res.scalar_one_or_none()
+        if company and (company.whatsapp_enabled or company.whatsapp_provider == "simulator"):
+            status_msg = build_order_status_message(company.name, order)
+            await whatsapp_service.send_text(company, order.customer_phone, status_msg)
+            conv = await get_or_create_conversation(
+                db, company.id, order.customer_phone, order.customer_name
+            )
+            db.add(
+                WhatsAppMessage(
+                    conversation_id=conv.id,
+                    sender="system",
+                    message_type="text",
+                    text=status_msg,
+                )
+            )
+            await db.commit()
+
     return order

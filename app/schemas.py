@@ -124,6 +124,8 @@ class UserOut(BaseModel):
 
 class OrderCreate(BaseModel):
     customer_name: str
+    customer_phone: str = ""
+    source: str = "web"
     delivery_type: str = "Entrega"
     address: str = ""
     payment_method: str = "Pix"
@@ -137,6 +139,8 @@ class OrderOut(BaseModel):
     id: int
     company_id: int
     customer_name: str
+    customer_phone: str = ""
+    source: str = "web"
     delivery_type: str
     address: str
     payment_method: str
@@ -147,3 +151,70 @@ class OrderOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class WhatsAppConfigOut(BaseModel):
+    whatsapp_enabled: bool = False
+    whatsapp_provider: str = "simulator"
+    whatsapp_instance: str = ""
+    whatsapp_evolution_url: str = ""
+    whatsapp_evolution_key: str = ""
+    whatsapp_phone_number_id: str = ""
+    whatsapp_access_token: str = ""
+    whatsapp_verify_token: str = ""
+    whatsapp_pause_minutes: int = 30
+    whatsapp_call_auto_reply: str = ""
+    evolution_webhook_path: str = ""
+    cloud_webhook_path: str = ""
+
+
+class WhatsAppConfigUpdate(BaseModel):
+    whatsapp_enabled: Optional[bool] = None
+    whatsapp_provider: Optional[str] = None
+    whatsapp_instance: Optional[str] = None
+    whatsapp_evolution_url: Optional[str] = None
+    whatsapp_evolution_key: Optional[str] = None
+    whatsapp_phone_number_id: Optional[str] = None
+    whatsapp_access_token: Optional[str] = None
+    whatsapp_verify_token: Optional[str] = None
+    whatsapp_pause_minutes: Optional[int] = None
+    whatsapp_call_auto_reply: Optional[str] = None
+
+
+class WhatsAppMessageOut(BaseModel):
+    id: int
+    sender: str
+    message_type: str
+    text: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class WhatsAppConversationOut(BaseModel):
+    id: int
+    company_id: int
+    customer_phone: str
+    customer_name: str
+    is_ai_paused: bool = False
+    ai_paused_until: Optional[datetime] = None
+    updated_at: datetime
+    last_message: str = ""
+    message_count: int = 0
+
+
+class WhatsAppSimulateRequest(BaseModel):
+    customer_phone: str = "5565999990000"
+    customer_name: str = "Cliente Teste"
+    message: str = ""
+    event_type: str = "text"  # text, call
+
+
+class WhatsAppPauseRequest(BaseModel):
+    paused: bool
+    minutes: Optional[int] = None
+
+
+class WhatsAppManualReplyRequest(BaseModel):
+    text: str
