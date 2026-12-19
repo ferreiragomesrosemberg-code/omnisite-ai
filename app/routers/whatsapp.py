@@ -1,6 +1,7 @@
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, List, Optional
+from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import desc, select
@@ -313,8 +314,8 @@ async def get_whatsapp_config(
         whatsapp_pause_minutes=int(company.whatsapp_pause_minutes or 30),
         whatsapp_audio_reply_mode=getattr(company, "whatsapp_audio_reply_mode", "never") or "never",
         whatsapp_call_auto_reply=company.whatsapp_call_auto_reply or "",
-        evolution_webhook_path=f"/api/whatsapp/webhook/evolution/{company.slug}",
-        cloud_webhook_path=f"/api/whatsapp/webhook/cloud/{company.slug}",
+        evolution_webhook_path=f"/api/whatsapp/webhook/evolution/{quote(company.slug, safe='')}",
+        cloud_webhook_path=f"/api/whatsapp/webhook/cloud/{quote(company.slug, safe='')}",
     )
 
 
@@ -375,8 +376,8 @@ async def update_whatsapp_config(
         whatsapp_pause_minutes=int(company.whatsapp_pause_minutes or 30),
         whatsapp_audio_reply_mode=getattr(company, "whatsapp_audio_reply_mode", "never") or "never",
         whatsapp_call_auto_reply=company.whatsapp_call_auto_reply or "",
-        evolution_webhook_path=f"/api/whatsapp/webhook/evolution/{company.slug}",
-        cloud_webhook_path=f"/api/whatsapp/webhook/cloud/{company.slug}",
+        evolution_webhook_path=f"/api/whatsapp/webhook/evolution/{quote(company.slug, safe='')}",
+        cloud_webhook_path=f"/api/whatsapp/webhook/cloud/{quote(company.slug, safe='')}",
     )
 
 
@@ -405,7 +406,10 @@ async def generate_evolution_qrcode(
     public_base = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
     if not public_base:
         public_base = str(request.base_url).rstrip("/")
-    webhook_url = f"{public_base}/api/whatsapp/webhook/evolution/{company.slug}"
+        forwarded_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+        if forwarded_proto == "https" and public_base.startswith("http://"):
+            public_base = "https://" + public_base[len("http://"):]
+    webhook_url = f"{public_base}/api/whatsapp/webhook/evolution/{quote(company.slug, safe='')}"
     return await whatsapp_service.connect_evolution_qr(company, webhook_url=webhook_url)
 
 

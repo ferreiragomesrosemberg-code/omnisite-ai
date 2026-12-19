@@ -44,7 +44,8 @@ class WhatsAppService:
     def _evolution_config(self, company) -> Tuple[str, str, str]:
         base_url = (company.whatsapp_evolution_url or os.getenv("EVOLUTION_API_URL", "")).strip().rstrip("/")
         api_key = (company.whatsapp_evolution_key or os.getenv("EVOLUTION_API_KEY", "")).strip()
-        instance = (company.whatsapp_instance or company.slug or "").strip()
+        raw_instance = (company.whatsapp_instance or company.slug or "").strip()
+        instance = re.sub(r"[^a-zA-Z0-9_-]+", "-", raw_instance).strip("-")
         return base_url, api_key, instance
 
     async def send_text(self, company, phone: str, text: str) -> dict[str, Any]:
