@@ -11,6 +11,25 @@ class DeliveryZoneSchema(BaseModel):
     name: str
     fee: str = ""
 
+class CouponSchema(BaseModel):
+    code: str
+    discount_type: str = "percent"  # percent, fixed
+    value: float = 0.0
+    min_order: float = 0.0
+    is_active: bool = True
+
+class CouponValidateRequest(BaseModel):
+    code: str
+    subtotal: float = 0.0
+
+class CouponValidateResponse(BaseModel):
+    valid: bool
+    code: str = ""
+    discount_type: str = "percent"
+    value: float = 0.0
+    discount_amount: float = 0.0
+    message: str = ""
+
 class ServiceSchema(BaseModel):
     id: int
     title: str
@@ -48,6 +67,7 @@ class CompanySchema(BaseModel):
     delivery_fee_mode: str = "none"
     delivery_fee_fixed: str = ""
     delivery_zones: List[DeliveryZoneSchema] = []
+    has_active_coupons: bool = False
     services: List[ServiceSchema] = []
 
     class Config:
@@ -55,6 +75,7 @@ class CompanySchema(BaseModel):
 
 class CompanyAdminSchema(CompanySchema):
     ai_prompt_context: str = ""
+    coupons: List[CouponSchema] = []
 
 class ChatHistoryItem(BaseModel):
     sender: str
@@ -100,6 +121,7 @@ class CompanyCreate(BaseModel):
     delivery_fee_mode: str = "none"
     delivery_fee_fixed: str = ""
     delivery_zones: List[DeliveryZoneSchema] = []
+    coupons: List[CouponSchema] = []
     ai_prompt_context: str = ""
     services: List[ServiceCreate] = []
 
@@ -125,6 +147,7 @@ class CompanyUpdate(BaseModel):
     delivery_fee_mode: Optional[str] = None
     delivery_fee_fixed: Optional[str] = None
     delivery_zones: Optional[List[DeliveryZoneSchema]] = None
+    coupons: Optional[List[CouponSchema]] = None
     ai_prompt_context: Optional[str] = None
     services: Optional[List[ServiceCreate]] = None
 

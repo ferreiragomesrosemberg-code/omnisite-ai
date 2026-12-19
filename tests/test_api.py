@@ -552,3 +552,86 @@ async def test_store_open_closed_and_delivery_zones():
             assert reopen.json()["is_open"] is True
     finally:
         ai_service.client = original_client
+
+
+@pytest.mark.asyncio
+async def test_coupons_validation_and_sales_report():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        login_a = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        token_a = login_a.json()["access_token"]
+
+        # 1. Cadastra cupom ZAP10 (10% OFF, mínimo R$ 30)
+        upd = await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {token_a}"},
+            json={
+                "is_open": True,
+                "coupons": [
+                    {
+                        "code": "zap10",
+                        "discount_type": "percent",
+                        "value": 10,
+                        "min_order": 30,
+                        "is_active": True,
+                    }
+                ],
+            },
+        )
+        assert upd.status_code == 200
+        assert upd.json()["has_active_coupons"] is True
+        assert "coupons" not in upd.json()  # Não expõe códigos secretos na rota pública!
+
+        # 2. Valida cupom abaixo do mínimo -> inválido
+        low = await client.post(
+            "/api/companies/loja-a/coupons/validate",
+            json={"code": "ZAP10", "subtotal": 20.0},
+        )
+        assert low.status_code == 200
+        assert low.json()["valid"] is False
+
+        # 3. Valida cupom válido acima do mínimo -> R$ 5,00 OFF sobre R$ 50,00
+        ok = await client.post(
+            "/api/companies/loja-a/coupons/validate",
+            json={"code": "zap10", "subtotal": 50.0},
+        )
+        assert ok.status_code == 200
+        assert ok.json()["valid"] is True
+        assert ok.json()["discount_amount"] == 5.0
+
+        # 4. Cria pedidos para validar relatório + economia iFood
+        o1 = await client.post(
+            "/api/companies/loja-a/orders",
+            json={
+                "customer_name": "Ana",
+                "delivery_type": "Entrega",
+                "address": "Rua A, 10",
+                "payment_method": "Pix",
+                "items_text": "• 2x Espeto de Carne (Completo) (R$ 34,00)\n• Cupom ZAP10: -R$ 6,80",
+                "total_display": "R$ 61,20",
+            },
+        )
+        assert o1.status_code == 201
+
+        # 5. Dono A não pode ver relatório da Loja B -> 403
+        forb = await client.get(
+            "/api/companies/loja-b/reports?days=30",
+            headers={"Authorization": f"Bearer {token_a}"},
+        )
+        assert forb.status_code == 403
+
+        # 6. Dono A consulta seu relatório de 30 dias
+        rep = await client.get(
+            "/api/companies/loja-a/reports?days=30",
+            headers={"Authorization": f"Bearer {token_a}"},
+        )
+        assert rep.status_code == 200
+        data = rep.json()
+        assert data["total_orders"] >= 1
+        assert data["total_revenue"] >= 61.20
+        assert data["coupons_used"] >= 1
+        assert data["ifood_savings_15"] == round(data["total_revenue"] * 0.15, 2)
+        assert any("Espeto de Carne (Completo)" in it["name"] for it in data["top_items"])

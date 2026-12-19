@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ShoppingCart, X, Plus, Minus, Trash2, MessageCircle } from "lucide-react";
+import { ShoppingCart, X, Plus, Minus, Trash2, MessageCircle, Tag } from "lucide-react";
 import { API_BASE_URL } from "../services/api";
 
 export function parsePrice(priceStr) {
@@ -55,6 +55,7 @@ export default function CartDrawer({
   deliveryFeeMode = "none",
   deliveryFeeFixed = "",
   deliveryZones = [],
+  hasActiveCoupons = false,
   themeBg,
   themeBgStyle = {},
 }) {
@@ -64,6 +65,10 @@ export default function CartDrawer({
   const [selectedZoneName, setSelectedZoneName] = useState("");
   const [address, setAddress] = useState("");
   const [payment, setPayment] = useState("Pix");
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponFeedback, setCouponFeedback] = useState("");
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [lastOrderMsg, setLastOrderMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -76,6 +81,15 @@ export default function CartDrawer({
   const totalItems = cart.reduce((acc, item) => acc + item.qty, 0);
   const subtotalValue = cart.reduce((acc, item) => acc + parsePrice(item.price) * item.qty, 0);
 
+  let discountValue = 0;
+  if (appliedCoupon && appliedCoupon.valid) {
+    if (appliedCoupon.discount_type === "percent") {
+      discountValue = Math.round(subtotalValue * (Math.min(appliedCoupon.value, 100) / 100) * 100) / 100;
+    } else {
+      discountValue = Math.min(subtotalValue, appliedCoupon.value);
+    }
+  }
+
   let deliveryFeeValue = 0;
   let deliveryFeeLabel = "";
   if (deliveryType === "Entrega") {
@@ -87,7 +101,32 @@ export default function CartDrawer({
       deliveryFeeLabel = deliveryFeeValue > 0 ? formatBRL(deliveryFeeValue) : (selectedZone.fee || "Grátis");
     }
   }
-  const totalValue = subtotalValue + deliveryFeeValue;
+  const totalValue = Math.max(0, subtotalValue - discountValue + deliveryFeeValue);
+
+  async function handleApplyCoupon() {
+    if (!couponInput.trim()) return;
+    setCheckingCoupon(true);
+    setCouponFeedback("");
+    try {
+      const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(slug)}/coupons/validate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: couponInput.trim(), subtotal: subtotalValue }),
+      });
+      const data = await res.json();
+      if (data.valid) {
+        setAppliedCoupon(data);
+        setCouponFeedback(data.message);
+      } else {
+        setAppliedCoupon(null);
+        setCouponFeedback(data.message || "Cupom inválido.");
+      }
+    } catch {
+      setCouponFeedback("Erro ao validar cupom.");
+    } finally {
+      setCheckingCoupon(false);
+    }
+  }
 
   if (totalItems === 0 && !isOpen) return null;
 
@@ -104,10 +143,14 @@ export default function CartDrawer({
     const itemsLines = cart
       .map((i) => `• ${i.qty}x ${i.title}${i.price ? ` (${formatDisplayPrice(i.price)})` : ""}`)
       .join("\n");
-    const itemsWithFee =
-      deliveryType === "Entrega" && deliveryFeeLabel
-        ? `${itemsLines}\n• Taxa de entrega${selectedZone ? ` (${selectedZone.name})` : ""}: ${deliveryFeeLabel}`
-        : itemsLines;
+    const extraLines = [];
+    if (deliveryType === "Entrega" && deliveryFeeLabel) {
+      extraLines.push(`• Taxa de entrega${selectedZone ? ` (${selectedZone.name})` : ""}: ${deliveryFeeLabel}`);
+    }
+    if (appliedCoupon && discountValue > 0) {
+      extraLines.push(`• Cupom ${appliedCoupon.code}: -${formatBRL(discountValue)}`);
+    }
+    const itemsWithFee = extraLines.length ? `${itemsLines}\n${extraLines.join("\n")}` : itemsLines;
     const finalAddress =
       deliveryType === "Entrega"
         ? selectedZone
@@ -168,6 +211,9 @@ export default function CartDrawer({
     }
 
     setLastOrderMsg(`✅ Pedido ${orderId} enviado com sucesso para o estabelecimento!`);
+    setAppliedCoupon(null);
+    setCouponInput("");
+    setCouponFeedback("");
     onClear();
     setSubmitting(false);
   }
@@ -242,14 +288,20 @@ export default function CartDrawer({
                       <div className="flex items-center justify-between">
                         <button
                           type="button"
-                          onClick={onClear}
+                          onClick={() => {
+                            setAppliedCoupon(null);
+                            setCouponFeedback("");
+                            onClear();
+                          }}
                           className="text-xs text-rose-600 hover:underline flex items-center gap-1 font-semibold"
                         >
                           <Trash2 className="w-3.5 h-3.5" /> Limpar carrinho
                         </button>
-                        {subtotalValue > 0 && deliveryFeeValue > 0 && (
-                          <p className="text-xs text-slate-500">
-                            Subtotal: {formatBRL(subtotalValue)} + Entrega: {formatBRL(deliveryFeeValue)}
+                        {subtotalValue > 0 && (deliveryFeeValue > 0 || discountValue > 0) && (
+                          <p className="text-xs text-slate-500 text-right">
+                            Subtotal: {formatBRL(subtotalValue)}
+                            {discountValue > 0 ? ` − Desc: ${formatBRL(discountValue)}` : ""}
+                            {deliveryFeeValue > 0 ? ` + Entrega: ${formatBRL(deliveryFeeValue)}` : ""}
                           </p>
                         )}
                       </div>
@@ -259,6 +311,55 @@ export default function CartDrawer({
                         </p>
                       )}
                     </div>
+
+                    {hasActiveCoupons && (
+                      <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2">
+                        <label className="text-[11px] font-bold uppercase text-amber-900 flex items-center gap-1">
+                          <Tag className="w-3.5 h-3.5" /> Cupom de Desconto
+                        </label>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            placeholder="Digite o código (ex: ZAP10)"
+                            value={couponInput}
+                            onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                            className="flex-1 px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-bold uppercase outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleApplyCoupon}
+                            disabled={checkingCoupon}
+                            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            {checkingCoupon ? "..." : "Aplicar"}
+                          </button>
+                        </div>
+                        {couponFeedback && (
+                          <div className="flex items-center justify-between gap-2">
+                            <p
+                              className={`text-xs font-semibold ${
+                                appliedCoupon ? "text-emerald-700" : "text-rose-600"
+                              }`}
+                            >
+                              {couponFeedback}
+                            </p>
+                            {appliedCoupon && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAppliedCoupon(null);
+                                  setCouponFeedback("");
+                                  setCouponInput("");
+                                }}
+                                className="text-[11px] text-slate-500 hover:text-rose-600 underline cursor-pointer"
+                              >
+                                Remover
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {errorMsg && (

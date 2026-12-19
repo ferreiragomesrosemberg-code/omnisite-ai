@@ -6,7 +6,14 @@ from typing import List
 
 from app.database import get_db
 from app.models import Company, Service, User
-from app.schemas import CompanySchema, CompanyAdminSchema, CompanyCreate, CompanyUpdate
+from app.schemas import (
+    CompanySchema,
+    CompanyAdminSchema,
+    CompanyCreate,
+    CompanyUpdate,
+    CouponValidateRequest,
+    CouponValidateResponse,
+)
 from app.routers.auth import get_current_user, require_admin
 
 router = APIRouter(prefix="/companies", tags=["Empresas Multi-tenant"])
@@ -34,6 +41,29 @@ def _serialize_delivery_zones(zones) -> str:
         for z in (zones or [])
         if z.name and z.name.strip()
     ]
+    return json.dumps(cleaned, ensure_ascii=False)
+
+
+def _serialize_coupons(coupons) -> str:
+    cleaned = []
+    seen = set()
+    for c in (coupons or []):
+        code = (c.code or "").strip().upper().replace(" ", "")
+        if not code or code in seen:
+            continue
+        seen.add(code)
+        dtype = "fixed" if c.discount_type == "fixed" else "percent"
+        val = max(0.0, float(c.value or 0.0))
+        min_ord = max(0.0, float(c.min_order or 0.0))
+        cleaned.append(
+            {
+                "code": code,
+                "discount_type": dtype,
+                "value": val,
+                "min_order": min_ord,
+                "is_active": bool(c.is_active),
+            }
+        )
     return json.dumps(cleaned, ensure_ascii=False)
 
 @router.get("/", response_model=List[CompanySchema])
@@ -109,6 +139,7 @@ async def create_company(
         delivery_fee_mode=payload.delivery_fee_mode,
         delivery_fee_fixed=payload.delivery_fee_fixed,
         delivery_zones_json=_serialize_delivery_zones(payload.delivery_zones),
+        coupons_json=_serialize_coupons(payload.coupons),
         ai_prompt_context=payload.ai_prompt_context
     )
 
@@ -191,6 +222,8 @@ async def update_company(
         company.delivery_fee_fixed = payload.delivery_fee_fixed
     if payload.delivery_zones is not None:
         company.delivery_zones_json = _serialize_delivery_zones(payload.delivery_zones)
+    if payload.coupons is not None:
+        company.coupons_json = _serialize_coupons(payload.coupons)
     if payload.ai_prompt_context is not None:
         company.ai_prompt_context = payload.ai_prompt_context
 
@@ -227,3 +260,56 @@ async def delete_company(
 
     await db.delete(company)
     await db.commit()
+
+
+@router.post("/{slug}/coupons/validate", response_model=CouponValidateResponse)
+async def validate_coupon(
+    slug: str,
+    payload: CouponValidateRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Valida um código de cupom de desconto no checkout público da loja."""
+    result = await db.execute(select(Company).where(Company.slug == slug))
+    company = result.scalar_one_or_none()
+    if not company:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
+
+    code = (payload.code or "").strip().upper().replace(" ", "")
+    if not code:
+        return CouponValidateResponse(valid=False, message="Informe um código de cupom.")
+
+    match = next(
+        (c for c in company.coupons if str(c.get("code", "")).upper() == code and c.get("is_active", True)),
+        None,
+    )
+    if not match:
+        return CouponValidateResponse(valid=False, message="Cupom inválido ou expirado.")
+
+    subtotal = max(0.0, float(payload.subtotal or 0.0))
+    min_order = max(0.0, float(match.get("min_order") or 0.0))
+    if min_order > 0 and subtotal < min_order:
+        min_fmt = f"R$ {min_order:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        return CouponValidateResponse(
+            valid=False,
+            code=code,
+            message=f"Cupom válido para pedidos a partir de {min_fmt}.",
+        )
+
+    dtype = "fixed" if match.get("discount_type") == "fixed" else "percent"
+    val = max(0.0, float(match.get("value") or 0.0))
+    if dtype == "percent":
+        discount = round(subtotal * (min(val, 100.0) / 100.0), 2)
+        desc_label = f"{val:g}% de desconto"
+    else:
+        discount = round(min(subtotal, val), 2) if subtotal > 0 else round(val, 2)
+        val_fmt = f"R$ {val:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        desc_label = f"{val_fmt} de desconto"
+
+    return CouponValidateResponse(
+        valid=True,
+        code=code,
+        discount_type=dtype,
+        value=val,
+        discount_amount=discount,
+        message=f"Cupom {code} aplicado ({desc_label})!",
+    )

@@ -414,6 +414,7 @@ export default function Storefront() {
             deliveryFeeMode={company.delivery_fee_mode || "none"}
             deliveryFeeFixed={company.delivery_fee_fixed || ""}
             deliveryZones={company.delivery_zones || []}
+            hasActiveCoupons={Boolean(company.has_active_coupons)}
             themeBg={theme.bg}
             themeBgStyle={theme.bgStyle}
           />

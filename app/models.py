@@ -34,6 +34,7 @@ class Company(Base):
     delivery_fee_mode = Column(String(20), default="none")  # none, fixed, neighborhood
     delivery_fee_fixed = Column(String(40), default="")
     delivery_zones_json = Column(Text, default="[]")
+    coupons_json = Column(Text, default="[]")
     ai_prompt_context = Column(Text, default="")
 
     # Integração WhatsApp Multi-tenant (por empresa)
@@ -67,6 +68,23 @@ class Company(Base):
             return data if isinstance(data, list) else []
         except (TypeError, ValueError):
             return []
+
+    @property
+    def coupons(self):
+        if not self.coupons_json:
+            return []
+        try:
+            data = json.loads(self.coupons_json)
+            return data if isinstance(data, list) else []
+        except (TypeError, ValueError):
+            return []
+
+    @property
+    def has_active_coupons(self) -> bool:
+        return any(
+            isinstance(c, dict) and c.get("code") and c.get("is_active", True)
+            for c in self.coupons
+        )
 
 class Service(Base):
     __tablename__ = "services"

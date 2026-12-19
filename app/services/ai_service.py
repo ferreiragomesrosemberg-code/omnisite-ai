@@ -64,6 +64,24 @@ def build_company_context(company, cart_summary: str = "") -> str:
     else:
         delivery_block = ""
 
+    coupons = getattr(company, "coupons", None) or []
+    active_coupons = [
+        c for c in coupons if isinstance(c, dict) and c.get("code") and c.get("is_active", True)
+    ]
+    if active_coupons:
+        coupon_lines = []
+        for c in active_coupons:
+            code = str(c.get("code", "")).upper()
+            val = float(c.get("value") or 0)
+            dtype = c.get("discount_type", "percent")
+            desc = f"{val:g}% OFF" if dtype == "percent" else f"R$ {val:.2f} OFF".replace(".", ",")
+            min_ord = float(c.get("min_order") or 0)
+            min_txt = f" (pedido mínimo R$ {min_ord:.2f})".replace(".", ",") if min_ord > 0 else ""
+            coupon_lines.append(f"- Código {code}: {desc}{min_txt}")
+        coupons_block = "\nCUPONS DE DESCONTO ATIVOS (aplique se o cliente informar o código):\n" + "\n".join(coupon_lines) + "\n"
+    else:
+        coupons_block = ""
+
     cart_block = f"\nCARRINHO ATUAL DO CLIENTE NO SITE:\n{cart_summary}" if cart_summary else ""
     return f"""
 DADOS OFICIAIS DA EMPRESA:
@@ -76,7 +94,7 @@ DADOS OFICIAIS DA EMPRESA:
 
 {company.section_title or 'PRODUTOS E SERVIÇOS'} DISPONÍVEIS:
 {itens_texto}
-{menu_note_block}{delivery_block}
+{menu_note_block}{delivery_block}{coupons_block}
 REGRAS E PERSONALIDADE DEFINIDAS PELO DONO:
 {company.ai_prompt_context or 'Atenda com cordialidade e objetividade.'}{cart_block}
 """.strip()
@@ -223,6 +241,7 @@ SUAS TAREFAS:
    - Itens e quantidades (e variações/observações se houver)
    - Tipo: "Entrega" ou "Retirada"
    - Endereço completo com bairro (obrigatório se for Entrega; vazio se for Retirada). Se houver tabela de taxas por bairro ou taxa fixa acima, informe a taxa e SOME no total_display!
+   - Cupom de desconto: se o cliente informar um código que esteja em CUPONS DE DESCONTO ATIVOS acima (e atingir o valor mínimo), aplique o desconto no total_display e cite o cupom em items_text (ex: "• Cupom ZAP10 (-R$ 5,00)"). Não invente cupons que não estejam na lista.
    - Forma de pagamento (ex: Pix, Cartão, Dinheiro + troco)
    - Nome do cliente (use o nome conhecido acima se já tiver)
 5. Antes de confirmar o pedido, apresente o resumo com o total calculado (já incluindo taxa de entrega se houver) e peça um "ok/pode confirmar" — MAS se o cliente já enviou todos os dados completos e pediu explicitamente para fechar/confirmar agora, pode criar o pedido imediatamente!

@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+import re
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
 from typing import List
@@ -109,3 +112,134 @@ async def update_order_status(
             await db.commit()
 
     return order
+
+
+def _parse_brl_amount(text: str) -> float:
+    if not text:
+        return 0.0
+    normalized = re.sub(r"(\d):(\d{2})\b", r"\1,\2", str(text))
+    cleaned = re.sub(r"[^\d.,]", "", normalized)
+    if not cleaned:
+        return 0.0
+    if "," in cleaned and "." in cleaned:
+        if cleaned.rfind(",") > cleaned.rfind("."):
+            cleaned = cleaned.replace(".", "").replace(",", ".")
+        else:
+            cleaned = cleaned.replace(",", "")
+    elif "," in cleaned:
+        cleaned = cleaned.replace(",", ".")
+    elif "." in cleaned:
+        if len(cleaned.split(".")[-1]) == 3:
+            cleaned = cleaned.replace(".", "")
+    try:
+        return float(cleaned)
+    except ValueError:
+        return 0.0
+
+
+def _extract_item_counts(items_text: str) -> list[tuple[str, int]]:
+    results: list[tuple[str, int]] = []
+    for raw_line in (items_text or "").splitlines():
+        line = raw_line.strip().lstrip("•-*").strip()
+        if not line:
+            continue
+        low = line.lower()
+        if low.startswith("taxa de entrega") or low.startswith("cupom") or low.startswith("desconto"):
+            continue
+        m = re.match(r"^(\d+)\s*[xX]\s+(.+)$", line)
+        if m:
+            qty = int(m.group(1))
+            name = m.group(2).strip()
+        else:
+            qty = 1
+            name = line
+        # Remove preço no final entre parênteses, ex: "(R$ 20,00)" mantendo variação ex: "(Simples)"
+        name = re.sub(r"\s*\((?:R\$\s*)?\d+(?:[.,:]\d{1,2})?\)\s*$", "", name).strip()
+        if name:
+            results.append((name, max(1, qty)))
+    return results
+
+
+@router.get("/companies/{slug}/reports")
+async def get_company_reports(
+    slug: str,
+    days: int = Query(default=30, ge=0, le=365),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Relatório gerencial de vendas, canais, itens mais vendidos e economia estimada vs iFood."""
+    res = await db.execute(select(Company).where(Company.slug == slug))
+    company = res.scalar_one_or_none()
+    if not company:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
+
+    if current_user.role != "admin" and current_user.company_id != company.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso negado.")
+
+    stmt = select(Order).where(Order.company_id == company.id).order_by(desc(Order.id))
+    orders_res = await db.execute(stmt)
+    all_orders = list(orders_res.scalars().all())
+
+    now_utc = datetime.now(timezone.utc)
+    if days > 0:
+        cutoff = now_utc - timedelta(days=days)
+        filtered = []
+        for o in all_orders:
+            created = o.created_at
+            if created is None:
+                filtered.append(o)
+                continue
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+            if created >= cutoff:
+                filtered.append(o)
+    else:
+        filtered = all_orders
+
+    valid_orders = [o for o in filtered if o.status != "cancelado"]
+    cancelled_orders = len(filtered) - len(valid_orders)
+
+    total_revenue = 0.0
+    by_source = {"whatsapp": 0, "web": 0}
+    revenue_by_source = {"whatsapp": 0.0, "web": 0.0}
+    by_delivery_type: Counter[str] = Counter()
+    by_payment: Counter[str] = Counter()
+    item_counter: Counter[str] = Counter()
+    coupons_used = 0
+
+    for o in valid_orders:
+        val = _parse_brl_amount(o.total_display)
+        total_revenue += val
+        src = "whatsapp" if (o.source or "").lower() == "whatsapp" else "web"
+        by_source[src] += 1
+        revenue_by_source[src] += val
+        by_delivery_type[o.delivery_type or "Entrega"] += 1
+        by_payment[o.payment_method or "Outro"] += 1
+        if "cupom" in (o.items_text or "").lower():
+            coupons_used += 1
+        for item_name, qty in _extract_item_counts(o.items_text):
+            item_counter[item_name] += qty
+
+    total_orders = len(valid_orders)
+    avg_ticket = round(total_revenue / total_orders, 2) if total_orders > 0 else 0.0
+    total_revenue = round(total_revenue, 2)
+
+    return {
+        "company_name": company.name,
+        "days": days,
+        "total_orders": total_orders,
+        "cancelled_orders": cancelled_orders,
+        "total_revenue": total_revenue,
+        "average_ticket": avg_ticket,
+        "coupons_used": coupons_used,
+        "by_source": by_source,
+        "revenue_by_source": {k: round(v, 2) for k, v in revenue_by_source.items()},
+        "by_delivery_type": dict(by_delivery_type),
+        "by_payment": dict(by_payment),
+        "top_items": [
+            {"name": name, "qty": qty}
+            for name, qty in item_counter.most_common(8)
+        ],
+        "ifood_savings_15": round(total_revenue * 0.15, 2),
+        "ifood_savings_23": round(total_revenue * 0.23, 2),
+    }

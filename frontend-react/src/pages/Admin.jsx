@@ -1,12 +1,13 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle } from "lucide-react";
+import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../services/api";
 import LoginForm from "../components/admin/LoginForm";
 import UsersTab from "../components/admin/UsersTab";
 import CompanyForm from "../components/admin/CompanyForm";
 import OrdersTab from "../components/admin/OrdersTab";
 import WhatsAppTab from "../components/admin/WhatsAppTab";
+import ReportsTab from "../components/admin/ReportsTab";
 
 const EMPTY_COMPANY = {
   name: "",
@@ -31,6 +32,7 @@ const EMPTY_COMPANY = {
   delivery_fee_mode: "none",
   delivery_fee_fixed: "",
   delivery_zones: [],
+  coupons: [],
   ai_prompt_context: "",
   services: [{ title: "", category: "", price: "", options: [], image_url: "", description: "", is_available: true }],
 };
@@ -110,6 +112,15 @@ export default function Admin() {
             fee: z.fee || "",
           }))
         : [],
+      coupons: Array.isArray(c.coupons)
+        ? c.coupons.map((cp) => ({
+            code: cp.code || "",
+            discount_type: cp.discount_type || "percent",
+            value: cp.value ?? "",
+            min_order: cp.min_order ?? "",
+            is_active: cp.is_active !== false,
+          }))
+        : [],
       ai_prompt_context: c.ai_prompt_context || "",
       services: c.services?.length
         ? c.services.map((s) => ({
@@ -144,6 +155,15 @@ export default function Admin() {
     const payload = {
       ...form,
       delivery_zones: (form.delivery_zones || []).filter((z) => (z.name || "").trim() !== ""),
+      coupons: (form.coupons || [])
+        .filter((cp) => (cp.code || "").trim() !== "")
+        .map((cp) => ({
+          code: cp.code.trim().toUpperCase().replace(/\s+/g, ""),
+          discount_type: cp.discount_type === "fixed" ? "fixed" : "percent",
+          value: parseFloat(String(cp.value || 0).replace(",", ".")) || 0,
+          min_order: parseFloat(String(cp.min_order || 0).replace(",", ".")) || 0,
+          is_active: cp.is_active !== false,
+        })),
       services: form.services
         .filter((s) => s.title.trim() !== "")
         .map((s) => ({
@@ -250,6 +270,15 @@ export default function Admin() {
               }`}
             >
               <MessageCircle className="w-4 h-4" /> WhatsApp IA
+            </button>
+
+            <button
+              onClick={() => setActiveTab("reports")}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
+                activeTab === "reports" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
+              }`}
+            >
+              <BarChart3 className="w-4 h-4" /> Relatórios
             </button>
 
             {auth.role === "admin" && (
@@ -360,6 +389,14 @@ export default function Admin() {
 
         {activeTab === "whatsapp" && (
           <WhatsAppTab
+            companies={companies}
+            defaultSlug={auth.companySlug || editingSlug}
+            role={auth.role}
+          />
+        )}
+
+        {activeTab === "reports" && (
+          <ReportsTab
             companies={companies}
             defaultSlug={auth.companySlug || editingSlug}
             role={auth.role}
