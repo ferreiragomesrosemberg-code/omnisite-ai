@@ -1,5 +1,5 @@
 import json
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import List
@@ -15,6 +15,7 @@ from app.schemas import (
     CouponValidateResponse,
 )
 from app.routers.auth import get_current_user, require_admin
+from app.services.ai_service import ai_service
 
 router = APIRouter(prefix="/companies", tags=["Empresas Multi-tenant"])
 
@@ -91,6 +92,41 @@ async def list_companies(db: AsyncSession = Depends(get_db)):
     """Lista todas as empresas cadastradas na plataforma (público para a vitrine)."""
     result = await db.execute(select(Company))
     return result.scalars().all()
+
+
+@router.post("/import-menu-image")
+async def import_menu_from_image(
+    file: UploadFile = File(...),
+    default_category: str = Form(""),
+    _: User = Depends(get_current_user),
+):
+    """Lê uma foto de cardápio com Gemini Vision e devolve os itens prontos para revisão no Admin."""
+    content_type = (file.content_type or "image/jpeg").split(";")[0].strip().lower()
+    if not content_type.startswith("image/"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Envie um arquivo de imagem válido (JPG, PNG ou WebP).",
+        )
+    image_bytes = await file.read()
+    if not image_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Imagem vazia.")
+    if len(image_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Imagem muito grande (máximo 10 MB).",
+        )
+
+    items = await ai_service.parse_menu_from_image(
+        image_bytes=image_bytes,
+        mime_type=content_type,
+        default_category=default_category.strip(),
+    )
+    if not items:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Não foi possível identificar itens nessa foto. Tente uma imagem mais nítida e bem iluminada.",
+        )
+    return {"count": len(items), "items": items}
 
 @router.get("/{slug}", response_model=CompanySchema)
 async def get_company(slug: str, db: AsyncSession = Depends(get_db)):

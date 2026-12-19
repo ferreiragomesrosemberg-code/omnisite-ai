@@ -454,6 +454,127 @@ Quando o pedido estiver COMPLETO e CONFIRMADO para ser enviado à cozinha, preen
             "create_order": None,
         }
 
+    async def parse_menu_from_image(
+        self,
+        image_bytes: bytes,
+        mime_type: str = "image/jpeg",
+        default_category: str = "",
+    ) -> list[dict[str, Any]]:
+        """Lê uma foto de cardápio usando visão multimodal do Gemini e retorna itens estruturados."""
+        if not self.client:
+            return [
+                {
+                    "title": "Batata Frita Especial (Demo)",
+                    "category": default_category or "Porções",
+                    "description": "Porção crocante servida com molho da casa",
+                    "price": "",
+                    "options": [
+                        {"name": "Meia", "price": "R$ 20,00", "description": ""},
+                        {"name": "Inteira", "price": "R$ 35,00", "description": ""},
+                    ],
+                    "image_url": "",
+                    "is_available": True,
+                },
+                {
+                    "title": "Coca-Cola Lata 350ml (Demo)",
+                    "category": default_category or "Refrigerantes",
+                    "description": "Gelada",
+                    "price": "R$ 7,00",
+                    "options": [],
+                    "image_url": "",
+                    "is_available": True,
+                },
+            ]
+
+        from google.genai import types
+
+        category_hint = (
+            f"Se a imagem não mostrar um nome de seção claro, use a categoria padrão: '{default_category}'."
+            if default_category
+            else "Use o título de seção visível na foto como categoria (ex: Porções, Caldos, Guarnições, Sucos, Refrigerantes, Bebidas, Espetos, Lanches)."
+        )
+
+        prompt = f"""
+Você é um especialista em digitalização de cardápios brasileiros.
+Analise atentamente a imagem deste cardápio e extraia TODOS os itens visíveis.
+
+REGRAS OBRIGATÓRIAS:
+1. {category_hint}
+2. Formate todos os preços no padrão brasileiro: "R$ 25,00".
+3. Se um item tiver MAIS DE UM tamanho, versão ou preço na mesma linha/tabela (ex: Simples / Completo, Meia / Inteira, P / M / G, 300ml / 500ml, Copo / Jarra), deixe "price": "" e coloque cada variação dentro de "options": [{{"name": "Simples", "price": "R$ 20,00", "description": ""}}, ...].
+4. Se o item tiver apenas UM preço único, preencha "price": "R$ XX,XX" e deixe "options": [].
+5. Extraia ingredientes ou detalhes curtos em "description" (vazio "" se não houver).
+6. Não invente itens que não estejam na foto. Corrija erros óbvios de leitura/acentuação em português.
+
+RESPONDA EXCLUSIVAMENTE EM JSON VÁLIDO neste formato:
+{{
+  "items": [
+    {{
+      "title": "Nome do item",
+      "category": "Categoria",
+      "description": "Descrição ou ingredientes",
+      "price": "R$ 00,00",
+      "options": [
+        {{"name": "Meia", "price": "R$ 20,00", "description": ""}}
+      ]
+    }}
+  ]
+}}
+""".strip()
+
+        contents = [
+            prompt,
+            types.Part.from_bytes(data=image_bytes, mime_type=mime_type or "image/jpeg"),
+        ]
+
+        for model_name in self.models_to_try:
+            try:
+                response = await self.client.aio.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=types.GenerateContentConfig(response_mime_type="application/json"),
+                )
+                if response and response.text:
+                    parsed = _extract_json_object(response.text)
+                    raw_items = (parsed or {}).get("items")
+                    if isinstance(raw_items, list):
+                        normalized = []
+                        for item in raw_items:
+                            if not isinstance(item, dict):
+                                continue
+                            title = str(item.get("title") or "").strip()
+                            if not title:
+                                continue
+                            raw_opts = item.get("options") or []
+                            clean_opts = []
+                            if isinstance(raw_opts, list):
+                                for opt in raw_opts:
+                                    if isinstance(opt, dict) and str(opt.get("name") or "").strip():
+                                        clean_opts.append(
+                                            {
+                                                "name": str(opt.get("name")).strip(),
+                                                "price": str(opt.get("price") or "").strip(),
+                                                "description": str(opt.get("description") or "").strip(),
+                                            }
+                                        )
+                            normalized.append(
+                                {
+                                    "title": title,
+                                    "category": str(item.get("category") or default_category or "").strip(),
+                                    "description": str(item.get("description") or "").strip(),
+                                    "price": "" if clean_opts else str(item.get("price") or "").strip(),
+                                    "options": clean_opts,
+                                    "image_url": "",
+                                    "is_available": True,
+                                }
+                            )
+                        return normalized
+            except Exception as err:
+                print(f"[Aviso] Modelo {model_name} falhou ao ler foto do cardápio: {err}")
+                continue
+
+        return []
+
 
 # Instância exportada para as rotas usarem
 ai_service = AIService()

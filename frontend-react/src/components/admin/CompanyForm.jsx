@@ -1,4 +1,5 @@
-import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2, Copy, Layers, X, Store, Truck, Tag, Flame } from "lucide-react";
+import { useState } from "react";
+import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2, Copy, Layers, X, Store, Truck, Tag, Flame, Sparkles, Loader2 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 
 export default function CompanyForm({
@@ -9,6 +10,55 @@ export default function CompanyForm({
   feedback,
   onSubmit,
 }) {
+  const [importingMenu, setImportingMenu] = useState(false);
+  const [importCategoryHint, setImportCategoryHint] = useState("");
+  const [importFeedback, setImportFeedback] = useState({ type: "", text: "" });
+
+  async function handleImportMenuPhoto(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+    setImportingMenu(true);
+    setImportFeedback({ type: "", text: "" });
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      if (importCategoryHint.trim()) {
+        fd.append("default_category", importCategoryHint.trim());
+      }
+      const res = await fetch(`${API_BASE_URL}/companies/import-menu-image`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "Não foi possível ler a imagem do cardápio.");
+      }
+      const imported = Array.isArray(data.items) ? data.items : [];
+      if (imported.length === 0) {
+        throw new Error("Nenhum item identificado na foto.");
+      }
+      setForm((prev) => {
+        // Remove o 1º item vazio inicial se o usuário ainda não preencheu nada
+        const existing = prev.services.filter(
+          (s) => (s.title || "").trim() !== "" || (s.price || "").trim() !== "" || (s.options || []).length > 0
+        );
+        return {
+          ...prev,
+          services: [...existing, ...imported],
+        };
+      });
+      setImportFeedback({
+        type: "ok",
+        text: `✨ ${imported.length} ${imported.length === 1 ? "item lido" : "itens lidos"} da foto com IA! Confira os novos itens no final da lista e clique em "Salvar Empresa".`,
+      });
+    } catch (err) {
+      setImportFeedback({ type: "error", text: err.message });
+    } finally {
+      setImportingMenu(false);
+    }
+  }
   async function uploadFile(file) {
     const fd = new FormData();
     fd.append("file", file);
@@ -848,24 +898,70 @@ export default function CompanyForm({
           />
         </div>
 
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-bold uppercase text-slate-700">Itens da Vitrine</h3>
-          <button
-            type="button"
-            onClick={() =>
-              setForm((prev) => ({
-                ...prev,
-                services: [
-                  ...prev.services,
-                  { title: "", category: "", price: "", options: [], image_url: "", description: "", is_available: true },
-                ],
-              }))
-            }
-            className="text-xs bg-slate-900 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" /> Adicionar Item
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h3 className="text-sm font-bold uppercase text-slate-700">
+            Itens da Vitrine ({form.services.filter((s) => (s.title || "").trim() !== "").length})
+          </h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              placeholder="Categoria da foto (opcional)"
+              value={importCategoryHint}
+              onChange={(e) => setImportCategoryHint(e.target.value)}
+              className="px-3 py-1.5 rounded-lg border border-purple-200 bg-white text-xs outline-none w-44"
+              title="Se a foto for só de uma seção (ex: Caldos ou Bebidas), você pode digitar aqui"
+            />
+            <label
+              className={`text-xs px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 shadow-xs transition ${
+                importingMenu
+                  ? "bg-purple-300 text-white cursor-wait"
+                  : "bg-purple-600 hover:bg-purple-700 text-white cursor-pointer"
+              }`}
+              title="Envie uma foto ou print do cardápio que a IA cadastra os itens automaticamente"
+            >
+              {importingMenu ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              {importingMenu ? "Lendo cardápio com IA..." : "Importar por Foto (IA)"}
+              <input
+                type="file"
+                accept="image/*"
+                disabled={importingMenu}
+                className="hidden"
+                onChange={handleImportMenuPhoto}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() =>
+                setForm((prev) => ({
+                  ...prev,
+                  services: [
+                    ...prev.services,
+                    { title: "", category: "", price: "", options: [], image_url: "", description: "", is_available: true },
+                  ],
+                }))
+              }
+              className="text-xs bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Adicionar Item
+            </button>
+          </div>
         </div>
+
+        {importFeedback.text && (
+          <div
+            className={`mb-4 p-3 rounded-xl text-xs font-semibold border ${
+              importFeedback.type === "ok"
+                ? "bg-purple-50 text-purple-900 border-purple-200"
+                : "bg-rose-50 text-rose-700 border-rose-200"
+            }`}
+          >
+            {importFeedback.text}
+          </div>
+        )}
 
         <div className="space-y-4">
           {form.services.map((srv, idx) => {

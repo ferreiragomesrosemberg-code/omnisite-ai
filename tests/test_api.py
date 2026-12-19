@@ -848,3 +848,41 @@ async def test_whatsapp_gps_location_and_reverse_geo(monkeypatch):
             assert sim_loc.json()["handled"] is True
     finally:
         ai_service.client = original_client
+
+
+@pytest.mark.asyncio
+async def test_import_menu_from_image_requires_auth_and_parses_items():
+    from app.services.ai_service import ai_service
+
+    original_client = ai_service.client
+    ai_service.client = None
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            # 1. Sem login -> 401
+            unauth = await client.post(
+                "/api/companies/import-menu-image",
+                files={"file": ("cardapio.jpg", b"\xff\xd8\xfffakejpg", "image/jpeg")},
+            )
+            assert unauth.status_code == 401
+
+            # 2. Com login -> retorna itens estruturados (incluindo variações!)
+            login = await client.post(
+                "/api/auth/login",
+                data={"username": "donoa@test.com", "password": "dono123"},
+            )
+            token = login.json()["access_token"]
+
+            ok = await client.post(
+                "/api/companies/import-menu-image",
+                headers={"Authorization": f"Bearer {token}"},
+                data={"default_category": "Porções"},
+                files={"file": ("cardapio.jpg", b"\xff\xd8\xfffakejpg", "image/jpeg")},
+            )
+            assert ok.status_code == 200
+            body = ok.json()
+            assert body["count"] == 2
+            assert body["items"][0]["category"] == "Porções"
+            assert len(body["items"][0]["options"]) == 2
+    finally:
+        ai_service.client = original_client
