@@ -154,6 +154,8 @@ async def create_company(
         instagram_url=payload.instagram_url,
         maps_url=payload.maps_url,
         order_channel=payload.order_channel,
+        pix_key=payload.pix_key,
+        require_prepaid_pix_web=payload.require_prepaid_pix_web,
         is_open=payload.is_open,
         closed_message=payload.closed_message,
         delivery_fee_mode=payload.delivery_fee_mode,
@@ -233,6 +235,10 @@ async def update_company(
         company.maps_url = payload.maps_url
     if payload.order_channel is not None:
         company.order_channel = payload.order_channel
+    if payload.pix_key is not None:
+        company.pix_key = payload.pix_key
+    if payload.require_prepaid_pix_web is not None:
+        company.require_prepaid_pix_web = payload.require_prepaid_pix_web
     if payload.is_open is not None:
         company.is_open = payload.is_open
     if payload.closed_message is not None:

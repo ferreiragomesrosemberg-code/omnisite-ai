@@ -1,7 +1,8 @@
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 import re
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+import time
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
 from typing import List
@@ -15,13 +16,36 @@ from app.services.whatsapp_service import build_order_status_message, whatsapp_s
 
 router = APIRouter(tags=["Pedidos Online"])
 
+# Trava anti-trote / anti-spam em memória para pedidos pelo site: máx. 3 pedidos a cada 15 min por IP
+ORDER_RATE_LIMIT_MAX = 3
+ORDER_RATE_LIMIT_WINDOW_SECONDS = 900
+_order_requests_by_ip: dict[str, list[float]] = defaultdict(list)
+
+
+def check_order_rate_limit(client_ip: str):
+    now = time.monotonic()
+    recent = [t for t in _order_requests_by_ip[client_ip] if now - t < ORDER_RATE_LIMIT_WINDOW_SECONDS]
+    if len(recent) >= ORDER_RATE_LIMIT_MAX:
+        _order_requests_by_ip[client_ip] = recent
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Muitos pedidos enviados em pouco tempo. Para fazer um novo pedido, aguarde alguns minutos ou fale pelo WhatsApp da loja.",
+        )
+    recent.append(now)
+    _order_requests_by_ip[client_ip] = recent
+
+
 @router.post("/companies/{slug}/orders", response_model=OrderOut, status_code=status.HTTP_201_CREATED)
 async def create_order(
     slug: str,
     payload: OrderCreate,
+    request: Request,
     db: AsyncSession = Depends(get_db)
 ):
     """Recebe e salva um novo pedido feito pelo visitante na vitrine."""
+    client_ip = request.client.host if request.client else "unknown"
+    check_order_rate_limit(client_ip)
+
     res = await db.execute(select(Company).where(Company.slug == slug))
     company = res.scalar_one_or_none()
     if not company:
@@ -34,17 +58,25 @@ async def create_order(
         )
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
 
+    source = payload.source or "web"
+    initial_status = "aguardando_pix" if (source == "web" and company.require_prepaid_pix_web) else "novo"
+    payment_method = (
+        "Pix (Antecipado)"
+        if (source == "web" and company.require_prepaid_pix_web)
+        else payload.payment_method
+    )
+
     new_order = Order(
         company_id=company.id,
         customer_name=payload.customer_name,
         customer_phone=payload.customer_phone,
-        source=payload.source or "web",
+        source=source,
         delivery_type=payload.delivery_type,
         address=payload.address,
-        payment_method=payload.payment_method,
+        payment_method=payment_method,
         items_text=payload.items_text,
         total_display=payload.total_display,
-        status="novo",
+        status=initial_status,
     )
     db.add(new_order)
     await db.commit()

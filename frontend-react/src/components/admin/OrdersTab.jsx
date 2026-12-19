@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock, Power } from "lucide-react";
+import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock, Power, MessageCircle } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 import { parsePrice, formatBRL } from "../CartDrawer";
 
@@ -71,10 +71,19 @@ function printThermalReceipt(order, companyName) {
 }
 
 const STATUS_BADGE = {
+  aguardando_pix: "bg-purple-100 text-purple-800 border border-purple-200",
   novo: "bg-amber-100 text-amber-800",
   em_preparo: "bg-blue-100 text-blue-800",
   concluido: "bg-emerald-100 text-emerald-800",
   cancelado: "bg-rose-100 text-rose-700",
+};
+
+const STATUS_LABEL = {
+  aguardando_pix: "⏳ Aguardando Pix",
+  novo: "Novo",
+  em_preparo: "Em Preparo",
+  concluido: "Concluído",
+  cancelado: "Cancelado",
 };
 
 export default function OrdersTab({ companies, defaultSlug, role }) {
@@ -179,7 +188,9 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
     (o) => new Date(o.created_at).toLocaleDateString("pt-BR") === todayStr && o.status !== "cancelado"
   );
   const todayRevenue = todayOrders.reduce((acc, o) => acc + parsePrice(o.total_display), 0);
-  const openOrdersCount = orders.filter((o) => o.status === "novo" || o.status === "em_preparo").length;
+  const openOrdersCount = orders.filter(
+    (o) => o.status === "novo" || o.status === "em_preparo" || o.status === "aguardando_pix"
+  ).length;
 
   return (
     <div className="space-y-6">
@@ -295,7 +306,7 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-extrabold text-slate-900">Pedido #{o.id}</span>
                   <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full uppercase ${STATUS_BADGE[o.status] || "bg-slate-100"}`}>
-                    {o.status.replace("_", " ")}
+                    {STATUS_LABEL[o.status] || o.status.replace("_", " ")}
                   </span>
                   {o.source === "whatsapp" && (
                     <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
@@ -320,26 +331,36 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
               <div className="flex flex-wrap md:flex-col gap-2 shrink-0">
                 <button
                   onClick={() => printThermalReceipt(o, currentCompanyName)}
-                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2"
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Printer className="w-4 h-4" /> Imprimir Comanda
                 </button>
+                {o.customer_phone && (
+                  <a
+                    href={`https://wa.me/${o.customer_phone.replace(/\D/g, "").startsWith("55") ? o.customer_phone.replace(/\D/g, "") : `55${o.customer_phone.replace(/\D/g, "")}`}?text=${encodeURIComponent(`Olá ${o.customer_name}! Sobre o seu Pedido #${o.id} na ${currentCompanyName}...`)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center justify-center gap-2"
+                  >
+                    <MessageCircle className="w-4 h-4" /> Chamar no WhatsApp
+                  </a>
+                )}
                 <div className="flex gap-1.5">
                   <button
                     onClick={() => updateStatus(o.id, "em_preparo")}
-                    className="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold"
+                    className="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold cursor-pointer"
                   >
-                    Em Preparo
+                    {o.status === "aguardando_pix" ? "Pix OK / Preparar" : "Em Preparo"}
                   </button>
                   <button
                     onClick={() => updateStatus(o.id, "concluido")}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold"
+                    className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold cursor-pointer"
                   >
                     Concluir
                   </button>
                   <button
                     onClick={() => updateStatus(o.id, "cancelado")}
-                    className="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold"
+                    className="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold cursor-pointer"
                   >
                     Cancelar
                   </button>

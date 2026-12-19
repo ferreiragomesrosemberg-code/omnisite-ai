@@ -71,6 +71,8 @@ class CompanySchema(BaseModel):
     instagram_url: str = ""
     maps_url: str = ""
     order_channel: str = "both"
+    pix_key: str = ""
+    require_prepaid_pix_web: bool = False
     is_open: bool = True
     closed_message: str = ""
     delivery_fee_mode: str = "none"
@@ -126,6 +128,8 @@ class CompanyCreate(BaseModel):
     instagram_url: str = ""
     maps_url: str = ""
     order_channel: str = "both"
+    pix_key: str = ""
+    require_prepaid_pix_web: bool = False
     is_open: bool = True
     closed_message: str = ""
     delivery_fee_mode: str = "none"
@@ -153,6 +157,8 @@ class CompanyUpdate(BaseModel):
     instagram_url: Optional[str] = None
     maps_url: Optional[str] = None
     order_channel: Optional[str] = None
+    pix_key: Optional[str] = None
+    require_prepaid_pix_web: Optional[bool] = None
     is_open: Optional[bool] = None
     closed_message: Optional[str] = None
     delivery_fee_mode: Optional[str] = None

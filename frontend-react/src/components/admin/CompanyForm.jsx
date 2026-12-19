@@ -391,15 +391,15 @@ export default function CompanyForm({
           />
         </div>
         <div>
-          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Como Receber Pedidos?</label>
+          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Como Receber Pedidos pelo Site?</label>
           <select
             value={form.order_channel}
             onChange={(e) => setForm({ ...form, order_channel: e.target.value })}
             className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
           >
+            <option value="whatsapp">Somente WhatsApp (Vitrine segura → fecha no Zap)</option>
             <option value="both">Painel ao Vivo + WhatsApp</option>
             <option value="live">Somente Painel ao Vivo / Impressora</option>
-            <option value="whatsapp">Somente WhatsApp</option>
           </select>
         </div>
         <div>
@@ -475,6 +475,40 @@ export default function CompanyForm({
               <option value="fixed">Taxa fixa única para entrega</option>
               <option value="neighborhood">Taxa por bairro (tabela de bairros)</option>
             </select>
+          </div>
+        </div>
+
+        {/* Chave Pix & Proteção Anti-Trote no Site */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-emerald-200/70">
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
+              Chave Pix Oficial da Loja (Opcional — aparece no site e na IA)
+            </label>
+            <input
+              type="text"
+              placeholder="Ex: CNPJ, celular, e-mail ou chave aleatória"
+              value={form.pix_key || ""}
+              onChange={(e) => setForm({ ...form, pix_key: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
+            />
+          </div>
+          <div className="flex flex-col justify-end">
+            <label className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200 cursor-pointer hover:bg-slate-50 transition">
+              <input
+                type="checkbox"
+                checked={Boolean(form.require_prepaid_pix_web)}
+                onChange={(e) => setForm({ ...form, require_prepaid_pix_web: e.target.checked })}
+                className="mt-1 w-4 h-4 accent-emerald-600"
+              />
+              <div>
+                <p className="text-xs font-extrabold text-slate-800">
+                  🛡️ Exigir Pix antecipado em pedidos diretos pelo site (Anti-trote)
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Mostra a Chave Pix no checkout e marca o pedido como "Aguardando Pix" até cair na conta.
+                </p>
+              </div>
+            </label>
           </div>
         </div>
 

@@ -704,3 +704,69 @@ async def test_promotions_and_ai_recommendations_context():
         assert "Promoção Pausada" not in ctx
         assert "ITENS MAIS VENDIDOS DA LOJA" in ctx
         assert "Espeto de Carne (Completo)" in ctx
+
+
+@pytest.mark.asyncio
+async def test_prepaid_pix_and_order_rate_limit():
+    from app.routers.orders import _order_requests_by_ip, ORDER_RATE_LIMIT_MAX
+
+    _order_requests_by_ip.clear()
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            login = await client.post(
+                "/api/auth/login",
+                data={"username": "donoa@test.com", "password": "dono123"},
+            )
+            token = login.json()["access_token"]
+
+            # 1. Configura chave Pix e exige Pix antecipado em pedidos diretos pelo site
+            upd = await client.put(
+                "/api/companies/loja-a",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "is_open": True,
+                    "pix_key": "espetosecia@pix.com.br",
+                    "require_prepaid_pix_web": True,
+                },
+            )
+            assert upd.status_code == 200
+            assert upd.json()["pix_key"] == "espetosecia@pix.com.br"
+            assert upd.json()["require_prepaid_pix_web"] is True
+
+            # 2. Cria pedidos até o limite -> nascem como 'aguardando_pix' e salvam telefone
+            for i in range(ORDER_RATE_LIMIT_MAX):
+                res = await client.post(
+                    "/api/companies/loja-a/orders",
+                    json={
+                        "customer_name": f"Cliente {i}",
+                        "customer_phone": "65999990000",
+                        "delivery_type": "Entrega",
+                        "address": "Rua Pix, 10",
+                        "payment_method": "Dinheiro",
+                        "items_text": "• 1x Picanha",
+                        "total_display": "R$ 55,00",
+                    },
+                )
+                assert res.status_code == 201
+                body = res.json()
+                assert body["status"] == "aguardando_pix"
+                assert body["payment_method"] == "Pix (Antecipado)"
+                assert body["customer_phone"] == "65999990000"
+
+            # 3. Próximo pedido seguido pelo mesmo IP -> bloqueado com 429 (anti-trote)
+            blocked = await client.post(
+                "/api/companies/loja-a/orders",
+                json={
+                    "customer_name": "Trote",
+                    "customer_phone": "65900000000",
+                    "delivery_type": "Entrega",
+                    "address": "Rua Falsa",
+                    "payment_method": "Pix",
+                    "items_text": "• 50x Picanha",
+                    "total_display": "R$ 2.750,00",
+                },
+            )
+            assert blocked.status_code == 429
+    finally:
+        _order_requests_by_ip.clear()

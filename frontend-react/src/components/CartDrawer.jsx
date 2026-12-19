@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ShoppingCart, X, Plus, Minus, Trash2, MessageCircle, Tag } from "lucide-react";
+import { ShoppingCart, X, Plus, Minus, Trash2, MessageCircle, Tag, Copy, Check, ShieldCheck } from "lucide-react";
 import { API_BASE_URL } from "../services/api";
 
 export function parsePrice(priceStr) {
@@ -50,6 +50,8 @@ export default function CartDrawer({
   companyName,
   phone,
   orderChannel = "both",
+  pixKey = "",
+  requirePrepaidPix = false,
   storeOpen = true,
   closedMessage = "",
   deliveryFeeMode = "none",
@@ -61,17 +63,32 @@ export default function CartDrawer({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
   const [deliveryType, setDeliveryType] = useState("Entrega");
   const [selectedZoneName, setSelectedZoneName] = useState("");
   const [address, setAddress] = useState("");
   const [payment, setPayment] = useState("Pix");
+  const [pixCopied, setPixCopied] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponFeedback, setCouponFeedback] = useState("");
   const [checkingCoupon, setCheckingCoupon] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [lastOrderMsg, setLastOrderMsg] = useState("");
+  const [lastOrderTotal, setLastOrderTotal] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+
+  const isWhatsAppOnly = orderChannel === "whatsapp";
+  const enforcePrepaidPix = !isWhatsAppOnly && requirePrepaidPix;
+  const effectivePayment = enforcePrepaidPix ? "Pix (Antecipado)" : payment;
+
+  function copyPixKey() {
+    if (!pixKey) return;
+    navigator.clipboard?.writeText(pixKey).then(() => {
+      setPixCopied(true);
+      setTimeout(() => setPixCopied(false), 2500);
+    });
+  }
 
   const validZones = Array.isArray(deliveryZones)
     ? deliveryZones.filter((z) => z && z.name && z.name.trim())
@@ -168,9 +185,10 @@ export default function CartDrawer({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             customer_name: customerName.trim(),
+            customer_phone: customerPhone.replace(/\D/g, ""),
             delivery_type: deliveryType,
             address: finalAddress,
-            payment_method: payment,
+            payment_method: effectivePayment,
             items_text: itemsWithFee,
             total_display: totalFormatted,
           }),
@@ -190,11 +208,15 @@ export default function CartDrawer({
     }
 
     // 2. Abre o WhatsApp se o canal for 'whatsapp' ou 'both' e houver telefone
-    const cleanPhone = (phone || "").replace(/\D/g, "");
-    if ((orderChannel === "whatsapp" || orderChannel === "both") && cleanPhone) {
+    const cleanStorePhone = (phone || "").replace(/\D/g, "");
+    const storeWaNumber = cleanStorePhone.startsWith("55") ? cleanStorePhone : `55${cleanStorePhone}`;
+    if ((orderChannel === "whatsapp" || orderChannel === "both") && cleanStorePhone) {
       const msg = [
-        `🛒 *Novo Pedido ${orderId} - ${companyName}*`,
+        isWhatsAppOnly
+          ? `Olá! Pode confirmar meu pedido na *${companyName}*:`
+          : `🛒 *Novo Pedido ${orderId} - ${companyName}*`,
         `👤 *Cliente:* ${customerName}`,
+        customerPhone ? `📱 *WhatsApp:* ${customerPhone}` : "",
         ``,
         `*Itens:*`,
         itemsWithFee,
@@ -202,15 +224,27 @@ export default function CartDrawer({
         totalValue > 0 ? `💰 *Total estimado:* ${totalFormatted}` : "",
         `🚚 *Tipo:* ${deliveryType}`,
         finalAddress ? `📍 *Endereço:* ${finalAddress}` : "",
-        `💳 *Pagamento:* ${payment}`,
+        `💳 *Pagamento:* ${effectivePayment}`,
+        enforcePrepaidPix ? `\n📎 *Vou enviar o comprovante do Pix logo abaixo!*` : "",
       ]
         .filter(Boolean)
         .join("\n");
 
-      window.open(`https://wa.me/55${cleanPhone}?text=${encodeURIComponent(msg)}`, "_blank");
+      window.open(`https://wa.me/${storeWaNumber}?text=${encodeURIComponent(msg)}`, "_blank");
     }
 
-    setLastOrderMsg(`✅ Pedido ${orderId} enviado com sucesso para o estabelecimento!`);
+    setLastOrderTotal(totalFormatted);
+    if (isWhatsAppOnly) {
+      setLastOrderMsg(
+        "✅ WhatsApp aberto! Clique em ENVIAR na conversa do WhatsApp para nossa equipe/IA confirmar seu pedido."
+      );
+    } else if (enforcePrepaidPix) {
+      setLastOrderMsg(
+        `⏳ Pedido ${orderId} registrado como Aguardando Pix! Faça o Pix de ${totalFormatted} usando a chave abaixo para iniciarmos o preparo.`
+      );
+    } else {
+      setLastOrderMsg(`✅ Pedido ${orderId} enviado com sucesso para o estabelecimento!`);
+    }
     setAppliedCoupon(null);
     setCouponInput("");
     setCouponFeedback("");
@@ -252,8 +286,30 @@ export default function CartDrawer({
 
             <div className="flex-1 overflow-y-auto p-5 space-y-6">
               {lastOrderMsg ? (
-                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold text-center">
-                  {lastOrderMsg}
+                <div className="space-y-4">
+                  <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold text-center">
+                    {lastOrderMsg}
+                  </div>
+                  {enforcePrepaidPix && pixKey && (
+                    <div className="p-4 rounded-xl bg-purple-50 border border-purple-200 space-y-2">
+                      <p className="text-xs font-extrabold uppercase text-purple-900">
+                        Chave Pix da Loja ({lastOrderTotal})
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <code className="flex-1 text-xs bg-white px-3 py-2 rounded-lg border border-purple-200 break-all font-bold text-slate-800">
+                          {pixKey}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={copyPixKey}
+                          className="shrink-0 px-3 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          {pixCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          {pixCopied ? "Copiado" : "Copiar"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : cart.length === 0 ? (
                 <p className="text-center text-slate-400 text-sm py-10">Seu carrinho está vazio.</p>
@@ -370,12 +426,27 @@ export default function CartDrawer({
 
                   <form id="checkout-form" onSubmit={handleCheckout} className="space-y-3 pt-4 border-t border-slate-200">
                     <h4 className="text-xs font-bold uppercase text-slate-500">Dados para Finalizar</h4>
+
+                    {isWhatsAppOnly && (
+                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium">
+                        📲 Ao finalizar, seu pedido será aberto pronto no <strong>WhatsApp da loja</strong> para confirmação com seu número.
+                      </div>
+                    )}
+
                     <input
                       type="text"
                       required
                       placeholder="Seu Nome"
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none"
+                    />
+                    <input
+                      type="tel"
+                      required
+                      placeholder="Seu WhatsApp com DDD (ex: 65 99999-9999)"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none"
                     />
                     <div className="grid grid-cols-2 gap-2">
@@ -387,16 +458,48 @@ export default function CartDrawer({
                         <option value="Entrega">Entrega (Delivery)</option>
                         <option value="Retirada">Retirar no Local (Grátis)</option>
                       </select>
-                      <select
-                        value={payment}
-                        onChange={(e) => setPayment(e.target.value)}
-                        className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white outline-none"
-                      >
-                        <option value="Pix">Pix</option>
-                        <option value="Cartão">Cartão</option>
-                        <option value="Dinheiro">Dinheiro</option>
-                      </select>
+                      {enforcePrepaidPix ? (
+                        <div className="px-3 py-2 rounded-xl border border-purple-300 bg-purple-50 text-purple-900 text-xs font-extrabold flex items-center justify-center">
+                          Pix (Antecipado)
+                        </div>
+                      ) : (
+                        <select
+                          value={payment}
+                          onChange={(e) => setPayment(e.target.value)}
+                          className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+                        >
+                          <option value="Pix">Pix</option>
+                          <option value="Cartão">Cartão</option>
+                          <option value="Dinheiro">Dinheiro</option>
+                        </select>
+                      )}
                     </div>
+
+                    {pixKey && (enforcePrepaidPix || payment === "Pix") && (
+                      <div className="p-3 rounded-xl bg-purple-50/80 border border-purple-200 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold uppercase text-purple-900 flex items-center gap-1">
+                            <ShieldCheck className="w-3.5 h-3.5" /> Chave Pix da Loja
+                          </span>
+                          <button
+                            type="button"
+                            onClick={copyPixKey}
+                            className="px-2.5 py-1 rounded-md bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            {pixCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                            {pixCopied ? "Copiado!" : "Copiar Chave"}
+                          </button>
+                        </div>
+                        <code className="block text-xs bg-white px-2.5 py-1.5 rounded-lg border border-purple-200 break-all font-bold text-slate-800">
+                          {pixKey}
+                        </code>
+                        {enforcePrepaidPix && (
+                          <p className="text-[11px] text-purple-900/90 leading-snug">
+                            Pedidos pelo site são confirmados via Pix antecipado para agilizar seu preparo. Caso não fique satisfeito, fale com nossa gerência que resolvemos ou devolvemos seu valor.
+                          </p>
+                        )}
+                      </div>
+                    )}
                     {deliveryType === "Entrega" && deliveryFeeMode === "neighborhood" && validZones.length > 0 && (
                       <select
                         required
@@ -445,7 +548,13 @@ export default function CartDrawer({
                   className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition disabled:opacity-50"
                 >
                   <MessageCircle className="w-5 h-5" />
-                  {submitting ? "Enviando..." : "Finalizar Pedido"}
+                  {submitting
+                    ? "Enviando..."
+                    : isWhatsAppOnly
+                    ? "Confirmar e Enviar pelo WhatsApp"
+                    : enforcePrepaidPix
+                    ? "Registrar Pedido (Pix Antecipado)"
+                    : "Finalizar Pedido"}
                 </button>
               </div>
             )}

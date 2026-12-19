@@ -29,6 +29,8 @@ class Company(Base):
     instagram_url = Column(String(300), default="")
     maps_url = Column(String(300), default="")
     order_channel = Column(String(20), default="both")  # both, live, whatsapp
+    pix_key = Column(String(150), default="")
+    require_prepaid_pix_web = Column(Boolean, default=False)
     is_open = Column(Boolean, default=True)
     closed_message = Column(String(250), default="")
     delivery_fee_mode = Column(String(20), default="none")  # none, fixed, neighborhood

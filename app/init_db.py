@@ -15,6 +15,8 @@ async def migrate_columns(conn):
             ("banner_url", "VARCHAR(300) DEFAULT ''"),
             ("video_url", "VARCHAR(300) DEFAULT ''"),
             ("order_channel", "VARCHAR(20) DEFAULT 'both'"),
+            ("pix_key", "VARCHAR(150) DEFAULT ''"),
+            ("require_prepaid_pix_web", "BOOLEAN DEFAULT FALSE"),
             ("is_open", "BOOLEAN DEFAULT TRUE"),
             ("closed_message", "VARCHAR(250) DEFAULT ''"),
             ("delivery_fee_mode", "VARCHAR(20) DEFAULT 'none'"),

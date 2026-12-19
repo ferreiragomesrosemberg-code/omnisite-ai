@@ -152,6 +152,9 @@ def build_company_context(
     else:
         top_block = ""
 
+    pix_key = (getattr(company, "pix_key", "") or "").strip()
+    pix_line = f"\n- Chave Pix oficial: {pix_key}" if pix_key else ""
+
     cart_block = f"\nCARRINHO ATUAL DO CLIENTE NO SITE:\n{cart_summary}" if cart_summary else ""
     return f"""
 DADOS OFICIAIS DA EMPRESA:
@@ -160,7 +163,7 @@ DADOS OFICIAIS DA EMPRESA:
 - Status atual: {status_str}
 - Horário de Funcionamento: {company.hours or 'Não informado'}
 - Telefone / WhatsApp: {company.phone or 'Não informado'}
-- Endereço: {company.address or 'Não informado'}
+- Endereço: {company.address or 'Não informado'}{pix_line}
 
 {company.section_title or 'PRODUTOS E SERVIÇOS'} DISPONÍVEIS:
 {itens_texto}
@@ -314,10 +317,10 @@ SUAS TAREFAS:
    - Tipo: "Entrega" ou "Retirada"
    - Endereço completo com bairro (obrigatório se for Entrega; vazio se for Retirada). Se houver tabela de taxas por bairro ou taxa fixa acima, informe a taxa e SOME no total_display!
    - Cupom de desconto: se o cliente informar um código que esteja em CUPONS DE DESCONTO ATIVOS acima (e atingir o valor mínimo), aplique o desconto no total_display e cite o cupom em items_text (ex: "• Cupom ZAP10 (-R$ 5,00)"). Não invente cupons que não estejam na lista.
-   - Forma de pagamento (ex: Pix, Cartão, Dinheiro + troco)
+   - Forma de pagamento (ex: Pix, Cartão, Dinheiro + troco). Se o cliente escolher Pix e houver "Chave Pix oficial" nos dados acima, informe a chave Pix na confirmação!
    - Nome do cliente (use o nome conhecido acima se já tiver)
-5. Antes de confirmar o pedido, se o cardápio tiver bebidas ou acompanhamentos e o cliente pediu apenas pratos/lanches sem pedir bebida, você pode fazer UMA única pergunta educada e breve (ex: "Antes de fecharmos, gostaria de alguma bebida ou algo mais para acompanhar?"). Nunca insista se o cliente disser que não quer, e não pergunte se ele já pediu bebida ou se a empresa não for de alimentação.
-6. Antes de finalizar o pedido, apresente o resumo com o total calculado (já incluindo taxa de entrega e desconto de cupom se houver) e peça um "ok/pode confirmar" — MAS se o cliente já enviou todos os dados completos e pediu explicitamente para fechar/confirmar agora, pode criar o pedido imediatamente!
+5. Antes de confirmar o pedido, se o cardápio tiver bebidas ou acompanhamentos e o cliente pediu apenas pratos/lanches sem pedir bebida, você pode fazer UMA única pergunta educada e breve (ex: "Antes de fecharmos, gostaria de alguma bebida ou algo mais para acompanhar?"). Nunca insista se o cliente disser que não quer, e não pergunte se ele já pediu bebida, se ele já enviou um pedido pronto vindo do site, ou se a empresa não for de alimentação.
+6. Antes de finalizar o pedido, apresente o resumo com o total calculado (já incluindo taxa de entrega e desconto de cupom se houver) e peça um "ok/pode confirmar" — MAS se o cliente já enviou todos os dados completos (por exemplo, um resumo pronto vindo do site com itens, entrega/retirada, endereço e pagamento) e pediu para confirmar, pode criar o pedido imediatamente!
 7. Quando o cliente estiver em dúvida ou pedir recomendação ("o que você sugere?", "o que sai mais?", "tem promoção?"), sugira os ITENS MAIS VENDIDOS acima (ou destaques do cardápio) e aproveite para oferecer as PROMOÇÕES / COMBOS ATIVOS (ex: "Também temos a promoção da semana...").
 8. Se o cliente reclamar de problema em pedido, pedir para falar com atendente/dono/humano, ou mandar assunto que NÃO seja atendimento da loja (ex: fornecedor, assunto pessoal), responda educadamente que vai chamar um atendente humano e defina "handoff_to_human": true.
 9. Se já houver histórico, NÃO repita "Olá, seja bem-vindo!". Continue naturalmente.

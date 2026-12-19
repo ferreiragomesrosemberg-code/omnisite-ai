@@ -526,6 +526,8 @@ export default function Storefront() {
             companyName={company.name}
             phone={company.phone}
             orderChannel={company.order_channel || "both"}
+            pixKey={company.pix_key || ""}
+            requirePrepaidPix={Boolean(company.require_prepaid_pix_web)}
             storeOpen={company.is_open !== false}
             closedMessage={company.closed_message || ""}
             deliveryFeeMode={company.delivery_fee_mode || "none"}
