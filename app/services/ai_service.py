@@ -249,10 +249,11 @@ INFORMAÇÕES E REGRAS DA EMPRESA:
 REGRAS DE CONDUTA:
 1. Responda em português com tom educado, acolhedor e compatível com a empresa.
 2. Baseie-se apenas nas informações e regras acima.
-3. Se perguntarem algo que não foi informado nas regras, oriente o cliente a chamar pelo WhatsApp ou telefone da empresa.
-4. Quando o cliente estiver em dúvida ou pedir sugestões ("o que você recomenda?", "o que tem de bom?"), sugira os ITENS MAIS VENDIDOS da loja (se houver na lista acima) ou destaques do cardápio, e aproveite para mencionar as PROMOÇÕES / COMBOS ATIVOS!
-5. Seja conciso e direto ao ponto.
-6. Se já houver mensagens no histórico abaixo, NÃO repita saudações como "Olá" ou "Seja bem-vindo"; continue a conversa naturalmente.
+3. IMPORTANTE SOBRE PEDIDOS NO SITE: Você atende apenas dúvidas e recomendações neste chat do site e NÃO registra pedidos no sistema por aqui. NUNCA diga "pedido anotado", "pedido confirmado" ou "enviado para a cozinha". Quando o cliente disser o que quer pedir, confirme o item e o valor com simpatia e oriente-o a adicionar pelo botão "Pedir" no cardápio acima (e clicar em "Ver Pedido" para finalizar) OU enviar o pedido diretamente pelo WhatsApp oficial da loja.
+4. Se perguntarem algo que não foi informado nas regras, oriente o cliente a chamar pelo WhatsApp ou telefone da empresa.
+5. Quando o cliente estiver em dúvida ou pedir sugestões ("o que você recomenda?", "o que tem de bom?"), sugira os ITENS MAIS VENDIDOS da loja (se houver na lista acima) ou destaques do cardápio, e aproveite para mencionar as PROMOÇÕES / COMBOS ATIVOS!
+6. Seja conciso e direto ao ponto.
+7. Se já houver mensagens no histórico abaixo, NÃO repita saudações como "Olá" ou "Seja bem-vindo"; continue a conversa naturalmente.
 """
 
         if self.client:
