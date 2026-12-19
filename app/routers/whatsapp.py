@@ -18,7 +18,7 @@ from app.schemas import (
     WhatsAppPauseRequest,
     WhatsAppSimulateRequest,
 )
-from app.services.ai_service import ai_service, build_company_context
+from app.services.ai_service import ai_service, build_company_context, fetch_top_selling_items
 from app.services.whatsapp_service import normalize_phone, whatsapp_service
 
 router = APIRouter(tags=["WhatsApp IA"])
@@ -187,8 +187,9 @@ async def process_incoming_whatsapp_event(
             "created_order": None,
         }
 
-    # 5. Chama a IA multimodal (texto e/ou áudio) com o cardápio atualizado da empresa
-    full_context = build_company_context(company)
+    # 5. Chama a IA multimodal (texto e/ou áudio) com o cardápio, promoções e mais vendidos da empresa
+    top_items = await fetch_top_selling_items(db, company.id, limit=5)
+    full_context = build_company_context(company, top_items=top_items)
     ai_result = await ai_service.generate_whatsapp_reply(
         company_name=company.name,
         company_rules=full_context,

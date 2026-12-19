@@ -18,6 +18,15 @@ class CouponSchema(BaseModel):
     min_order: float = 0.0
     is_active: bool = True
 
+class PromotionSchema(BaseModel):
+    badge: str = "Promoção"
+    title: str
+    description: str = ""
+    original_price: str = ""
+    price: str = ""
+    image_url: str = ""
+    is_active: bool = True
+
 class CouponValidateRequest(BaseModel):
     code: str
     subtotal: float = 0.0
@@ -68,6 +77,7 @@ class CompanySchema(BaseModel):
     delivery_fee_fixed: str = ""
     delivery_zones: List[DeliveryZoneSchema] = []
     has_active_coupons: bool = False
+    promotions: List[PromotionSchema] = []
     services: List[ServiceSchema] = []
 
     class Config:
@@ -122,6 +132,7 @@ class CompanyCreate(BaseModel):
     delivery_fee_fixed: str = ""
     delivery_zones: List[DeliveryZoneSchema] = []
     coupons: List[CouponSchema] = []
+    promotions: List[PromotionSchema] = []
     ai_prompt_context: str = ""
     services: List[ServiceCreate] = []
 
@@ -148,6 +159,7 @@ class CompanyUpdate(BaseModel):
     delivery_fee_fixed: Optional[str] = None
     delivery_zones: Optional[List[DeliveryZoneSchema]] = None
     coupons: Optional[List[CouponSchema]] = None
+    promotions: Optional[List[PromotionSchema]] = None
     ai_prompt_context: Optional[str] = None
     services: Optional[List[ServiceCreate]] = None
 

@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.database import get_db
 from app.models import Company
 from app.schemas import ChatRequest, ChatResponse
-from app.services.ai_service import ai_service, build_company_context
+from app.services.ai_service import ai_service, build_company_context, fetch_top_selling_items
 
 router = APIRouter(prefix="/companies", tags=["Atendimento com IA"])
 
@@ -50,8 +50,9 @@ async def chat_with_company_ai(
             detail=f"Empresa '{slug}' não encontrada."
         )
 
-    # 2. Monta o catálogo e os dados oficiais direto do banco para a IA nunca desatualizar
-    full_context = build_company_context(company, cart_summary=payload.cart_summary)
+    # 2. Monta o catálogo, promoções e mais vendidos direto do banco para a IA nunca desatualizar
+    top_items = await fetch_top_selling_items(db, company.id, limit=5)
+    full_context = build_company_context(company, cart_summary=payload.cart_summary, top_items=top_items)
 
     # 3. Chama a IA passando o contexto completo atualizado do banco e histórico recente
     reply_text = await ai_service.generate_reply(

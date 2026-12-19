@@ -1,3 +1,4 @@
+from collections import Counter
 import json
 import os
 import re
@@ -7,7 +8,43 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
-def build_company_context(company, cart_summary: str = "") -> str:
+async def fetch_top_selling_items(db, company_id: int, limit: int = 5) -> list[str]:
+    """Busca os itens mais pedidos recentemente na empresa para a IA recomendar quando o cliente pedir sugestão."""
+    try:
+        from sqlalchemy import select, desc
+        from app.models import Order
+
+        res = await db.execute(
+            select(Order.items_text)
+            .where(Order.company_id == company_id, Order.status != "cancelado")
+            .order_by(desc(Order.id))
+            .limit(100)
+        )
+        counter: Counter[str] = Counter()
+        for (items_text,) in res.fetchall():
+            for raw_line in (items_text or "").splitlines():
+                line = raw_line.strip().lstrip("•-*").strip()
+                if not line:
+                    continue
+                low = line.lower()
+                if low.startswith("taxa de entrega") or low.startswith("cupom") or low.startswith("desconto"):
+                    continue
+                m = re.match(r"^(\d+)\s*[xX]\s+(.+)$", line)
+                qty = int(m.group(1)) if m else 1
+                name = m.group(2).strip() if m else line
+                name = re.sub(r"\s*\((?:R\$\s*)?\d+(?:[.,:]\d{1,2})?\)\s*$", "", name).strip()
+                if name:
+                    counter[name] += max(1, qty)
+        return [name for name, _ in counter.most_common(limit)]
+    except Exception:
+        return []
+
+
+def build_company_context(
+    company,
+    cart_summary: str = "",
+    top_items: list[str] | None = None,
+) -> str:
     """Monta o catálogo e os dados oficiais direto do banco para a IA nunca desatualizar."""
     if company.services:
         linhas = []
@@ -82,6 +119,39 @@ def build_company_context(company, cart_summary: str = "") -> str:
     else:
         coupons_block = ""
 
+    promotions = getattr(company, "promotions", None) or []
+    active_promos = [
+        p for p in promotions if isinstance(p, dict) and p.get("title") and p.get("is_active", True)
+    ]
+    if active_promos:
+        promo_lines = []
+        for p in active_promos:
+            badge = (p.get("badge") or "Promoção").strip()
+            title = str(p.get("title", "")).strip()
+            price = (p.get("price") or "").strip()
+            orig = (p.get("original_price") or "").strip()
+            desc = (p.get("description") or "").strip()
+            price_txt = f" por {price}" if price else ""
+            if orig and price:
+                price_txt = f" (de {orig} por {price})"
+            promo_lines.append(f"- [{badge}] {title}{price_txt}" + (f": {desc}" if desc else ""))
+        promos_block = (
+            "\nPROMOÇÕES E COMBOS EM DESTAQUE ATIVOS (ofereça quando o cliente pedir sugestão, estiver em dúvida ou perguntar sobre promoções):\n"
+            + "\n".join(promo_lines)
+            + "\n"
+        )
+    else:
+        promos_block = ""
+
+    if top_items:
+        top_block = (
+            "\nITENS MAIS VENDIDOS DA LOJA (use para recomendar quando o cliente perguntar o que mais sai ou estiver em dúvida):\n- "
+            + "\n- ".join(top_items)
+            + "\n"
+        )
+    else:
+        top_block = ""
+
     cart_block = f"\nCARRINHO ATUAL DO CLIENTE NO SITE:\n{cart_summary}" if cart_summary else ""
     return f"""
 DADOS OFICIAIS DA EMPRESA:
@@ -94,7 +164,7 @@ DADOS OFICIAIS DA EMPRESA:
 
 {company.section_title or 'PRODUTOS E SERVIÇOS'} DISPONÍVEIS:
 {itens_texto}
-{menu_note_block}{delivery_block}{coupons_block}
+{menu_note_block}{promos_block}{top_block}{delivery_block}{coupons_block}
 REGRAS E PERSONALIDADE DEFINIDAS PELO DONO:
 {company.ai_prompt_context or 'Atenda com cordialidade e objetividade.'}{cart_block}
 """.strip()
@@ -180,8 +250,9 @@ REGRAS DE CONDUTA:
 1. Responda em português com tom educado, acolhedor e compatível com a empresa.
 2. Baseie-se apenas nas informações e regras acima.
 3. Se perguntarem algo que não foi informado nas regras, oriente o cliente a chamar pelo WhatsApp ou telefone da empresa.
-4. Seja conciso e direto ao ponto.
-5. Se já houver mensagens no histórico abaixo, NÃO repita saudações como "Olá" ou "Seja bem-vindo"; continue a conversa naturalmente.
+4. Quando o cliente estiver em dúvida ou pedir sugestões ("o que você recomenda?", "o que tem de bom?"), sugira os ITENS MAIS VENDIDOS da loja (se houver na lista acima) ou destaques do cardápio, e aproveite para mencionar as PROMOÇÕES / COMBOS ATIVOS!
+5. Seja conciso e direto ao ponto.
+6. Se já houver mensagens no histórico abaixo, NÃO repita saudações como "Olá" ou "Seja bem-vindo"; continue a conversa naturalmente.
 """
 
         if self.client:
@@ -245,9 +316,10 @@ SUAS TAREFAS:
    - Forma de pagamento (ex: Pix, Cartão, Dinheiro + troco)
    - Nome do cliente (use o nome conhecido acima se já tiver)
 5. Antes de confirmar o pedido, apresente o resumo com o total calculado (já incluindo taxa de entrega se houver) e peça um "ok/pode confirmar" — MAS se o cliente já enviou todos os dados completos e pediu explicitamente para fechar/confirmar agora, pode criar o pedido imediatamente!
-6. Se o cliente reclamar de problema em pedido, pedir para falar com atendente/dono/humano, ou mandar assunto que NÃO seja atendimento da loja (ex: fornecedor, assunto pessoal), responda educadamente que vai chamar um atendente humano e defina "handoff_to_human": true.
-7. Se já houver histórico, NÃO repita "Olá, seja bem-vindo!". Continue naturalmente.
-8. Se receber um ÁUDIO, ouça com atenção, transcreva brevemente em "transcript" e responda normalmente ao pedido/dúvida do áudio.
+6. Quando o cliente estiver em dúvida ou pedir recomendação ("o que você sugere?", "o que sai mais?", "tem promoção?"), sugira os ITENS MAIS VENDIDOS acima (ou destaques do cardápio) e aproveite para oferecer as PROMOÇÕES / COMBOS ATIVOS (ex: "Também temos a promoção da semana...").
+7. Se o cliente reclamar de problema em pedido, pedir para falar com atendente/dono/humano, ou mandar assunto que NÃO seja atendimento da loja (ex: fornecedor, assunto pessoal), responda educadamente que vai chamar um atendente humano e defina "handoff_to_human": true.
+8. Se já houver histórico, NÃO repita "Olá, seja bem-vindo!". Continue naturalmente.
+9. Se receber um ÁUDIO, ouça com atenção, transcreva brevemente em "transcript" e responda normalmente ao pedido/dúvida do áudio.
 
 RESPONDA EXCLUSIVAMENTE EM JSON VÁLIDO (sem texto fora do JSON) neste formato exato:
 {{

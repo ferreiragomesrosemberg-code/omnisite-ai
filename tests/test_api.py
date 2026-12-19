@@ -635,3 +635,72 @@ async def test_coupons_validation_and_sales_report():
         assert data["coupons_used"] >= 1
         assert data["ifood_savings_15"] == round(data["total_revenue"] * 0.15, 2)
         assert any("Espeto de Carne (Completo)" in it["name"] for it in data["top_items"])
+
+
+@pytest.mark.asyncio
+async def test_promotions_and_ai_recommendations_context():
+    from app.services.ai_service import build_company_context
+    from types import SimpleNamespace
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        login = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        token = login.json()["access_token"]
+
+        upd = await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "promotions": [
+                    {
+                        "badge": "Combo da Semana",
+                        "title": "Combo 2 Espetos + 2 Refris",
+                        "description": "Espetos completos + 2 latas",
+                        "original_price": "R$ 80,00",
+                        "price": "R$ 69,90",
+                        "is_active": True,
+                    },
+                    {
+                        "badge": "Antiga",
+                        "title": "Promoção Pausada",
+                        "price": "R$ 10,00",
+                        "is_active": False,
+                    },
+                ]
+            },
+        )
+        assert upd.status_code == 200
+        body = upd.json()
+        assert len(body["promotions"]) == 2
+        assert body["promotions"][0]["badge"] == "Combo da Semana"
+
+        fake_company = SimpleNamespace(
+            name=body["name"],
+            tagline="",
+            hours="17h às 00h",
+            phone="",
+            address="",
+            section_title="Cardápio",
+            menu_note="",
+            is_open=True,
+            closed_message="",
+            delivery_fee_mode="none",
+            delivery_fee_fixed="",
+            delivery_zones=[],
+            coupons=[],
+            promotions=body["promotions"],
+            ai_prompt_context="",
+            services=[],
+        )
+        ctx = build_company_context(
+            fake_company,
+            top_items=["Espeto de Carne (Completo)", "Picanha (Simples)"],
+        )
+        assert "PROMOÇÕES E COMBOS EM DESTAQUE ATIVOS" in ctx
+        assert "[Combo da Semana] Combo 2 Espetos + 2 Refris (de R$ 80,00 por R$ 69,90)" in ctx
+        assert "Promoção Pausada" not in ctx
+        assert "ITENS MAIS VENDIDOS DA LOJA" in ctx
+        assert "Espeto de Carne (Completo)" in ctx

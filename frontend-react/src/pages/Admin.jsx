@@ -33,6 +33,7 @@ const EMPTY_COMPANY = {
   delivery_fee_fixed: "",
   delivery_zones: [],
   coupons: [],
+  promotions: [],
   ai_prompt_context: "",
   services: [{ title: "", category: "", price: "", options: [], image_url: "", description: "", is_available: true }],
 };
@@ -121,6 +122,17 @@ export default function Admin() {
             is_active: cp.is_active !== false,
           }))
         : [],
+      promotions: Array.isArray(c.promotions)
+        ? c.promotions.map((p) => ({
+            badge: p.badge || "Combo da Semana",
+            title: p.title || "",
+            description: p.description || "",
+            original_price: p.original_price || "",
+            price: p.price || "",
+            image_url: p.image_url || "",
+            is_active: p.is_active !== false,
+          }))
+        : [],
       ai_prompt_context: c.ai_prompt_context || "",
       services: c.services?.length
         ? c.services.map((s) => ({
@@ -163,6 +175,17 @@ export default function Admin() {
           value: parseFloat(String(cp.value || 0).replace(",", ".")) || 0,
           min_order: parseFloat(String(cp.min_order || 0).replace(",", ".")) || 0,
           is_active: cp.is_active !== false,
+        })),
+      promotions: (form.promotions || [])
+        .filter((p) => (p.title || "").trim() !== "")
+        .map((p) => ({
+          badge: (p.badge || "Promoção").trim() || "Promoção",
+          title: p.title.trim(),
+          description: (p.description || "").trim(),
+          original_price: (p.original_price || "").trim(),
+          price: (p.price || "").trim(),
+          image_url: (p.image_url || "").trim(),
+          is_active: p.is_active !== false,
         })),
       services: form.services
         .filter((s) => s.title.trim() !== "")

@@ -1,4 +1,4 @@
-import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2, Copy, Layers, X, Store, Truck, Tag } from "lucide-react";
+import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2, Copy, Layers, X, Store, Truck, Tag, Flame } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 
 export default function CompanyForm({
@@ -143,6 +143,50 @@ export default function CompanyForm({
       ...prev,
       coupons: (prev.coupons || []).filter((_, i) => i !== couponIndex),
     }));
+  }
+
+  function addPromotion(preset = null) {
+    setForm((prev) => ({
+      ...prev,
+      promotions: [
+        ...(prev.promotions || []),
+        preset || {
+          badge: "Combo da Semana",
+          title: "",
+          description: "",
+          original_price: "",
+          price: "",
+          image_url: "",
+          is_active: true,
+        },
+      ],
+    }));
+  }
+
+  function updatePromotion(promoIndex, key, value) {
+    setForm((prev) => {
+      const list = [...(prev.promotions || [])];
+      list[promoIndex] = { ...list[promoIndex], [key]: value };
+      return { ...prev, promotions: list };
+    });
+  }
+
+  function removePromotion(promoIndex) {
+    setForm((prev) => ({
+      ...prev,
+      promotions: (prev.promotions || []).filter((_, i) => i !== promoIndex),
+    }));
+  }
+
+  async function handlePromotionUpload(e, index) {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const url = await uploadFile(file);
+      updatePromotion(index, "image_url", url);
+    } catch (err) {
+      alert(err.message);
+    }
   }
 
   // Garante que o formulário envie usando os headers já autenticados (import utilizado no pai)
@@ -598,6 +642,146 @@ export default function CompanyForm({
                 >
                   <X className="w-4 h-4" />
                 </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Promoções & Combos em Destaque (Opcional — aparece em destaque no site e a IA recomenda!) */}
+      <div className="p-6 md:p-8 border-b border-slate-200 bg-orange-50/40 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold uppercase text-slate-700 flex items-center gap-2">
+              <Flame className="w-4 h-4 text-orange-600" /> Promoções & Combos em Destaque (Opcional)
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Aparece em destaque no topo do cardápio e a IA sugere automaticamente quando o cliente pede indicação!
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {(form.promotions || []).length === 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  addPromotion({
+                    badge: "Combo da Semana",
+                    title: "Combo 2 Espetos Completos + 2 Refris",
+                    description: "Escolha seus sabores favoritos de espeto completo com arroz, farofa, vinagrete e mandioca.",
+                    original_price: "R$ 80,00",
+                    price: "R$ 69,90",
+                    image_url: "",
+                    is_active: true,
+                  })
+                }
+                className="text-xs bg-orange-100 hover:bg-orange-200 text-orange-900 border border-orange-300 px-3 py-1.5 rounded-lg font-bold cursor-pointer transition"
+              >
+                ⚡ Modelo Combo da Semana
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => addPromotion()}
+              className="text-xs bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Nova Promoção
+            </button>
+          </div>
+        </div>
+
+        {(form.promotions || []).length === 0 ? (
+          <p className="text-xs text-slate-400">
+            Nenhuma promoção ativa. Se não cadastrar nenhuma, o bloco de promoções nem aparece no site.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {(form.promotions || []).map((promo, pIdx) => (
+              <div
+                key={pIdx}
+                className="p-4 bg-white rounded-xl border border-orange-200/80 space-y-3 shadow-2xs"
+              >
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                  <input
+                    type="text"
+                    placeholder="Etiqueta (ex: Combo da Semana)"
+                    value={promo.badge}
+                    onChange={(e) => updatePromotion(pIdx, "badge", e.target.value)}
+                    className="md:col-span-3 px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold outline-none"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Título da promoção (ex: Combo Família)"
+                    value={promo.title}
+                    onChange={(e) => updatePromotion(pIdx, "title", e.target.value)}
+                    className="md:col-span-5 px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold outline-none"
+                  />
+                  <input
+                    type="text"
+                    placeholder="De (ex: R$ 80,00)"
+                    value={promo.original_price || ""}
+                    onChange={(e) => updatePromotion(pIdx, "original_price", e.target.value)}
+                    className="md:col-span-2 px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Por (ex: R$ 69,90)"
+                    value={promo.price || ""}
+                    onChange={(e) => updatePromotion(pIdx, "price", e.target.value)}
+                    className="md:col-span-2 px-3 py-2 rounded-lg border border-orange-300 bg-orange-50/40 text-xs font-bold outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
+                  <input
+                    type="text"
+                    placeholder="Descrição do que vem na promoção / combo"
+                    value={promo.description || ""}
+                    onChange={(e) => updatePromotion(pIdx, "description", e.target.value)}
+                    className="md:col-span-8 px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
+                  />
+                  <div className="md:col-span-4 flex gap-2 min-w-0">
+                    <input
+                      type="text"
+                      placeholder="URL da foto (opcional)"
+                      value={promo.image_url || ""}
+                      onChange={(e) => updatePromotion(pIdx, "image_url", e.target.value)}
+                      className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none"
+                    />
+                    <label
+                      className="shrink-0 px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-semibold cursor-pointer flex items-center"
+                      title="Enviar foto da promoção"
+                    >
+                      <Camera className="w-4 h-4 text-blue-600" />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handlePromotionUpload(e, pIdx)}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-1">
+                  <button
+                    type="button"
+                    onClick={() => removePromotion(pIdx)}
+                    className="text-xs font-semibold px-3 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Excluir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updatePromotion(pIdx, "is_active", promo.is_active === false)}
+                    className={`text-xs font-bold px-3 py-1 rounded-lg border transition cursor-pointer ${
+                      promo.is_active === false
+                        ? "bg-slate-100 text-slate-500 border-slate-300"
+                        : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    }`}
+                  >
+                    {promo.is_active === false ? "⏸️ Promoção Pausada" : "🔥 Promoção Ativa"}
+                  </button>
+                </div>
               </div>
             ))}
           </div>

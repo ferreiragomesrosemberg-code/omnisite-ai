@@ -1,10 +1,10 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Clock, Phone, MapPin, Store, Settings, Navigation, Info } from "lucide-react";
+import { Clock, Phone, MapPin, Store, Settings, Navigation, Info, Flame, Plus, Minus, ShoppingCart } from "lucide-react";
 import { fetchCompanies, fetchCompanyBySlug } from "../services/api";
 import ServiceCard from "../components/ServiceCard";
 import ChatWidget from "../components/ChatWidget";
-import CartDrawer, { parsePrice, formatBRL } from "../components/CartDrawer";
+import CartDrawer, { parsePrice, formatBRL, formatDisplayPrice } from "../components/CartDrawer";
 
 const COLOR_MAP = {
   blue:    { bg: "bg-blue-600",    badge: "bg-blue-50 text-blue-700" },
@@ -121,6 +121,9 @@ export default function Storefront() {
   const rawCategories = company?.services
     ? [...new Set(company.services.map((s) => (s.category || "").trim()).filter(Boolean))]
     : [];
+  const activePromotions = (company?.promotions || []).filter(
+    (p) => p && p.title && p.is_active !== false
+  );
   const categories = rawCategories.length > 0 ? ["Todos", ...rawCategories] : [];
   const visibleServices = company?.services
     ? selectedCategory === "Todos"
@@ -314,6 +317,120 @@ export default function Storefront() {
                 </div>
               </div>
             </section>
+
+            {activePromotions.length > 0 && (
+              <section className="max-w-6xl mx-auto px-4 pt-2 pb-6">
+                <div className="flex items-center justify-center gap-2 mb-5">
+                  <Flame className="w-5 h-5 text-orange-500" />
+                  <h2 className="text-xl md:text-2xl font-extrabold text-slate-900">
+                    Promoções em Destaque
+                  </h2>
+                </div>
+                <div
+                  className={`grid gap-5 ${
+                    activePromotions.length === 1
+                      ? "max-w-2xl mx-auto grid-cols-1"
+                      : activePromotions.length === 2
+                      ? "max-w-4xl mx-auto md:grid-cols-2"
+                      : "md:grid-cols-3"
+                  }`}
+                >
+                  {activePromotions.map((promo, pIdx) => {
+                    const promoId = `promo::${pIdx}::${promo.title}`;
+                    const promoCartObj = {
+                      id: promoId,
+                      title: `[${promo.badge || "Promoção"}] ${promo.title}`,
+                      price: promo.price || "",
+                    };
+                    const existing = cart.find((i) => i.id === promoId);
+                    const promoQty = existing ? existing.qty : 0;
+                    const storeClosed = company.is_open === false;
+                    return (
+                      <div
+                        key={promoId}
+                        className="bg-gradient-to-br from-amber-50 via-white to-orange-50 rounded-2xl border-2 border-orange-200 shadow-sm hover:shadow-md transition overflow-hidden flex flex-col justify-between"
+                      >
+                        <div>
+                          {promo.image_url && (
+                            <img
+                              src={promo.image_url}
+                              alt={promo.title}
+                              className="w-full h-44 object-cover border-b border-orange-100"
+                            />
+                          )}
+                          <div className="p-5 space-y-2">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-600 text-white text-[11px] font-extrabold uppercase tracking-wide shadow-xs">
+                              <Flame className="w-3 h-3" /> {promo.badge || "Promoção"}
+                            </span>
+                            <h3 className="text-lg font-extrabold text-slate-900 leading-snug">
+                              {promo.title}
+                            </h3>
+                            {promo.description && (
+                              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                                {promo.description}
+                              </p>
+                            )}
+                            <div className="flex items-baseline gap-2 pt-1">
+                              {promo.original_price && (
+                                <span className="text-xs text-slate-400 line-through font-semibold">
+                                  {formatDisplayPrice(promo.original_price)}
+                                </span>
+                              )}
+                              {promo.price && (
+                                <span className="text-xl font-black text-orange-600">
+                                  {formatDisplayPrice(promo.price)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="px-5 pb-5">
+                          {storeClosed ? (
+                            <button
+                              type="button"
+                              disabled
+                              className="w-full py-2.5 rounded-xl bg-slate-200 text-slate-500 text-xs font-bold cursor-not-allowed"
+                            >
+                              Loja fechada no momento
+                            </button>
+                          ) : promoQty === 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateQty(promoCartObj, 1)}
+                              style={theme.bgStyle}
+                              className={`inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl ${theme.bg} hover:opacity-90 text-white text-xs font-extrabold shadow transition cursor-pointer`}
+                            >
+                              <ShoppingCart className="w-4 h-4" /> Pedir Promoção
+                            </button>
+                          ) : (
+                            <div className="flex items-center justify-between bg-white rounded-xl p-1.5 border border-orange-200">
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateQty(promoCartObj, promoQty - 1)}
+                                className="w-8 h-8 rounded-lg bg-orange-50 hover:bg-orange-100 flex items-center justify-center cursor-pointer"
+                              >
+                                <Minus className="w-4 h-4" />
+                              </button>
+                              <span className="text-sm font-extrabold text-slate-900">
+                                {promoQty} no pedido
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateQty(promoCartObj, promoQty + 1)}
+                                className="w-8 h-8 rounded-lg bg-orange-50 hover:bg-orange-100 flex items-center justify-center cursor-pointer"
+                              >
+                                <Plus className="w-4 h-4" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             <section id="services" className="max-w-6xl mx-auto px-4 py-8">
               <div className="text-center mb-6">

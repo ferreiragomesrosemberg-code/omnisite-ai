@@ -21,6 +21,7 @@ async def migrate_columns(conn):
             ("delivery_fee_fixed", "VARCHAR(40) DEFAULT ''"),
             ("delivery_zones_json", "TEXT DEFAULT '[]'"),
             ("coupons_json", "TEXT DEFAULT '[]'"),
+            ("promotions_json", "TEXT DEFAULT '[]'"),
             ("instagram_url", "VARCHAR(300) DEFAULT ''"),
             ("maps_url", "VARCHAR(300) DEFAULT ''"),
             ("whatsapp_enabled", "BOOLEAN DEFAULT FALSE"),

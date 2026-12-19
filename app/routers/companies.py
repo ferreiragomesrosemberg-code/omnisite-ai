@@ -66,6 +66,26 @@ def _serialize_coupons(coupons) -> str:
         )
     return json.dumps(cleaned, ensure_ascii=False)
 
+
+def _serialize_promotions(promotions) -> str:
+    cleaned = []
+    for p in (promotions or []):
+        title = (p.title or "").strip()
+        if not title:
+            continue
+        cleaned.append(
+            {
+                "badge": (p.badge or "Promoção").strip() or "Promoção",
+                "title": title,
+                "description": (p.description or "").strip(),
+                "original_price": (p.original_price or "").strip(),
+                "price": (p.price or "").strip(),
+                "image_url": (p.image_url or "").strip(),
+                "is_active": bool(p.is_active),
+            }
+        )
+    return json.dumps(cleaned, ensure_ascii=False)
+
 @router.get("/", response_model=List[CompanySchema])
 async def list_companies(db: AsyncSession = Depends(get_db)):
     """Lista todas as empresas cadastradas na plataforma (público para a vitrine)."""
@@ -140,6 +160,7 @@ async def create_company(
         delivery_fee_fixed=payload.delivery_fee_fixed,
         delivery_zones_json=_serialize_delivery_zones(payload.delivery_zones),
         coupons_json=_serialize_coupons(payload.coupons),
+        promotions_json=_serialize_promotions(payload.promotions),
         ai_prompt_context=payload.ai_prompt_context
     )
 
@@ -224,6 +245,8 @@ async def update_company(
         company.delivery_zones_json = _serialize_delivery_zones(payload.delivery_zones)
     if payload.coupons is not None:
         company.coupons_json = _serialize_coupons(payload.coupons)
+    if payload.promotions is not None:
+        company.promotions_json = _serialize_promotions(payload.promotions)
     if payload.ai_prompt_context is not None:
         company.ai_prompt_context = payload.ai_prompt_context
 
