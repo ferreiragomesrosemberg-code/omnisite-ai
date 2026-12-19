@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2, Copy, Layers, X, Store, Truck, Tag, Flame, Sparkles, Loader2 } from "lucide-react";
+import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2, Copy, Layers, X, Store, Truck, Tag, Flame, Sparkles, Loader2, Search } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 
 export default function CompanyForm({
@@ -13,6 +13,8 @@ export default function CompanyForm({
   const [importingMenu, setImportingMenu] = useState(false);
   const [importCategoryHint, setImportCategoryHint] = useState("");
   const [importFeedback, setImportFeedback] = useState({ type: "", text: "" });
+  const [selectedAdminCategory, setSelectedAdminCategory] = useState("Todos");
+  const [itemSearch, setItemSearch] = useState("");
 
   async function handleImportMenuPhoto(e) {
     const file = e.target.files?.[0];
@@ -51,8 +53,15 @@ export default function CompanyForm({
       });
       setImportFeedback({
         type: "ok",
-        text: `✨ ${imported.length} ${imported.length === 1 ? "item lido" : "itens lidos"} da foto com IA! Confira os novos itens no final da lista e clique em "Salvar Empresa".`,
+        text: `✨ ${imported.length} ${imported.length === 1 ? "item lido" : "itens lidos"} da foto com IA! Confira os novos itens abaixo e clique em "Salvar Empresa".`,
       });
+      const importedCats = [...new Set(imported.map((i) => (i.category || "").trim()).filter(Boolean))];
+      if (importedCats.length === 1) {
+        setSelectedAdminCategory(importedCats[0]);
+      } else {
+        setSelectedAdminCategory("Todos");
+      }
+      setItemSearch("");
     } catch (err) {
       setImportFeedback({ type: "error", text: err.message });
     } finally {
@@ -935,15 +944,19 @@ export default function CompanyForm({
             </label>
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                const defaultCat =
+                  selectedAdminCategory !== "Todos" && selectedAdminCategory !== "Sem categoria"
+                    ? selectedAdminCategory
+                    : "";
                 setForm((prev) => ({
                   ...prev,
                   services: [
                     ...prev.services,
-                    { title: "", category: "", price: "", options: [], image_url: "", description: "", is_available: true },
+                    { title: "", category: defaultCat, price: "", options: [], image_url: "", description: "", is_available: true },
                   ],
-                }))
-              }
+                }));
+              }}
               className="text-xs bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Adicionar Item
@@ -963,11 +976,117 @@ export default function CompanyForm({
           </div>
         )}
 
-        <div className="space-y-4">
-          {form.services.map((srv, idx) => {
-            const opts = srv.options || [];
+        {/* Filtro por Categoria + Busca rápida no Admin */}
+        {(() => {
+          const indexed = form.services.map((srv, idx) => ({ srv, idx }));
+          const catNames = [...new Set(form.services.map((s) => (s.category || "").trim()).filter(Boolean))];
+          const hasUncategorized = form.services.some((s) => !(s.category || "").trim());
+          const tabs = [
+            { name: "Todos", count: form.services.length },
+            ...catNames.map((name) => ({
+              name,
+              count: form.services.filter((s) => (s.category || "").trim() === name).length,
+            })),
+            ...(hasUncategorized && catNames.length > 0
+              ? [{ name: "Sem categoria", count: form.services.filter((s) => !(s.category || "").trim()).length }]
+              : []),
+          ];
+
+          const activeTab = tabs.some((t) => t.name === selectedAdminCategory)
+            ? selectedAdminCategory
+            : "Todos";
+
+          const query = itemSearch.trim().toLowerCase();
+          const filtered = indexed.filter(({ srv }) => {
+            const cat = (srv.category || "").trim();
+            const catOk =
+              activeTab === "Todos"
+                ? true
+                : activeTab === "Sem categoria"
+                ? !cat
+                : cat === activeTab;
+            if (!catOk) return false;
+            if (!query) return true;
             return (
-              <div key={idx} className="p-4 bg-white rounded-xl border border-slate-200 space-y-3">
+              (srv.title || "").toLowerCase().includes(query) ||
+              (srv.description || "").toLowerCase().includes(query) ||
+              cat.toLowerCase().includes(query)
+            );
+          });
+
+          const sections =
+            activeTab === "Todos" && !query && catNames.length > 0
+              ? [
+                  ...catNames.map((name) => ({
+                    title: name,
+                    entries: filtered.filter(({ srv }) => (srv.category || "").trim() === name),
+                  })),
+                  ...(hasUncategorized
+                    ? [
+                        {
+                          title: "Sem categoria",
+                          entries: filtered.filter(({ srv }) => !(srv.category || "").trim()),
+                        },
+                      ]
+                    : []),
+                ].filter((sec) => sec.entries.length > 0)
+              : [{ title: null, entries: filtered }];
+
+          return (
+            <>
+              {(catNames.length > 0 || form.services.length > 5) && (
+                <div className="mb-5 space-y-3 bg-white p-3.5 rounded-xl border border-slate-200">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {tabs.map((tab) => {
+                      const isActive = activeTab === tab.name;
+                      return (
+                        <button
+                          key={tab.name}
+                          type="button"
+                          onClick={() => setSelectedAdminCategory(tab.name)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            isActive
+                              ? "bg-blue-600 text-white shadow-xs"
+                              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                          }`}
+                        >
+                          {tab.name} <span className="opacity-75">({tab.count})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="Buscar item por nome ou ingrediente..."
+                      value={itemSearch}
+                      onChange={(e) => setItemSearch(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs outline-none focus:bg-white focus:border-blue-400"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-6">
+                {sections.map((sec, sIdx) => (
+                  <div key={sec.title || `admin-sec-${sIdx}`} className="space-y-3">
+                    {sec.title && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <span className="w-1.5 h-5 rounded-full bg-blue-600" />
+                        <h4 className="text-sm font-extrabold text-slate-800">{sec.title}</h4>
+                        <span className="text-xs font-semibold text-slate-400">
+                          ({sec.entries.length} {sec.entries.length === 1 ? "item" : "itens"})
+                        </span>
+                        <div className="flex-1 h-px bg-slate-200" />
+                      </div>
+                    )}
+
+                    <div className="space-y-4">
+                      {sec.entries.map(({ srv, idx }) => {
+                        const opts = srv.options || [];
+                        return (
+                          <div key={idx} className="p-4 bg-white rounded-xl border border-slate-200 space-y-3">
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                   <input
                     type="text"
@@ -1119,9 +1238,20 @@ export default function CompanyForm({
                   </button>
                 </div>
               </div>
-            );
-          })}
-        </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+                {filtered.length === 0 && (
+                  <p className="text-center text-xs text-slate-400 py-6">
+                    Nenhum item encontrado com esse filtro.
+                  </p>
+                )}
+              </div>
+            </>
+          );
+        })()}
       </div>
 
       <div className="p-6 md:p-8 bg-slate-50 flex items-center justify-between gap-4">
