@@ -1,8 +1,8 @@
 import { Plus, Minus, ShoppingCart } from "lucide-react";
-import { parsePrice, formatBRL } from "./CartDrawer";
+import { parsePrice, formatBRL, formatDisplayPrice } from "./CartDrawer";
 
 function getStartingPriceBadge(service) {
-  if (service.price) return service.price;
+  if (service.price) return formatDisplayPrice(service.price);
   const opts = service.options || [];
   if (!opts.length) return "";
   const numericPrices = opts
@@ -28,7 +28,7 @@ export default function ServiceCard({
     ? service.options.filter((o) => o && o.name && o.name.trim())
     : [];
   const hasOptions = options.length > 0;
-  const priceBadge = hasOptions ? getStartingPriceBadge(service) : service.price;
+  const priceBadge = hasOptions ? getStartingPriceBadge(service) : formatDisplayPrice(service.price);
 
   function buildOptionCartItem(opt) {
     return {
@@ -98,7 +98,7 @@ export default function ServiceCard({
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-bold text-slate-900">{opt.name}</span>
                       {opt.price && (
-                        <span className="text-xs font-extrabold text-slate-700">{opt.price}</span>
+                        <span className="text-xs font-extrabold text-slate-700">{formatDisplayPrice(opt.price)}</span>
                       )}
                     </div>
                     {opt.description && (

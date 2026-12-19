@@ -128,6 +128,22 @@ export default function Storefront() {
       : company.services.filter((s) => (s.category || "").trim() === selectedCategory)
     : [];
 
+  const groupedSections = (() => {
+    if (!company?.services?.length) return [];
+    if (selectedCategory !== "Todos" || rawCategories.length === 0) {
+      return [{ title: null, items: visibleServices }];
+    }
+    const sections = rawCategories.map((cat) => ({
+      title: cat,
+      items: company.services.filter((s) => (s.category || "").trim() === cat),
+    }));
+    const uncategorized = company.services.filter((s) => !(s.category || "").trim());
+    if (uncategorized.length > 0) {
+      sections.push({ title: "Outros", items: uncategorized });
+    }
+    return sections;
+  })();
+
   return (
     <div className={`bg-slate-50 text-slate-800 ${fontClass} antialiased min-h-screen flex flex-col justify-between`}>
       {!routeSlug && (
@@ -313,23 +329,45 @@ export default function Storefront() {
                 </div>
               )}
 
-              <div className="grid md:grid-cols-3 gap-6">
-                {visibleServices.map((srv) => {
-                  const cartItem = cart.find((i) => i.id === srv.id);
-                  return (
-                    <ServiceCard
-                      key={srv.id}
-                      service={srv}
-                      badgeClass={theme.badge}
-                      themeBg={theme.bg}
-                      themeBgStyle={theme.bgStyle}
-                      themeBadgeStyle={theme.badgeStyle}
-                      qty={cartItem ? cartItem.qty : 0}
-                      cart={cart}
-                      onUpdateQty={handleUpdateQty}
-                    />
-                  );
-                })}
+              <div className="space-y-10">
+                {groupedSections.map((section, secIdx) => (
+                  <div key={section.title || `sec-${secIdx}`}>
+                    {section.title && (
+                      <div className="flex items-center gap-3 mb-5">
+                        <span
+                          style={theme.bgStyle}
+                          className={`w-1.5 h-6 rounded-full ${theme.bg}`}
+                        />
+                        <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">
+                          {section.title}
+                        </h3>
+                        <span className="text-xs font-semibold text-slate-400">
+                          ({section.items.length} {section.items.length === 1 ? "item" : "itens"})
+                        </span>
+                        <div className="flex-1 h-px bg-slate-200/80" />
+                      </div>
+                    )}
+
+                    <div className="grid md:grid-cols-3 gap-6">
+                      {section.items.map((srv) => {
+                        const cartItem = cart.find((i) => i.id === srv.id);
+                        return (
+                          <ServiceCard
+                            key={srv.id}
+                            service={srv}
+                            badgeClass={theme.badge}
+                            themeBg={theme.bg}
+                            themeBgStyle={theme.bgStyle}
+                            themeBadgeStyle={theme.badgeStyle}
+                            qty={cartItem ? cartItem.qty : 0}
+                            cart={cart}
+                            onUpdateQty={handleUpdateQty}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             </section>
           </>

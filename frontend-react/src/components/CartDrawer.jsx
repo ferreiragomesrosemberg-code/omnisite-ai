@@ -31,6 +31,17 @@ export function formatBRL(value) {
   return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
+export function formatDisplayPrice(priceStr) {
+  if (!priceStr) return "";
+  const raw = String(priceStr).trim();
+  // Só formata automaticamente se parecer um valor numérico/monetário puro (ex: "13:00", "20,00", "R$ 15")
+  if (/^(?:R\$\s*)?\d+(?:[.,:]\d{1,2})?$/.test(raw)) {
+    const val = parsePrice(raw);
+    if (val > 0) return formatBRL(val);
+  }
+  return raw;
+}
+
 export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyName, phone, orderChannel = "both", themeBg, themeBgStyle = {} }) {
   const [isOpen, setIsOpen] = useState(false);
   const [customerName, setCustomerName] = useState("");
@@ -51,7 +62,7 @@ export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyNa
     setLastOrderMsg("");
 
     const itemsLines = cart
-      .map((i) => `• ${i.qty}x ${i.title}${i.price ? ` (${i.price})` : ""}`)
+      .map((i) => `• ${i.qty}x ${i.title}${i.price ? ` (${formatDisplayPrice(i.price)})` : ""}`)
       .join("\n");
     const totalFormatted = totalValue > 0 ? formatBRL(totalValue) : "A combinar";
 
@@ -152,7 +163,7 @@ export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyNa
                       <div key={item.id} className="flex items-center justify-between gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
                         <div className="min-w-0">
                           <p className="font-bold text-sm text-slate-900 truncate">{item.title}</p>
-                          <p className="text-xs text-slate-500">{item.price || "Sob consulta"}</p>
+                          <p className="text-xs text-slate-500">{formatDisplayPrice(item.price) || "Sob consulta"}</p>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <button
