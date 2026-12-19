@@ -17,6 +17,8 @@ import {
   UserCheck,
   Upload,
   MapPin,
+  Volume2,
+  Loader2,
 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 
@@ -53,6 +55,7 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
     whatsapp_access_token: "",
     whatsapp_verify_token: "",
     whatsapp_pause_minutes: 30,
+    whatsapp_audio_reply_mode: "never",
     whatsapp_call_auto_reply:
       "Olá! Não atendemos ligações por aqui, mas pode mandar um áudio ou texto que eu anoto seu pedido em segundos!",
     evolution_webhook_path: "",
@@ -77,7 +80,55 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
 
   // Gravação de áudio pelo microfone
   const [recording, setRecording] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState(null);
+  const [loadingTtsId, setLoadingTtsId] = useState(null);
+  const ttsAudioRef = useRef(null);
   const mediaRecorderRef = useRef(null);
+
+  function stopTts() {
+    if (ttsAudioRef.current) {
+      ttsAudioRef.current.pause();
+      ttsAudioRef.current = null;
+    }
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setSpeakingMsgId(null);
+    setLoadingTtsId(null);
+  }
+
+  async function handlePlayMessageAudio(msgId, text) {
+    if (speakingMsgId === msgId || loadingTtsId === msgId) {
+      stopTts();
+      return;
+    }
+    stopTts();
+    setLoadingTtsId(msgId);
+    try {
+      const res = await fetch(`${API_BASE_URL}/tts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      if (!res.ok) throw new Error("TTS indisponível");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      ttsAudioRef.current = audio;
+      audio.onended = () => setSpeakingMsgId(null);
+      audio.onerror = () => setSpeakingMsgId(null);
+      setLoadingTtsId(null);
+      setSpeakingMsgId(msgId);
+      await audio.play();
+    } catch {
+      setLoadingTtsId(null);
+      if ("speechSynthesis" in window) {
+        const utter = new SpeechSynthesisUtterance(String(text).replace(/[*_`#>]+/g, ""));
+        utter.lang = "pt-BR";
+        utter.onend = () => setSpeakingMsgId(null);
+        setSpeakingMsgId(msgId);
+        window.speechSynthesis.speak(utter);
+      }
+    }
+  }
   const audioChunksRef = useRef([]);
   const fileInputRef = useRef(null);
 
@@ -168,6 +219,7 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
           whatsapp_access_token: config.whatsapp_access_token,
           whatsapp_verify_token: config.whatsapp_verify_token,
           whatsapp_pause_minutes: Number(config.whatsapp_pause_minutes) || 30,
+          whatsapp_audio_reply_mode: config.whatsapp_audio_reply_mode || "never",
           whatsapp_call_auto_reply: config.whatsapp_call_auto_reply,
         }),
       });
@@ -614,7 +666,7 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
           </div>
         )}
 
-        {/* Travas de segurança (Pausa Humana + Auto-resposta de Ligação) */}
+        {/* Travas de segurança (Pausa Humana + Resposta em Áudio + Auto-resposta de Ligação) */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-bold text-slate-600 mb-1">
@@ -629,9 +681,23 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
             />
           </div>
-          <div className="md:col-span-2">
+          <div>
             <label className="block text-xs font-bold text-slate-600 mb-1">
-              Mensagem automática se o cliente tentar ligar
+              Resposta por Áudio (Voz IA PT-BR)
+            </label>
+            <select
+              value={config.whatsapp_audio_reply_mode || "never"}
+              onChange={(e) => setConfig({ ...config, whatsapp_audio_reply_mode: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+            >
+              <option value="never">Somente texto (padrão)</option>
+              <option value="when_audio">Texto + áudio quando cliente mandar áudio</option>
+              <option value="always">Sempre enviar texto + áudio</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1">
+              Mensagem automática se tentar ligar
             </label>
             <input
               value={config.whatsapp_call_auto_reply}
@@ -787,7 +853,31 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
                           ? "Atendente Humano (Dono)"
                           : "Atendente IA"}
                       </p>
-                      {m.text}
+                      <div>{m.text}</div>
+                      {!isUser && (
+                        <div className="mt-1.5 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => handlePlayMessageAudio(m.id, m.text)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/10 hover:bg-black/15 text-[10px] font-bold cursor-pointer"
+                            title="Ouvir esta resposta com voz da IA"
+                          >
+                            {loadingTtsId === m.id ? (
+                              <>
+                                <Loader2 className="w-3 h-3 animate-spin" /> Gerando...
+                              </>
+                            ) : speakingMsgId === m.id ? (
+                              <>
+                                <Square className="w-3 h-3" /> Parar
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 className="w-3 h-3" /> Ouvir
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );

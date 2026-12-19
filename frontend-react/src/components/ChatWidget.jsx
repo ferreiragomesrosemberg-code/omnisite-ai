@@ -1,16 +1,77 @@
 import { useState, useEffect, useRef } from "react";
-import { Bot, Send, X, Headphones } from "lucide-react";
-import { sendChatMessage } from "../services/api";
+import { Bot, Send, X, Headphones, Volume2, Square, Loader2 } from "lucide-react";
+import { API_BASE_URL, sendChatMessage } from "../services/api";
 
 export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = {}, cartSummary = "" }) {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [messages, setMessages] = useState([]);
+  const [speakingIdx, setSpeakingIdx] = useState(null);
+  const [loadingAudioIdx, setLoadingAudioIdx] = useState(null);
   const bottomRef = useRef(null);
+  const audioRef = useRef(null);
+  const audioCacheRef = useRef({});
+
+  function stopSpeaking() {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingIdx(null);
+    setLoadingAudioIdx(null);
+  }
+
+  async function handleSpeak(idx, text) {
+    if (speakingIdx === idx || loadingAudioIdx === idx) {
+      stopSpeaking();
+      return;
+    }
+    stopSpeaking();
+    setLoadingAudioIdx(idx);
+
+    try {
+      let url = audioCacheRef.current[text];
+      if (!url) {
+        const res = await fetch(`${API_BASE_URL}/tts`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        });
+        if (!res.ok) throw new Error("TTS indisponível");
+        const blob = await res.blob();
+        url = URL.createObjectURL(blob);
+        audioCacheRef.current[text] = url;
+      }
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.onended = () => setSpeakingIdx(null);
+      audio.onerror = () => setSpeakingIdx(null);
+      setLoadingAudioIdx(null);
+      setSpeakingIdx(idx);
+      await audio.play();
+    } catch {
+      setLoadingAudioIdx(null);
+      // Fallback nativo do navegador em PT-BR
+      if ("speechSynthesis" in window) {
+        const clean = String(text).replace(/[*_`#>]+/g, "").replace(/https?:\/\/\S+/g, "");
+        const utter = new SpeechSynthesisUtterance(clean);
+        utter.lang = "pt-BR";
+        utter.onend = () => setSpeakingIdx(null);
+        utter.onerror = () => setSpeakingIdx(null);
+        setSpeakingIdx(idx);
+        window.speechSynthesis.speak(utter);
+      }
+    }
+  }
 
   // Sempre que trocar de empresa, reinicia a mensagem de boas-vindas
   useEffect(() => {
+    stopSpeaking();
     setMessages([
       {
         sender: "bot",
@@ -18,6 +79,10 @@ export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = 
       },
     ]);
   }, [slug, companyName]);
+
+  useEffect(() => {
+    if (!isOpen) stopSpeaking();
+  }, [isOpen]);
 
   // Rola o chat automaticamente para a última mensagem
   useEffect(() => {
@@ -90,7 +155,35 @@ export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = 
                     : "bg-white border border-slate-200 p-3 rounded-xl rounded-tl-none text-slate-700 max-w-[85%] shadow-sm whitespace-pre-line"
                 }
               >
-                {msg.text}
+                <div>{msg.text}</div>
+                {msg.sender === "bot" && (
+                  <div className="mt-2 pt-1.5 border-t border-slate-100 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => handleSpeak(idx, msg.text)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                        speakingIdx === idx
+                          ? "bg-rose-50 text-rose-600 border border-rose-200"
+                          : "bg-slate-100 hover:bg-slate-200 text-slate-600"
+                      }`}
+                      title="Ouvir esta resposta em áudio"
+                    >
+                      {loadingAudioIdx === idx ? (
+                        <>
+                          <Loader2 className="w-3 h-3 animate-spin" /> Gerando áudio...
+                        </>
+                      ) : speakingIdx === idx ? (
+                        <>
+                          <Square className="w-3 h-3" /> Parar
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="w-3 h-3" /> Ouvir
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
             {isLoading && (

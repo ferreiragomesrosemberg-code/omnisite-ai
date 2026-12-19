@@ -112,6 +112,84 @@ class WhatsAppService:
 
         return {"sent": False, "provider": provider, "detail": f"Provedor desconhecido: {provider}"}
 
+    async def send_audio(
+        self,
+        company,
+        phone: str,
+        audio_bytes: bytes,
+        mime_type: str = "audio/mpeg",
+    ) -> dict[str, Any]:
+        """Envia nota de voz / áudio pelo provedor configurado para a empresa."""
+        provider = (company.whatsapp_provider or "simulator").strip().lower()
+        clean_phone = normalize_phone(phone)
+
+        if not clean_phone or not audio_bytes:
+            return {"sent": False, "provider": provider, "detail": "Telefone ou áudio vazio."}
+
+        if provider == "simulator":
+            return {"sent": True, "provider": "simulator", "to": clean_phone, "type": "audio"}
+
+        if provider == "evolution":
+            base_url, api_key, instance = self._evolution_config(company)
+            if not base_url or not api_key or not instance:
+                return {"sent": False, "provider": "evolution", "detail": "Credenciais Evolution incompletas."}
+            url = f"{base_url}/message/sendWhatsAppAudio/{instance}"
+            headers = {"apikey": api_key, "Content-Type": "application/json"}
+            payload = {
+                "number": clean_phone,
+                "audio": base64.b64encode(audio_bytes).decode("ascii"),
+            }
+            try:
+                async with httpx.AsyncClient(timeout=20.0) as client:
+                    res = await client.post(url, headers=headers, json=payload)
+                    return {
+                        "sent": res.is_success,
+                        "provider": "evolution",
+                        "status_code": res.status_code,
+                        "detail": "" if res.is_success else res.text[:300],
+                    }
+            except Exception as err:
+                return {"sent": False, "provider": "evolution", "detail": str(err)}
+
+        if provider == "cloud_api":
+            phone_id = (company.whatsapp_phone_number_id or "").strip()
+            token = (company.whatsapp_access_token or "").strip()
+            if not phone_id or not token:
+                return {"sent": False, "provider": "cloud_api", "detail": "Credenciais Meta Cloud incompletas."}
+            try:
+                async with httpx.AsyncClient(timeout=20.0) as client:
+                    up_res = await client.post(
+                        f"https://graph.facebook.com/{META_GRAPH_VERSION}/{phone_id}/media",
+                        headers={"Authorization": f"Bearer {token}"},
+                        data={"messaging_product": "whatsapp"},
+                        files={"file": ("resposta.mp3", audio_bytes, mime_type)},
+                    )
+                    if not up_res.is_success:
+                        return {"sent": False, "provider": "cloud_api", "detail": up_res.text[:300]}
+                    media_id = up_res.json().get("id")
+                    if not media_id:
+                        return {"sent": False, "provider": "cloud_api", "detail": "Falha ao obter media_id."}
+                    msg_res = await client.post(
+                        f"https://graph.facebook.com/{META_GRAPH_VERSION}/{phone_id}/messages",
+                        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                        json={
+                            "messaging_product": "whatsapp",
+                            "to": clean_phone,
+                            "type": "audio",
+                            "audio": {"id": media_id},
+                        },
+                    )
+                    return {
+                        "sent": msg_res.is_success,
+                        "provider": "cloud_api",
+                        "status_code": msg_res.status_code,
+                        "detail": "" if msg_res.is_success else msg_res.text[:300],
+                    }
+            except Exception as err:
+                return {"sent": False, "provider": "cloud_api", "detail": str(err)}
+
+        return {"sent": False, "provider": provider, "detail": f"Provedor desconhecido: {provider}"}
+
     async def get_connection_status(self, company) -> dict[str, Any]:
         provider = (company.whatsapp_provider or "simulator").strip().lower()
 

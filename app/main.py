@@ -1,13 +1,15 @@
 import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
 from app.init_db import init_db
 from app.routers import companies, chat, auth, users, upload, orders, whatsapp
 from app.services.geo_service import reverse_geocode
+from app.services.tts_service import synthesize_speech_mp3
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -56,6 +58,26 @@ async def geo_reverse_lookup(
 ):
     """Converte coordenadas GPS do navegador/celular em rua, bairro e link do Google Maps."""
     return await reverse_geocode(lat, lng)
+
+
+class TTSRequest(BaseModel):
+    text: str
+    voice: str = "pt-BR-FranciscaNeural"
+
+
+@app.post("/api/tts", tags=["Atendimento com IA"])
+async def text_to_speech(payload: TTSRequest):
+    """Gera áudio MP3 natural em português para o botão 'Ouvir' no chat."""
+    text = (payload.text or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Texto vazio.")
+    try:
+        audio_bytes = await synthesize_speech_mp3(text, voice=payload.voice)
+    except Exception as err:
+        raise HTTPException(status_code=503, detail=f"Serviço de voz indisponível: {err}")
+    if not audio_bytes:
+        raise HTTPException(status_code=503, detail="Não foi possível sintetizar o áudio.")
+    return Response(content=audio_bytes, media_type="audio/mpeg")
 
 
 # Em produção, serve o build compilado do React (frontend-react/dist) no mesmo servidor

@@ -233,6 +233,7 @@ class WhatsAppConfigOut(BaseModel):
     whatsapp_access_token: str = ""
     whatsapp_verify_token: str = ""
     whatsapp_pause_minutes: int = 30
+    whatsapp_audio_reply_mode: str = "never"
     whatsapp_call_auto_reply: str = ""
     evolution_webhook_path: str = ""
     cloud_webhook_path: str = ""
@@ -248,6 +249,7 @@ class WhatsAppConfigUpdate(BaseModel):
     whatsapp_access_token: Optional[str] = None
     whatsapp_verify_token: Optional[str] = None
     whatsapp_pause_minutes: Optional[int] = None
+    whatsapp_audio_reply_mode: Optional[str] = None
     whatsapp_call_auto_reply: Optional[str] = None
 
 

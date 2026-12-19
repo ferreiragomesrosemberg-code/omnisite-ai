@@ -35,6 +35,7 @@ async def migrate_columns(conn):
             ("whatsapp_access_token", "TEXT DEFAULT ''"),
             ("whatsapp_verify_token", "VARCHAR(100) DEFAULT ''"),
             ("whatsapp_pause_minutes", "INTEGER DEFAULT 30"),
+            ("whatsapp_audio_reply_mode", "VARCHAR(20) DEFAULT 'never'"),
             ("whatsapp_call_auto_reply", "VARCHAR(300) DEFAULT 'Olá! Não atendemos ligações por aqui, mas pode mandar um áudio ou texto que eu anoto seu pedido em segundos!'"),
         ],
         "services": [

@@ -20,6 +20,7 @@ from app.schemas import (
 )
 from app.services.ai_service import ai_service, build_company_context, fetch_top_selling_items
 from app.services.geo_service import reverse_geocode, format_location_message
+from app.services.tts_service import synthesize_speech_mp3
 from app.services.whatsapp_service import normalize_phone, whatsapp_service
 
 router = APIRouter(tags=["WhatsApp IA"])
@@ -247,6 +248,21 @@ async def process_incoming_whatsapp_event(
 
     # 8. Envia resposta pelo provedor da empresa e salva no histórico
     delivery_res = await whatsapp_service.send_text(company, clean_phone, reply_text)
+
+    # 8b. Se configurado na empresa, envia também nota de voz (áudio neural PT-BR)
+    audio_mode = (getattr(company, "whatsapp_audio_reply_mode", "never") or "never").strip().lower()
+    should_send_audio = bool(reply_text) and (
+        audio_mode == "always" or (audio_mode == "when_audio" and bool(audio_bytes))
+    )
+    audio_delivery = None
+    if should_send_audio:
+        try:
+            mp3_bytes = await synthesize_speech_mp3(reply_text)
+            if mp3_bytes:
+                audio_delivery = await whatsapp_service.send_audio(company, clean_phone, mp3_bytes)
+        except Exception as err:
+            audio_delivery = {"sent": False, "detail": str(err)}
+
     if reply_text:
         db.add(
             WhatsAppMessage(
@@ -268,6 +284,7 @@ async def process_incoming_whatsapp_event(
         "ai_paused": _is_paused(conv),
         "created_order": created_order_out,
         "delivery": delivery_res,
+        "audio_delivery": audio_delivery,
     }
 
 
@@ -294,6 +311,7 @@ async def get_whatsapp_config(
         whatsapp_access_token=company.whatsapp_access_token or "",
         whatsapp_verify_token=company.whatsapp_verify_token or f"omnisite-{company.slug}",
         whatsapp_pause_minutes=int(company.whatsapp_pause_minutes or 30),
+        whatsapp_audio_reply_mode=getattr(company, "whatsapp_audio_reply_mode", "never") or "never",
         whatsapp_call_auto_reply=company.whatsapp_call_auto_reply or "",
         evolution_webhook_path=f"/api/whatsapp/webhook/evolution/{company.slug}",
         cloud_webhook_path=f"/api/whatsapp/webhook/cloud/{company.slug}",
@@ -335,6 +353,10 @@ async def update_whatsapp_config(
         company.whatsapp_verify_token = payload.whatsapp_verify_token.strip()
     if payload.whatsapp_pause_minutes is not None:
         company.whatsapp_pause_minutes = max(1, min(1440, int(payload.whatsapp_pause_minutes)))
+    if payload.whatsapp_audio_reply_mode is not None:
+        mode = payload.whatsapp_audio_reply_mode.strip().lower()
+        if mode in {"never", "when_audio", "always"}:
+            company.whatsapp_audio_reply_mode = mode
     if payload.whatsapp_call_auto_reply is not None:
         company.whatsapp_call_auto_reply = payload.whatsapp_call_auto_reply.strip()
 
@@ -351,6 +373,7 @@ async def update_whatsapp_config(
         whatsapp_access_token=company.whatsapp_access_token or "",
         whatsapp_verify_token=company.whatsapp_verify_token or f"omnisite-{company.slug}",
         whatsapp_pause_minutes=int(company.whatsapp_pause_minutes or 30),
+        whatsapp_audio_reply_mode=getattr(company, "whatsapp_audio_reply_mode", "never") or "never",
         whatsapp_call_auto_reply=company.whatsapp_call_auto_reply or "",
         evolution_webhook_path=f"/api/whatsapp/webhook/evolution/{company.slug}",
         cloud_webhook_path=f"/api/whatsapp/webhook/cloud/{company.slug}",

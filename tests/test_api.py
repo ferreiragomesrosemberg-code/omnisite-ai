@@ -886,3 +886,39 @@ async def test_import_menu_from_image_requires_auth_and_parses_items():
             assert len(body["items"][0]["options"]) == 2
     finally:
         ai_service.client = original_client
+
+
+@pytest.mark.asyncio
+async def test_tts_endpoint_and_audio_reply_config(monkeypatch):
+    import app.main as main_mod
+
+    async def fake_tts(text: str, voice: str = "pt-BR-FranciscaNeural") -> bytes:
+        assert "Picanha" in text
+        return b"ID3fake-mp3-audio-bytes"
+
+    monkeypatch.setattr(main_mod, "synthesize_speech_mp3", fake_tts)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Endpoint /api/tts retorna MP3 para o botão Ouvir do chat
+        tts_res = await client.post(
+            "/api/tts",
+            json={"text": "A **Picanha simples** custa R$ 55,00!"},
+        )
+        assert tts_res.status_code == 200
+        assert tts_res.headers["content-type"].startswith("audio/mpeg")
+        assert tts_res.content == b"ID3fake-mp3-audio-bytes"
+
+        # 2. Configuração multi-tenant whatsapp_audio_reply_mode persiste no Admin
+        login = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        token = login.json()["access_token"]
+        cfg = await client.put(
+            "/api/companies/loja-a/whatsapp/config",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"whatsapp_audio_reply_mode": "when_audio"},
+        )
+        assert cfg.status_code == 200
+        assert cfg.json()["whatsapp_audio_reply_mode"] == "when_audio"

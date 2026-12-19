@@ -50,6 +50,7 @@ class Company(Base):
     whatsapp_access_token = Column(Text, default="")
     whatsapp_verify_token = Column(String(100), default="")
     whatsapp_pause_minutes = Column(Integer, default=30)
+    whatsapp_audio_reply_mode = Column(String(20), default="never")  # never, when_audio, always
     whatsapp_call_auto_reply = Column(
         String(300),
         default="Olá! Não atendemos ligações por aqui, mas pode mandar um áudio ou texto que eu anoto seu pedido em segundos!"
