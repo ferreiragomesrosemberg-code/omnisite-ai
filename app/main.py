@@ -1,12 +1,13 @@
 import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from app.init_db import init_db
 from app.routers import companies, chat, auth, users, upload, orders, whatsapp
+from app.services.geo_service import reverse_geocode
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -46,6 +47,15 @@ app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 async def health_check():
     """Endpoint leve de health check para Render e monitores de uptime."""
     return {"status": "ok"}
+
+
+@app.get("/api/geo/reverse", tags=["Geolocalização"])
+async def geo_reverse_lookup(
+    lat: float = Query(..., ge=-90, le=90),
+    lng: float = Query(..., ge=-180, le=180),
+):
+    """Converte coordenadas GPS do navegador/celular em rua, bairro e link do Google Maps."""
+    return await reverse_geocode(lat, lng)
 
 
 # Em produção, serve o build compilado do React (frontend-react/dist) no mesmo servidor

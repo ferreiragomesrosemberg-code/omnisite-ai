@@ -16,6 +16,7 @@ import {
   Check,
   UserCheck,
   Upload,
+  MapPin,
 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 
@@ -242,6 +243,44 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
       }
     } finally {
       setSending(false);
+    }
+  }
+
+  async function handleSimulateLocation() {
+    setSending(true);
+    setLastOrderCreated(null);
+    const sendCoords = async (latitude, longitude) => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(selectedSlug)}/whatsapp/simulate`, {
+          method: "POST",
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            customer_phone: simPhone,
+            customer_name: simName,
+            event_type: "location",
+            latitude,
+            longitude,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          if (data.created_order) setLastOrderCreated(data.created_order);
+          await loadConversations(data.conversation_id);
+          if (data.conversation_id) await loadMessages(data.conversation_id);
+        }
+      } finally {
+        setSending(false);
+      }
+    };
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => sendCoords(pos.coords.latitude, pos.coords.longitude),
+        () => sendCoords(-15.6014, -56.0979), // Fallback Cuiabá/MT se navegador bloquear GPS
+        { timeout: 5000 }
+      );
+    } else {
+      await sendCoords(-15.6014, -56.0979);
     }
   }
 
@@ -805,6 +844,15 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
                 title="Enviar arquivo de áudio (.ogg, .mp3, .wav)"
               >
                 <Upload className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleSimulateLocation}
+                disabled={sending}
+                className="px-3 py-2 rounded-xl bg-blue-100 hover:bg-blue-200 text-blue-900 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                title="Simular envio de pino de localização GPS no WhatsApp"
+              >
+                <MapPin className="w-3.5 h-3.5" /> GPS
               </button>
               <button
                 type="button"

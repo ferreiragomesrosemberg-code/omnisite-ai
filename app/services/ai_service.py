@@ -316,6 +316,7 @@ SUAS TAREFAS:
    - Itens e quantidades (e variações/observações se houver)
    - Tipo: "Entrega" ou "Retirada"
    - Endereço completo com bairro (obrigatório se for Entrega; vazio se for Retirada). Se houver tabela de taxas por bairro ou taxa fixa acima, informe a taxa e SOME no total_display!
+   - LOCALIZAÇÃO GPS: Se o cliente enviar uma "[Localização GPS enviada pelo cliente]", confirme a rua/bairro identificados (use o bairro para calcular a taxa de entrega se houver tabela!) e peça educadamente APENAS o número da casa, apartamento, bloco, quarto de hotel ou ponto de referência (caso ainda não tenha informado). Ao fechar o pedido, SEMPRE inclua o link do Google Maps no campo "address" para facilitar para o motoboy!
    - Cupom de desconto: se o cliente informar um código que esteja em CUPONS DE DESCONTO ATIVOS acima (e atingir o valor mínimo), aplique o desconto no total_display e cite o cupom em items_text (ex: "• Cupom ZAP10 (-R$ 5,00)"). Não invente cupons que não estejam na lista.
    - Forma de pagamento (ex: Pix, Cartão, Dinheiro + troco). Se o cliente escolher Pix e houver "Chave Pix oficial" nos dados acima, informe a chave Pix na confirmação!
    - Nome do cliente (use o nome conhecido acima se já tiver)

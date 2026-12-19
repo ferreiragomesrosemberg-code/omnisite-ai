@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock, Power, MessageCircle } from "lucide-react";
+import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock, Power, MessageCircle, MapPin } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 import { parsePrice, formatBRL } from "../CartDrawer";
 
@@ -322,7 +322,25 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
                   {o.customer_phone ? ` (${o.customer_phone})` : ""} • {o.delivery_type} • {o.payment_method} •{" "}
                   <span className="text-emerald-700">{o.total_display}</span>
                 </p>
-                {o.address && <p className="text-xs text-slate-500">📍 {o.address}</p>}
+                {o.address && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs text-slate-500">📍 {o.address}</p>
+                    {(() => {
+                      const match = o.address.match(/https?:\/\/(?:www\.)?(?:google\.com\/maps|maps\.google\.com)\S+/i);
+                      if (!match) return null;
+                      return (
+                        <a
+                          href={match[0]}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold"
+                        >
+                          <MapPin className="w-3 h-3" /> Abrir GPS no Maps
+                        </a>
+                      );
+                    })()}
+                  </div>
+                )}
                 <pre className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-100 whitespace-pre-wrap font-sans mt-2">
                   {o.items_text}
                 </pre>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ShoppingCart, X, Plus, Minus, Trash2, MessageCircle, Tag, Copy, Check, ShieldCheck } from "lucide-react";
+import { ShoppingCart, X, Plus, Minus, Trash2, MessageCircle, Tag, Copy, Check, ShieldCheck, MapPin } from "lucide-react";
 import { API_BASE_URL } from "../services/api";
 
 export function parsePrice(priceStr) {
@@ -67,6 +67,9 @@ export default function CartDrawer({
   const [deliveryType, setDeliveryType] = useState("Entrega");
   const [selectedZoneName, setSelectedZoneName] = useState("");
   const [address, setAddress] = useState("");
+  const [gpsLink, setGpsLink] = useState("");
+  const [locating, setLocating] = useState(false);
+  const [geoHint, setGeoHint] = useState("");
   const [payment, setPayment] = useState("Pix");
   const [pixCopied, setPixCopied] = useState(false);
   const [couponInput, setCouponInput] = useState("");
@@ -88,6 +91,59 @@ export default function CartDrawer({
       setPixCopied(true);
       setTimeout(() => setPixCopied(false), 2500);
     });
+  }
+
+  function handleUseMyLocation() {
+    if (!navigator.geolocation) {
+      setGeoHint("Seu navegador não suporta localização GPS.");
+      return;
+    }
+    setLocating(true);
+    setGeoHint("");
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        try {
+          const res = await fetch(`${API_BASE_URL}/geo/reverse?lat=${lat}&lng=${lng}`);
+          const data = res.ok ? await res.json() : null;
+          const mapsUrl = data?.maps_url || `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+          setGpsLink(mapsUrl);
+
+          if (data?.formatted) {
+            setAddress(data.formatted);
+          } else if (data?.road) {
+            setAddress(data.road);
+          }
+
+          // Se a loja usa taxa por bairro, tenta selecionar automaticamente o bairro detectado
+          if (deliveryFeeMode === "neighborhood" && data?.neighborhood && validZones.length > 0) {
+            const norm = (s) =>
+              String(s || "")
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "");
+            const detected = norm(data.neighborhood);
+            const matched = validZones.find(
+              (z) => norm(z.name).includes(detected) || detected.includes(norm(z.name))
+            );
+            if (matched) setSelectedZoneName(matched.name);
+          }
+
+          setGeoHint("📍 Localização capturada! Confira ou complete o número da casa, apto ou quarto de hotel.");
+        } catch {
+          setGpsLink(`https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`);
+          setGeoHint("📍 GPS capturado! Digite apenas sua rua, número ou ponto de referência.");
+        } finally {
+          setLocating(false);
+        }
+      },
+      () => {
+        setGeoHint("Não foi possível acessar o GPS. Permita a localização no navegador ou digite seu endereço.");
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
   }
 
   const validZones = Array.isArray(deliveryZones)
@@ -168,11 +224,17 @@ export default function CartDrawer({
       extraLines.push(`• Cupom ${appliedCoupon.code}: -${formatBRL(discountValue)}`);
     }
     const itemsWithFee = extraLines.length ? `${itemsLines}\n${extraLines.join("\n")}` : itemsLines;
-    const finalAddress =
+    const baseAddress =
       deliveryType === "Entrega"
         ? selectedZone
           ? `${address.trim()} — Bairro: ${selectedZone.name}`
           : address.trim()
+        : "";
+    const finalAddress =
+      deliveryType === "Entrega" && baseAddress
+        ? gpsLink
+          ? `${baseAddress} | GPS: ${gpsLink}`
+          : baseAddress
         : "";
     const totalFormatted = totalValue > 0 ? formatBRL(totalValue) : "A combinar";
 
@@ -521,18 +583,34 @@ export default function CartDrawer({
                       </p>
                     )}
                     {deliveryType === "Entrega" && (
-                      <input
-                        type="text"
-                        required
-                        placeholder={
-                          deliveryFeeMode === "neighborhood" && validZones.length > 0
-                            ? "Rua, número e ponto de referência"
-                            : "Rua, número e bairro para entrega"
-                        }
-                        value={address}
-                        onChange={(e) => setAddress(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none"
-                      />
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={handleUseMyLocation}
+                          disabled={locating}
+                          className="w-full py-2 px-3 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                        >
+                          <MapPin className="w-3.5 h-3.5" />
+                          {locating ? "Buscando sua localização GPS..." : "Usar minha localização atual (GPS)"}
+                        </button>
+                        {geoHint && (
+                          <p className="text-[11px] text-blue-700 font-medium leading-snug">{geoHint}</p>
+                        )}
+                        <input
+                          type="text"
+                          required
+                          placeholder={
+                            gpsLink
+                              ? "Complete com número da casa, apto, hotel ou referência"
+                              : deliveryFeeMode === "neighborhood" && validZones.length > 0
+                              ? "Rua, número e ponto de referência"
+                              : "Rua, número e bairro para entrega"
+                          }
+                          value={address}
+                          onChange={(e) => setAddress(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none"
+                        />
+                      </div>
                     )}
                   </form>
                 </>

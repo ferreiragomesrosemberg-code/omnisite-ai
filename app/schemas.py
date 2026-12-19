@@ -278,7 +278,9 @@ class WhatsAppSimulateRequest(BaseModel):
     customer_phone: str = "5565999990000"
     customer_name: str = "Cliente Teste"
     message: str = ""
-    event_type: str = "text"  # text, call
+    event_type: str = "text"  # text, call, location
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
 
 
 class WhatsAppPauseRequest(BaseModel):

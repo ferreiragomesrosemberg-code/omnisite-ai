@@ -770,3 +770,81 @@ async def test_prepaid_pix_and_order_rate_limit():
             assert blocked.status_code == 429
     finally:
         _order_requests_by_ip.clear()
+
+
+@pytest.mark.asyncio
+async def test_whatsapp_gps_location_and_reverse_geo(monkeypatch):
+    from app.services.ai_service import ai_service
+    import app.routers.whatsapp as wa_router
+    import app.main as main_mod
+
+    async def fake_reverse(lat: float, lng: float):
+        return {
+            "lat": lat,
+            "lng": lng,
+            "road": "Av. Marechal Rondon",
+            "house_number": "",
+            "neighborhood": "Jd. Bela Vista",
+            "city": "Cuiabá",
+            "formatted": "Av. Marechal Rondon - Jd. Bela Vista",
+            "maps_url": f"https://www.google.com/maps?q={lat:.6f},{lng:.6f}",
+        }
+
+    monkeypatch.setattr(wa_router, "reverse_geocode", fake_reverse)
+    monkeypatch.setattr(main_mod, "reverse_geocode", fake_reverse)
+
+    original_client = ai_service.client
+    ai_service.client = None
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            # 1. Endpoint público /api/geo/reverse para o botão GPS do carrinho
+            geo_res = await client.get("/api/geo/reverse", params={"lat": -15.6014, "lng": -56.0979})
+            assert geo_res.status_code == 200
+            geo_data = geo_res.json()
+            assert geo_data["road"] == "Av. Marechal Rondon"
+            assert geo_data["neighborhood"] == "Jd. Bela Vista"
+            assert "google.com/maps?q=-15.601400,-56.097900" in geo_data["maps_url"]
+
+            # 2. Webhook Evolution API recebendo pino de localização
+            evo_loc = await client.post(
+                "/api/whatsapp/webhook/evolution/loja-a",
+                json={
+                    "event": "messages.upsert",
+                    "data": {
+                        "key": {"remoteJid": "5565999112233@s.whatsapp.net", "fromMe": False},
+                        "pushName": "Pedro",
+                        "message": {
+                            "locationMessage": {
+                                "degreesLatitude": -15.6014,
+                                "degreesLongitude": -56.0979,
+                            }
+                        },
+                    },
+                },
+            )
+            assert evo_loc.status_code == 200
+            assert evo_loc.json()["handled"] is True
+            assert "Av. Marechal Rondon" in evo_loc.json()["reply"] or evo_loc.json()["conversation_id"] > 0
+
+            # 3. Simulador com event_type='location'
+            login = await client.post(
+                "/api/auth/login",
+                data={"username": "donoa@test.com", "password": "dono123"},
+            )
+            token = login.json()["access_token"]
+            sim_loc = await client.post(
+                "/api/companies/loja-a/whatsapp/simulate",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "customer_phone": "5565999112233",
+                    "customer_name": "Pedro",
+                    "event_type": "location",
+                    "latitude": -15.6014,
+                    "longitude": -56.0979,
+                },
+            )
+            assert sim_loc.status_code == 200
+            assert sim_loc.json()["handled"] is True
+    finally:
+        ai_service.client = original_client

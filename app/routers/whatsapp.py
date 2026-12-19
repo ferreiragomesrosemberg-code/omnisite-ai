@@ -19,6 +19,7 @@ from app.schemas import (
     WhatsAppSimulateRequest,
 )
 from app.services.ai_service import ai_service, build_company_context, fetch_top_selling_items
+from app.services.geo_service import reverse_geocode, format_location_message
 from app.services.whatsapp_service import normalize_phone, whatsapp_service
 
 router = APIRouter(tags=["WhatsApp IA"])
@@ -536,17 +537,23 @@ async def simulate_whatsapp_message(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Simula mensagem de texto ou ligação recebida no WhatsApp para testes e demonstrações."""
+    """Simula mensagem de texto, ligação ou localização GPS recebida no WhatsApp para testes."""
     company = await _get_company_or_404(db, slug)
     _check_company_access(current_user, company)
+
+    event_type = payload.event_type or "text"
+    msg_text = payload.message
+    if event_type == "location" and payload.latitude is not None and payload.longitude is not None:
+        geo = await reverse_geocode(payload.latitude, payload.longitude)
+        msg_text = format_location_message(geo)
 
     return await process_incoming_whatsapp_event(
         db=db,
         company=company,
         customer_phone=payload.customer_phone,
         customer_name=payload.customer_name,
-        message_text=payload.message,
-        event_type=payload.event_type or "text",
+        message_text=msg_text,
+        event_type=event_type,
         enforce_enabled=False,
     )
 
@@ -646,6 +653,27 @@ async def evolution_webhook(
 
     push_name = str(data.get("pushName") or "")
 
+    # Mensagem de localização GPS (pino do WhatsApp)
+    loc_msg = message_obj.get("locationMessage") or message_obj.get("liveLocationMessage")
+    if isinstance(loc_msg, dict) and loc_msg.get("degreesLatitude") is not None and loc_msg.get("degreesLongitude") is not None:
+        lat = float(loc_msg["degreesLatitude"])
+        lng = float(loc_msg["degreesLongitude"])
+        geo = await reverse_geocode(lat, lng)
+        loc_text = format_location_message(
+            geo,
+            label_name=loc_msg.get("name"),
+            label_address=loc_msg.get("address"),
+        )
+        return await process_incoming_whatsapp_event(
+            db=db,
+            company=company,
+            customer_phone=remote_jid,
+            customer_name=push_name,
+            message_text=loc_text,
+            event_type="location",
+            enforce_enabled=True,
+        )
+
     # Mensagem de áudio (PTT / voice note)
     if "audioMessage" in message_obj:
         audio_bytes, mime_type = await whatsapp_service.download_evolution_audio(company, data)
@@ -723,6 +751,27 @@ async def cloud_api_webhook(
                             customer_name=contact_name,
                             message_text=text_body,
                             event_type="text",
+                            enforce_enabled=True,
+                        )
+                        results.append(res)
+                elif msg_type == "location":
+                    loc_obj = msg.get("location") or {}
+                    if loc_obj.get("latitude") is not None and loc_obj.get("longitude") is not None:
+                        lat = float(loc_obj["latitude"])
+                        lng = float(loc_obj["longitude"])
+                        geo = await reverse_geocode(lat, lng)
+                        loc_text = format_location_message(
+                            geo,
+                            label_name=loc_obj.get("name"),
+                            label_address=loc_obj.get("address"),
+                        )
+                        res = await process_incoming_whatsapp_event(
+                            db=db,
+                            company=company,
+                            customer_phone=sender_phone,
+                            customer_name=contact_name,
+                            message_text=loc_text,
+                            event_type="location",
                             enforce_enabled=True,
                         )
                         results.append(res)
