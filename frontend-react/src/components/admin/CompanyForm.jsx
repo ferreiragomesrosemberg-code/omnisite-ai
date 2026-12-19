@@ -1,4 +1,4 @@
-import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2, Copy, Layers, X } from "lucide-react";
+import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2, Copy, Layers, X, Store, Truck } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 
 export default function CompanyForm({
@@ -96,6 +96,28 @@ export default function CompanyForm({
       updated[serviceIndex] = { ...updated[serviceIndex], options: opts };
       return { ...prev, services: updated };
     });
+  }
+
+  function addDeliveryZone() {
+    setForm((prev) => ({
+      ...prev,
+      delivery_zones: [...(prev.delivery_zones || []), { name: "", fee: "" }],
+    }));
+  }
+
+  function updateDeliveryZone(zoneIndex, key, value) {
+    setForm((prev) => {
+      const zones = [...(prev.delivery_zones || [])];
+      zones[zoneIndex] = { ...zones[zoneIndex], [key]: value };
+      return { ...prev, delivery_zones: zones };
+    });
+  }
+
+  function removeDeliveryZone(zoneIndex) {
+    setForm((prev) => ({
+      ...prev,
+      delivery_zones: (prev.delivery_zones || []).filter((_, i) => i !== zoneIndex),
+    }));
   }
 
   // Garante que o formulário envie usando os headers já autenticados (import utilizado no pai)
@@ -331,6 +353,128 @@ export default function CompanyForm({
             className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
           />
         </div>
+      </div>
+
+      {/* Status da Loja e Taxas de Entrega */}
+      <div className="p-6 md:p-8 border-b border-slate-200 bg-emerald-50/30 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-bold uppercase text-slate-700 flex items-center gap-2">
+              <Store className="w-4 h-4 text-emerald-600" /> Status da Loja & Taxas de Entrega
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Controle se a loja está aceitando pedidos (no site e no WhatsApp IA) e configure o frete.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setForm((prev) => ({ ...prev, is_open: prev.is_open === false }))}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer shadow-xs ${
+              form.is_open === false
+                ? "bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200"
+                : "bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700"
+            }`}
+          >
+            {form.is_open === false ? "🔴 Loja FECHADA (Pausada)" : "🟢 Loja ABERTA (Recebendo Pedidos)"}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
+              Aviso quando estiver fechada (Opcional)
+            </label>
+            <input
+              type="text"
+              placeholder="Ex: Estamos fechados agora! Abrimos hoje às 18h."
+              value={form.closed_message || ""}
+              onChange={(e) => setForm({ ...form, closed_message: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2 flex items-center gap-1.5">
+              <Truck className="w-3.5 h-3.5 text-slate-500" /> Taxa de Entrega (Opcional)
+            </label>
+            <select
+              value={form.delivery_fee_mode || "none"}
+              onChange={(e) => setForm({ ...form, delivery_fee_mode: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+            >
+              <option value="none">Sem taxa cadastrada (ou a combinar)</option>
+              <option value="fixed">Taxa fixa única para entrega</option>
+              <option value="neighborhood">Taxa por bairro (tabela de bairros)</option>
+            </select>
+          </div>
+        </div>
+
+        {form.delivery_fee_mode === "fixed" && (
+          <div className="max-w-sm">
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
+              Valor da Taxa Fixa de Entrega
+            </label>
+            <input
+              type="text"
+              placeholder="Ex: R$ 6,00"
+              value={form.delivery_fee_fixed || ""}
+              onChange={(e) => setForm({ ...form, delivery_fee_fixed: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
+            />
+          </div>
+        )}
+
+        {form.delivery_fee_mode === "neighborhood" && (
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase text-slate-600">
+                Bairros Atendidos e Taxa de Entrega
+              </span>
+              <button
+                type="button"
+                onClick={addDeliveryZone}
+                className="text-xs bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Adicionar Bairro
+              </button>
+            </div>
+
+            {(form.delivery_zones || []).length === 0 ? (
+              <p className="text-xs text-slate-400">
+                Nenhum bairro cadastrado ainda. Clique em "Adicionar Bairro" para definir os valores (ex: Centro — R$ 5,00).
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {(form.delivery_zones || []).map((zone, zIdx) => (
+                  <div key={zIdx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                    <input
+                      type="text"
+                      placeholder="Nome do bairro (ex: Centro)"
+                      value={zone.name}
+                      onChange={(e) => updateDeliveryZone(zIdx, "name", e.target.value)}
+                      className="sm:col-span-7 px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Taxa (ex: R$ 5,00 ou Grátis)"
+                      value={zone.fee}
+                      onChange={(e) => updateDeliveryZone(zIdx, "fee", e.target.value)}
+                      className="sm:col-span-4 px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeDeliveryZone(zIdx)}
+                      title="Remover bairro"
+                      className="sm:col-span-1 text-slate-400 hover:text-rose-600 flex items-center justify-center py-1 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Regras da IA */}

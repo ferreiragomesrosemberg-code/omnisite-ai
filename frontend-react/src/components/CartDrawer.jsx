@@ -42,49 +42,104 @@ export function formatDisplayPrice(priceStr) {
   return raw;
 }
 
-export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyName, phone, orderChannel = "both", themeBg, themeBgStyle = {} }) {
+export default function CartDrawer({
+  cart,
+  onUpdateQty,
+  onClear,
+  slug,
+  companyName,
+  phone,
+  orderChannel = "both",
+  storeOpen = true,
+  closedMessage = "",
+  deliveryFeeMode = "none",
+  deliveryFeeFixed = "",
+  deliveryZones = [],
+  themeBg,
+  themeBgStyle = {},
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [deliveryType, setDeliveryType] = useState("Entrega");
+  const [selectedZoneName, setSelectedZoneName] = useState("");
   const [address, setAddress] = useState("");
   const [payment, setPayment] = useState("Pix");
   const [submitting, setSubmitting] = useState(false);
   const [lastOrderMsg, setLastOrderMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const validZones = Array.isArray(deliveryZones)
+    ? deliveryZones.filter((z) => z && z.name && z.name.trim())
+    : [];
+  const selectedZone = validZones.find((z) => z.name === selectedZoneName) || null;
 
   const totalItems = cart.reduce((acc, item) => acc + item.qty, 0);
-  const totalValue = cart.reduce((acc, item) => acc + parsePrice(item.price) * item.qty, 0);
+  const subtotalValue = cart.reduce((acc, item) => acc + parsePrice(item.price) * item.qty, 0);
+
+  let deliveryFeeValue = 0;
+  let deliveryFeeLabel = "";
+  if (deliveryType === "Entrega") {
+    if (deliveryFeeMode === "fixed" && deliveryFeeFixed) {
+      deliveryFeeValue = parsePrice(deliveryFeeFixed);
+      deliveryFeeLabel = deliveryFeeValue > 0 ? formatBRL(deliveryFeeValue) : formatDisplayPrice(deliveryFeeFixed);
+    } else if (deliveryFeeMode === "neighborhood" && selectedZone) {
+      deliveryFeeValue = parsePrice(selectedZone.fee);
+      deliveryFeeLabel = deliveryFeeValue > 0 ? formatBRL(deliveryFeeValue) : (selectedZone.fee || "Grátis");
+    }
+  }
+  const totalValue = subtotalValue + deliveryFeeValue;
 
   if (totalItems === 0 && !isOpen) return null;
 
   async function handleCheckout(e) {
     e.preventDefault();
+    if (!storeOpen) {
+      setErrorMsg(closedMessage || "Esta loja está fechada para pedidos no momento.");
+      return;
+    }
     setSubmitting(true);
     setLastOrderMsg("");
+    setErrorMsg("");
 
     const itemsLines = cart
       .map((i) => `• ${i.qty}x ${i.title}${i.price ? ` (${formatDisplayPrice(i.price)})` : ""}`)
       .join("\n");
+    const itemsWithFee =
+      deliveryType === "Entrega" && deliveryFeeLabel
+        ? `${itemsLines}\n• Taxa de entrega${selectedZone ? ` (${selectedZone.name})` : ""}: ${deliveryFeeLabel}`
+        : itemsLines;
+    const finalAddress =
+      deliveryType === "Entrega"
+        ? selectedZone
+          ? `${address.trim()} — Bairro: ${selectedZone.name}`
+          : address.trim()
+        : "";
     const totalFormatted = totalValue > 0 ? formatBRL(totalValue) : "A combinar";
 
     // 1. Salva no banco / Painel ao Vivo se o canal for 'live' ou 'both'
     let orderId = "";
     if (orderChannel === "live" || orderChannel === "both") {
       try {
-        const res = await fetch(`${API_BASE_URL}/companies/${slug}/orders`, {
+        const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(slug)}/orders`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             customer_name: customerName.trim(),
             delivery_type: deliveryType,
-            address: deliveryType === "Entrega" ? address.trim() : "",
+            address: finalAddress,
             payment_method: payment,
-            items_text: itemsLines,
+            items_text: itemsWithFee,
             total_display: totalFormatted,
           }),
         });
         if (res.ok) {
           const saved = await res.json();
           orderId = `#${saved.id}`;
+        } else {
+          const errData = await res.json().catch(() => ({}));
+          setErrorMsg(errData.detail || "Não foi possível enviar o pedido agora.");
+          setSubmitting(false);
+          return;
         }
       } catch (err) {
         console.error("Erro ao registrar pedido no painel:", err);
@@ -99,11 +154,11 @@ export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyNa
         `👤 *Cliente:* ${customerName}`,
         ``,
         `*Itens:*`,
-        itemsLines,
+        itemsWithFee,
         ``,
         totalValue > 0 ? `💰 *Total estimado:* ${totalFormatted}` : "",
         `🚚 *Tipo:* ${deliveryType}`,
-        deliveryType === "Entrega" && address ? `📍 *Endereço:* ${address}` : "",
+        finalAddress ? `📍 *Endereço:* ${finalAddress}` : "",
         `💳 *Pagamento:* ${payment}`,
       ]
         .filter(Boolean)
@@ -183,21 +238,34 @@ export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyNa
                       </div>
                     ))}
 
-                    <div className="flex items-center justify-between pt-2">
-                      <button
-                        type="button"
-                        onClick={onClear}
-                        className="text-xs text-rose-600 hover:underline flex items-center gap-1 font-semibold"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" /> Limpar carrinho
-                      </button>
+                    <div className="pt-2 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={onClear}
+                          className="text-xs text-rose-600 hover:underline flex items-center gap-1 font-semibold"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Limpar carrinho
+                        </button>
+                        {subtotalValue > 0 && deliveryFeeValue > 0 && (
+                          <p className="text-xs text-slate-500">
+                            Subtotal: {formatBRL(subtotalValue)} + Entrega: {formatBRL(deliveryFeeValue)}
+                          </p>
+                        )}
+                      </div>
                       {totalValue > 0 && (
-                        <p className="text-base font-extrabold text-slate-900">
+                        <p className="text-base font-extrabold text-slate-900 text-right">
                           Total: {formatBRL(totalValue)}
                         </p>
                       )}
                     </div>
                   </div>
+
+                  {errorMsg && (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                      {errorMsg}
+                    </div>
+                  )}
 
                   <form id="checkout-form" onSubmit={handleCheckout} className="space-y-3 pt-4 border-t border-slate-200">
                     <h4 className="text-xs font-bold uppercase text-slate-500">Dados para Finalizar</h4>
@@ -216,7 +284,7 @@ export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyNa
                         className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white outline-none"
                       >
                         <option value="Entrega">Entrega (Delivery)</option>
-                        <option value="Retirada">Retirar no Local</option>
+                        <option value="Retirada">Retirar no Local (Grátis)</option>
                       </select>
                       <select
                         value={payment}
@@ -228,11 +296,35 @@ export default function CartDrawer({ cart, onUpdateQty, onClear, slug, companyNa
                         <option value="Dinheiro">Dinheiro</option>
                       </select>
                     </div>
+                    {deliveryType === "Entrega" && deliveryFeeMode === "neighborhood" && validZones.length > 0 && (
+                      <select
+                        required
+                        value={selectedZoneName}
+                        onChange={(e) => setSelectedZoneName(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+                      >
+                        <option value="">Selecione seu bairro...</option>
+                        {validZones.map((z) => (
+                          <option key={z.name} value={z.name}>
+                            {z.name} — {z.fee ? formatDisplayPrice(z.fee) : "Grátis"}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {deliveryType === "Entrega" && deliveryFeeMode === "fixed" && deliveryFeeLabel && (
+                      <p className="text-xs text-slate-600 bg-slate-100 px-3 py-2 rounded-lg font-medium">
+                        🚚 Taxa fixa de entrega: <strong>{deliveryFeeLabel}</strong>
+                      </p>
+                    )}
                     {deliveryType === "Entrega" && (
                       <input
                         type="text"
                         required
-                        placeholder="Rua, número e bairro para entrega"
+                        placeholder={
+                          deliveryFeeMode === "neighborhood" && validZones.length > 0
+                            ? "Rua, número e ponto de referência"
+                            : "Rua, número e bairro para entrega"
+                        }
                         value={address}
                         onChange={(e) => setAddress(e.target.value)}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none"

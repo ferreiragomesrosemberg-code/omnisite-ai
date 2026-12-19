@@ -26,6 +26,11 @@ const EMPTY_COMPANY = {
   instagram_url: "",
   maps_url: "",
   order_channel: "both",
+  is_open: true,
+  closed_message: "",
+  delivery_fee_mode: "none",
+  delivery_fee_fixed: "",
+  delivery_zones: [],
   ai_prompt_context: "",
   services: [{ title: "", category: "", price: "", options: [], image_url: "", description: "", is_available: true }],
 };
@@ -95,6 +100,16 @@ export default function Admin() {
       instagram_url: c.instagram_url || "",
       maps_url: c.maps_url || "",
       order_channel: c.order_channel || "both",
+      is_open: c.is_open !== false,
+      closed_message: c.closed_message || "",
+      delivery_fee_mode: c.delivery_fee_mode || "none",
+      delivery_fee_fixed: c.delivery_fee_fixed || "",
+      delivery_zones: Array.isArray(c.delivery_zones)
+        ? c.delivery_zones.map((z) => ({
+            name: z.name || "",
+            fee: z.fee || "",
+          }))
+        : [],
       ai_prompt_context: c.ai_prompt_context || "",
       services: c.services?.length
         ? c.services.map((s) => ({
@@ -128,6 +143,7 @@ export default function Admin() {
 
     const payload = {
       ...form,
+      delivery_zones: (form.delivery_zones || []).filter((z) => (z.name || "").trim() !== ""),
       services: form.services
         .filter((s) => s.title.trim() !== "")
         .map((s) => ({

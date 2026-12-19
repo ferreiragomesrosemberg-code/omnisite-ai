@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock } from "lucide-react";
+import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock, Power } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 import { parsePrice, formatBRL } from "../CartDrawer";
 
@@ -82,6 +82,8 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
   const [orders, setOrders] = useState([]);
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [autoPrint, setAutoPrint] = useState(false);
+  const [isStoreOpen, setIsStoreOpen] = useState(true);
+  const [togglingOpen, setTogglingOpen] = useState(false);
   const lastOrderIdRef = useRef(null);
 
   useEffect(() => {
@@ -90,9 +92,38 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
     }
   }, [companies, selectedSlug]);
 
+  useEffect(() => {
+    if (!selectedSlug) return;
+    fetch(`${API_BASE_URL}/companies/${encodeURIComponent(selectedSlug)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setIsStoreOpen(data.is_open !== false);
+      })
+      .catch(() => {});
+  }, [selectedSlug]);
+
+  async function toggleStoreOpen() {
+    if (!selectedSlug || togglingOpen) return;
+    setTogglingOpen(true);
+    try {
+      const nextState = !isStoreOpen;
+      const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(selectedSlug)}`, {
+        method: "PUT",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ is_open: nextState }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setIsStoreOpen(updated.is_open !== false);
+      }
+    } finally {
+      setTogglingOpen(false);
+    }
+  }
+
   async function fetchOrders(checkAlert = false) {
     if (!selectedSlug) return;
-    const res = await fetch(`${API_BASE_URL}/companies/${selectedSlug}/orders`, {
+    const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(selectedSlug)}/orders`, {
       headers: getAuthHeaders(),
     });
     if (!res.ok) return;
@@ -202,6 +233,20 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
               ))}
             </select>
           )}
+
+          <button
+            onClick={toggleStoreOpen}
+            disabled={togglingOpen}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer border ${
+              isStoreOpen
+                ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-xs"
+                : "bg-rose-100 hover:bg-rose-200 text-rose-800 border-rose-300"
+            }`}
+            title="Abre ou fecha a loja imediatamente no site e no WhatsApp IA"
+          >
+            <Power className="w-4 h-4" />
+            {isStoreOpen ? "Loja ABERTA" : "Loja FECHADA"}
+          </button>
 
           <button
             onClick={enableAlerts}

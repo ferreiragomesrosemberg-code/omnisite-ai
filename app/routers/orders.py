@@ -24,6 +24,13 @@ async def create_order(
     if not company:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
 
+    if company.is_open is False:
+        msg = (company.closed_message or "").strip() or (
+            f"Estamos fechados para pedidos no momento."
+            + (f" Horário: {company.hours}." if company.hours else "")
+        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
+
     new_order = Order(
         company_id=company.id,
         customer_name=payload.customer_name,

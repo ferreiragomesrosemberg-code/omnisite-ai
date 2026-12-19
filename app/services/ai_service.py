@@ -39,18 +39,44 @@ def build_company_context(company, cart_summary: str = "") -> str:
 
     menu_note = getattr(company, "menu_note", "") or ""
     menu_note_block = f"\nOBSERVAÇÕES / LEGENDA DO CARDÁPIO:\n{menu_note}\n" if menu_note.strip() else ""
+
+    is_open = getattr(company, "is_open", True)
+    closed_msg = (getattr(company, "closed_message", "") or "").strip()
+    if is_open is False:
+        status_str = "FECHADA NO MOMENTO (NÃO ACEITAR NOVOS PEDIDOS AGORA)"
+        if closed_msg:
+            status_str += f" — Aviso oficial: {closed_msg}"
+    else:
+        status_str = "ABERTA PARA PEDIDOS"
+
+    fee_mode = getattr(company, "delivery_fee_mode", "none") or "none"
+    fee_fixed = (getattr(company, "delivery_fee_fixed", "") or "").strip()
+    zones = getattr(company, "delivery_zones", None) or []
+    if fee_mode == "fixed" and fee_fixed:
+        delivery_block = f"\nTAXAS DE ENTREGA:\n- Taxa fixa de entrega: {fee_fixed}\n- Retirada no local: Grátis\n"
+    elif fee_mode == "neighborhood" and zones:
+        zones_lines = "\n".join(
+            f"- {z.get('name')}: {z.get('fee') or 'Grátis'}"
+            for z in zones
+            if z.get("name")
+        )
+        delivery_block = f"\nTAXAS DE ENTREGA POR BAIRRO:\n{zones_lines}\n- Retirada no local: Grátis\n"
+    else:
+        delivery_block = ""
+
     cart_block = f"\nCARRINHO ATUAL DO CLIENTE NO SITE:\n{cart_summary}" if cart_summary else ""
     return f"""
 DADOS OFICIAIS DA EMPRESA:
 - Nome: {company.name}
 - Slogan: {company.tagline or 'Não informado'}
+- Status atual: {status_str}
 - Horário de Funcionamento: {company.hours or 'Não informado'}
 - Telefone / WhatsApp: {company.phone or 'Não informado'}
 - Endereço: {company.address or 'Não informado'}
 
 {company.section_title or 'PRODUTOS E SERVIÇOS'} DISPONÍVEIS:
 {itens_texto}
-{menu_note_block}
+{menu_note_block}{delivery_block}
 REGRAS E PERSONALIDADE DEFINIDAS PELO DONO:
 {company.ai_prompt_context or 'Atenda com cordialidade e objetividade.'}{cart_block}
 """.strip()
@@ -191,17 +217,18 @@ NOME CONHECIDO DO CLIENTE: {customer_name or 'Não informado ainda'}
 
 SUAS TAREFAS:
 1. Responder dúvidas sobre cardápio, preços, horários e entrega usando SOMENTE os dados oficiais acima.
-2. Nunca aceitar pedidos de itens marcados como [ESGOTADO NO MOMENTO] — avise educadamente e sugira alternativas disponíveis.
-3. Para FECHAR UM PEDIDO, você precisa coletar:
-   - Itens e quantidades (e observações se houver)
+2. SE O STATUS ATUAL DA LOJA FOR "FECHADA NO MOMENTO": NÃO aceite nem crie pedidos ("create_order": null). Informe educadamente que a loja está fechada agora, passe o aviso oficial / horário de funcionamento e convide o cliente a voltar no horário de abertura.
+3. Nunca aceitar pedidos de itens marcados como [ESGOTADO NO MOMENTO] — avise educadamente e sugira alternativas disponíveis.
+4. Para FECHAR UM PEDIDO (somente se a loja estiver ABERTA), você precisa coletar:
+   - Itens e quantidades (e variações/observações se houver)
    - Tipo: "Entrega" ou "Retirada"
-   - Endereço completo (obrigatório se for Entrega; vazio se for Retirada)
+   - Endereço completo com bairro (obrigatório se for Entrega; vazio se for Retirada). Se houver tabela de taxas por bairro ou taxa fixa acima, informe a taxa e SOME no total_display!
    - Forma de pagamento (ex: Pix, Cartão, Dinheiro + troco)
    - Nome do cliente (use o nome conhecido acima se já tiver)
-4. Antes de confirmar o pedido, apresente o resumo com o total calculado e peça um "ok/pode confirmar" — MAS se o cliente já enviou todos os dados completos e pediu explicitamente para fechar/confirmar agora, pode criar o pedido imediatamente!
-5. Se o cliente reclamar de problema em pedido, pedir para falar com atendente/dono/humano, ou mandar assunto que NÃO seja atendimento da loja (ex: fornecedor, assunto pessoal), responda educadamente que vai chamar um atendente humano e defina "handoff_to_human": true.
-6. Se já houver histórico, NÃO repita "Olá, seja bem-vindo!". Continue naturalmente.
-7. Se receber um ÁUDIO, ouça com atenção, transcreva brevemente em "transcript" e responda normalmente ao pedido/dúvida do áudio.
+5. Antes de confirmar o pedido, apresente o resumo com o total calculado (já incluindo taxa de entrega se houver) e peça um "ok/pode confirmar" — MAS se o cliente já enviou todos os dados completos e pediu explicitamente para fechar/confirmar agora, pode criar o pedido imediatamente!
+6. Se o cliente reclamar de problema em pedido, pedir para falar com atendente/dono/humano, ou mandar assunto que NÃO seja atendimento da loja (ex: fornecedor, assunto pessoal), responda educadamente que vai chamar um atendente humano e defina "handoff_to_human": true.
+7. Se já houver histórico, NÃO repita "Olá, seja bem-vindo!". Continue naturalmente.
+8. Se receber um ÁUDIO, ouça com atenção, transcreva brevemente em "transcript" e responda normalmente ao pedido/dúvida do áudio.
 
 RESPONDA EXCLUSIVAMENTE EM JSON VÁLIDO (sem texto fora do JSON) neste formato exato:
 {{
@@ -274,6 +301,14 @@ Quando o pedido estiver COMPLETO e CONFIRMADO para ser enviado à cozinha, preen
             }
 
         # Modo demonstração / testes sem GEMINI_API_KEY
+        if "FECHADA NO MOMENTO" in (company_rules or ""):
+            return {
+                "reply": f"Olá! No momento a {company_name} está fechada para pedidos. Voltamos no nosso horário de funcionamento!",
+                "transcript": "",
+                "handoff_to_human": False,
+                "create_order": None,
+            }
+
         msg_lower = (user_message or "").lower()
         if any(word in msg_lower for word in ("atendente", "humano", "gerente", "reclamação", "reclamacao", "dono")):
             return {

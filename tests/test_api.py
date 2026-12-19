@@ -452,3 +452,103 @@ async def test_service_options_and_menu_note():
         assert "Simples (R$ 15,00) - Mandioca e farofa" in ctx
         assert "Completo (R$ 26,00) - Arroz, farofa, vinagrete e mandioca" in ctx
         assert "Coca-Cola Lata (Preço: R$ 6,00)" in ctx
+
+
+@pytest.mark.asyncio
+async def test_store_open_closed_and_delivery_zones():
+    from app.services.ai_service import ai_service, build_company_context
+    from types import SimpleNamespace
+
+    original_client = ai_service.client
+    ai_service.client = None
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            login = await client.post(
+                "/api/auth/login",
+                data={"username": "donoa@test.com", "password": "dono123"},
+            )
+            token = login.json()["access_token"]
+
+            # 1. Fecha a loja e configura taxa de entrega por bairro
+            upd = await client.put(
+                "/api/companies/loja-a",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "is_open": False,
+                    "closed_message": "Abrimos hoje às 18h!",
+                    "delivery_fee_mode": "neighborhood",
+                    "delivery_zones": [
+                        {"name": "Centro", "fee": "R$ 5,00"},
+                        {"name": "CPA", "fee": "R$ 8,00"},
+                    ],
+                },
+            )
+            assert upd.status_code == 200
+            body = upd.json()
+            assert body["is_open"] is False
+            assert body["closed_message"] == "Abrimos hoje às 18h!"
+            assert body["delivery_fee_mode"] == "neighborhood"
+            assert len(body["delivery_zones"]) == 2
+
+            # 2. Pedido no site deve ser bloqueado enquanto fechada
+            blocked_web = await client.post(
+                "/api/companies/loja-a/orders",
+                json={
+                    "customer_name": "Carlos",
+                    "delivery_type": "Entrega",
+                    "address": "Rua 1",
+                    "payment_method": "Pix",
+                    "items_text": "• 1x Espeto",
+                    "total_display": "R$ 20,00",
+                },
+            )
+            assert blocked_web.status_code == 400
+            assert "18h" in blocked_web.json()["detail"]
+
+            # 3. Pedido no WhatsApp IA também NÃO deve ser criado enquanto fechada
+            blocked_wa = await client.post(
+                "/api/companies/loja-a/whatsapp/simulate",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "customer_phone": "5565988881111",
+                    "customer_name": "Carlos",
+                    "message": "Quero pedir 2 espetos agora!",
+                },
+            )
+            assert blocked_wa.status_code == 200
+            assert blocked_wa.json()["created_order"] is None
+            assert "fechada" in blocked_wa.json()["reply"].lower()
+
+            # 4. Contexto da IA deve conter status fechado e tabela de bairros
+            fake_company = SimpleNamespace(
+                name=body["name"],
+                tagline="",
+                hours="18h às 23h",
+                phone="",
+                address="",
+                section_title="Cardápio",
+                menu_note="",
+                is_open=body["is_open"],
+                closed_message=body["closed_message"],
+                delivery_fee_mode=body["delivery_fee_mode"],
+                delivery_fee_fixed="",
+                delivery_zones=body["delivery_zones"],
+                ai_prompt_context="",
+                services=[],
+            )
+            ctx = build_company_context(fake_company)
+            assert "FECHADA NO MOMENTO" in ctx
+            assert "Centro: R$ 5,00" in ctx
+            assert "CPA: R$ 8,00" in ctx
+
+            # 5. Reabre a loja e pedido volta a funcionar
+            reopen = await client.put(
+                "/api/companies/loja-a",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"is_open": True},
+            )
+            assert reopen.status_code == 200
+            assert reopen.json()["is_open"] is True
+    finally:
+        ai_service.client = original_client

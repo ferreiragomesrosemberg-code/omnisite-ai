@@ -233,6 +233,16 @@ export default function Storefront() {
               </div>
             )}
 
+            {company.is_open === false && (
+              <div className="bg-rose-600 text-white px-4 py-3 text-center text-xs sm:text-sm font-bold shadow-xs">
+                🔴 Fechado no momento —{" "}
+                {(company.closed_message || "").trim() ||
+                  (company.hours
+                    ? `Nosso horário: ${company.hours}`
+                    : "Voltamos em breve para receber novos pedidos!")}
+              </div>
+            )}
+
             <section className="max-w-6xl mx-auto px-4 py-12 text-center">
               <h1 className="text-4xl md:text-6xl font-extrabold text-slate-900 mb-4 tracking-tight">
                 {company.name}
@@ -267,6 +277,20 @@ export default function Storefront() {
                   <Clock className="w-5 h-5 text-slate-400 mx-auto mb-2" />
                   <h4 className="text-xs uppercase font-bold text-slate-400">Horário de Funcionamento</h4>
                   <p className="text-sm font-semibold text-slate-800 mt-1">{company.hours || "Consulte"}</p>
+                  <span
+                    className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                      company.is_open === false
+                        ? "bg-rose-50 text-rose-700"
+                        : "bg-emerald-50 text-emerald-700"
+                    }`}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        company.is_open === false ? "bg-rose-500" : "bg-emerald-500"
+                      }`}
+                    />
+                    {company.is_open === false ? "Fechado agora" : "Aberto agora"}
+                  </span>
                 </div>
                 <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-sm">
                   <Phone className="w-5 h-5 text-slate-400 mx-auto mb-2" />
@@ -361,6 +385,7 @@ export default function Storefront() {
                             themeBadgeStyle={theme.badgeStyle}
                             qty={cartItem ? cartItem.qty : 0}
                             cart={cart}
+                            storeClosed={company.is_open === false}
                             onUpdateQty={handleUpdateQty}
                           />
                         );
@@ -384,6 +409,11 @@ export default function Storefront() {
             companyName={company.name}
             phone={company.phone}
             orderChannel={company.order_channel || "both"}
+            storeOpen={company.is_open !== false}
+            closedMessage={company.closed_message || ""}
+            deliveryFeeMode={company.delivery_fee_mode || "none"}
+            deliveryFeeFixed={company.delivery_fee_fixed || ""}
+            deliveryZones={company.delivery_zones || []}
             themeBg={theme.bg}
             themeBgStyle={theme.bgStyle}
           />

@@ -7,6 +7,10 @@ class ServiceOptionSchema(BaseModel):
     price: str = ""
     description: str = ""
 
+class DeliveryZoneSchema(BaseModel):
+    name: str
+    fee: str = ""
+
 class ServiceSchema(BaseModel):
     id: int
     title: str
@@ -39,6 +43,11 @@ class CompanySchema(BaseModel):
     instagram_url: str = ""
     maps_url: str = ""
     order_channel: str = "both"
+    is_open: bool = True
+    closed_message: str = ""
+    delivery_fee_mode: str = "none"
+    delivery_fee_fixed: str = ""
+    delivery_zones: List[DeliveryZoneSchema] = []
     services: List[ServiceSchema] = []
 
     class Config:
@@ -86,6 +95,11 @@ class CompanyCreate(BaseModel):
     instagram_url: str = ""
     maps_url: str = ""
     order_channel: str = "both"
+    is_open: bool = True
+    closed_message: str = ""
+    delivery_fee_mode: str = "none"
+    delivery_fee_fixed: str = ""
+    delivery_zones: List[DeliveryZoneSchema] = []
     ai_prompt_context: str = ""
     services: List[ServiceCreate] = []
 
@@ -106,6 +120,11 @@ class CompanyUpdate(BaseModel):
     instagram_url: Optional[str] = None
     maps_url: Optional[str] = None
     order_channel: Optional[str] = None
+    is_open: Optional[bool] = None
+    closed_message: Optional[str] = None
+    delivery_fee_mode: Optional[str] = None
+    delivery_fee_fixed: Optional[str] = None
+    delivery_zones: Optional[List[DeliveryZoneSchema]] = None
     ai_prompt_context: Optional[str] = None
     services: Optional[List[ServiceCreate]] = None
 

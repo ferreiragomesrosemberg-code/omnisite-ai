@@ -206,9 +206,9 @@ async def process_incoming_whatsapp_event(
     reply_text = ai_result.get("reply") or ""
     created_order_out = None
 
-    # 6. Se a IA confirmou um pedido completo, cria na tabela Order automaticamente!
+    # 6. Se a IA confirmou um pedido completo e a loja estiver ABERTA, cria na tabela Order automaticamente!
     order_data = ai_result.get("create_order")
-    if isinstance(order_data, dict) and order_data.get("items_text"):
+    if company.is_open is not False and isinstance(order_data, dict) and order_data.get("items_text"):
         new_order = Order(
             company_id=company.id,
             customer_name=str(order_data.get("customer_name") or conv.customer_name or "Cliente WhatsApp")[:100],

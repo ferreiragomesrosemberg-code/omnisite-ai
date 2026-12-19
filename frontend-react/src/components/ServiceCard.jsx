@@ -21,9 +21,11 @@ export default function ServiceCard({
   themeBadgeStyle = {},
   qty = 0,
   cart = [],
+  storeClosed = false,
   onUpdateQty,
 }) {
   const isAvailable = service.is_available !== false;
+  const canOrder = isAvailable && !storeClosed;
   const options = Array.isArray(service.options)
     ? service.options.filter((o) => o && o.name && o.name.trim())
     : [];
@@ -106,7 +108,7 @@ export default function ServiceCard({
                     )}
                   </div>
 
-                  {isAvailable && (
+                  {canOrder && (
                     <div className="shrink-0">
                       {optQty === 0 ? (
                         <button
@@ -144,23 +146,23 @@ export default function ServiceCard({
               );
             })}
 
-            {!isAvailable && (
+            {!canOrder && (
               <button
                 type="button"
                 disabled
                 className="w-full py-2.5 rounded-xl bg-slate-200 text-slate-500 text-xs font-bold cursor-not-allowed mt-2"
               >
-                Indisponível no momento
+                {!isAvailable ? "Indisponível no momento" : "Loja fechada no momento"}
               </button>
             )}
           </div>
-        ) : !isAvailable ? (
+        ) : !canOrder ? (
           <button
             type="button"
             disabled
             className="w-full py-2.5 rounded-xl bg-slate-200 text-slate-500 text-xs font-bold cursor-not-allowed"
           >
-            Indisponível no momento
+            {!isAvailable ? "Indisponível no momento" : "Loja fechada no momento"}
           </button>
         ) : qty === 0 ? (
           <button

@@ -24,6 +24,18 @@ def _serialize_options(options) -> str:
     ]
     return json.dumps(cleaned, ensure_ascii=False)
 
+
+def _serialize_delivery_zones(zones) -> str:
+    cleaned = [
+        {
+            "name": z.name.strip(),
+            "fee": (z.fee or "").strip(),
+        }
+        for z in (zones or [])
+        if z.name and z.name.strip()
+    ]
+    return json.dumps(cleaned, ensure_ascii=False)
+
 @router.get("/", response_model=List[CompanySchema])
 async def list_companies(db: AsyncSession = Depends(get_db)):
     """Lista todas as empresas cadastradas na plataforma (público para a vitrine)."""
@@ -92,6 +104,11 @@ async def create_company(
         instagram_url=payload.instagram_url,
         maps_url=payload.maps_url,
         order_channel=payload.order_channel,
+        is_open=payload.is_open,
+        closed_message=payload.closed_message,
+        delivery_fee_mode=payload.delivery_fee_mode,
+        delivery_fee_fixed=payload.delivery_fee_fixed,
+        delivery_zones_json=_serialize_delivery_zones(payload.delivery_zones),
         ai_prompt_context=payload.ai_prompt_context
     )
 
@@ -164,6 +181,16 @@ async def update_company(
         company.maps_url = payload.maps_url
     if payload.order_channel is not None:
         company.order_channel = payload.order_channel
+    if payload.is_open is not None:
+        company.is_open = payload.is_open
+    if payload.closed_message is not None:
+        company.closed_message = payload.closed_message
+    if payload.delivery_fee_mode is not None:
+        company.delivery_fee_mode = payload.delivery_fee_mode
+    if payload.delivery_fee_fixed is not None:
+        company.delivery_fee_fixed = payload.delivery_fee_fixed
+    if payload.delivery_zones is not None:
+        company.delivery_zones_json = _serialize_delivery_zones(payload.delivery_zones)
     if payload.ai_prompt_context is not None:
         company.ai_prompt_context = payload.ai_prompt_context
 

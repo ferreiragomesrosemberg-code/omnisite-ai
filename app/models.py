@@ -29,6 +29,11 @@ class Company(Base):
     instagram_url = Column(String(300), default="")
     maps_url = Column(String(300), default="")
     order_channel = Column(String(20), default="both")  # both, live, whatsapp
+    is_open = Column(Boolean, default=True)
+    closed_message = Column(String(250), default="")
+    delivery_fee_mode = Column(String(20), default="none")  # none, fixed, neighborhood
+    delivery_fee_fixed = Column(String(40), default="")
+    delivery_zones_json = Column(Text, default="[]")
     ai_prompt_context = Column(Text, default="")
 
     # Integração WhatsApp Multi-tenant (por empresa)
@@ -52,6 +57,16 @@ class Company(Base):
         cascade="all, delete-orphan",
         lazy="selectin"
     )
+
+    @property
+    def delivery_zones(self):
+        if not self.delivery_zones_json:
+            return []
+        try:
+            data = json.loads(self.delivery_zones_json)
+            return data if isinstance(data, list) else []
+        except (TypeError, ValueError):
+            return []
 
 class Service(Base):
     __tablename__ = "services"
