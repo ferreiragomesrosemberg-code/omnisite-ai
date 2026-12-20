@@ -234,13 +234,43 @@ const STATUS_LABEL = {
 export default function OrdersTab({ companies, defaultSlug, role }) {
   const [selectedSlug, setSelectedSlug] = useState(defaultSlug || companies[0]?.slug || "");
   const [orders, setOrders] = useState([]);
-  const [alertsEnabled, setAlertsEnabled] = useState(false);
-  const [autoPrint, setAutoPrint] = useState(false);
+  const [alertsEnabled, setAlertsEnabled] = useState(
+    () => localStorage.getItem("omnisite_orders_alerts") === "true"
+  );
+  const [autoPrint, setAutoPrint] = useState(
+    () => localStorage.getItem("omnisite_orders_autoprint") === "true"
+  );
   const [paperWidth, setPaperWidth] = useState(() => localStorage.getItem("omnisite_print_paper") || "80mm");
   const [printFontSize, setPrintFontSize] = useState(() => localStorage.getItem("omnisite_print_size") || "large");
   const [isStoreOpen, setIsStoreOpen] = useState(true);
   const [togglingOpen, setTogglingOpen] = useState(false);
   const lastOrderIdRef = useRef(null);
+
+  const currentCompanyName =
+    companies.find((c) => c.slug === selectedSlug)?.name || selectedSlug || "Empresa";
+
+  const prefsRef = useRef({
+    alertsEnabled,
+    autoPrint,
+    paperWidth,
+    printFontSize,
+    companyName: currentCompanyName,
+  });
+  prefsRef.current = {
+    alertsEnabled,
+    autoPrint,
+    paperWidth,
+    printFontSize,
+    companyName: currentCompanyName,
+  };
+
+  function toggleAutoPrint() {
+    setAutoPrint((prev) => {
+      const next = !prev;
+      localStorage.setItem("omnisite_orders_autoprint", String(next));
+      return next;
+    });
+  }
 
   function updatePaperWidth(val) {
     setPaperWidth(val);
@@ -253,10 +283,11 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
   }
 
   useEffect(() => {
-    if (!selectedSlug && companies.length > 0) {
-      setSelectedSlug(companies[0].slug);
+    if (!selectedSlug) {
+      const fallback = defaultSlug || companies[0]?.slug || "";
+      if (fallback) setSelectedSlug(fallback);
     }
-  }, [companies, selectedSlug]);
+  }, [companies, defaultSlug, selectedSlug]);
 
   useEffect(() => {
     if (!selectedSlug) return;
@@ -298,12 +329,14 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
     if (list.length > 0) {
       const newest = list[0];
       if (checkAlert && lastOrderIdRef.current !== null && newest.id > lastOrderIdRef.current) {
-        if (alertsEnabled) {
+        const { alertsEnabled: alertOn, autoPrint: printOn, paperWidth: pw, printFontSize: fs, companyName: cname } =
+          prefsRef.current;
+        if (alertOn) {
           playBeep();
           showDesktopNotification(newest);
         }
-        if (autoPrint) {
-          printThermalReceipt(newest, currentCompanyName, { paperWidth, fontSize: printFontSize });
+        if (printOn) {
+          printThermalReceipt(newest, cname, { paperWidth: pw, fontSize: fs });
         }
       }
       lastOrderIdRef.current = newest.id;
@@ -318,14 +351,20 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
     fetchOrders(false);
     const timer = setInterval(() => fetchOrders(true), 5000);
     return () => clearInterval(timer);
-  }, [selectedSlug, alertsEnabled, autoPrint, paperWidth, printFontSize]);
+  }, [selectedSlug]);
 
-  async function enableAlerts() {
+  async function toggleAlerts() {
+    if (alertsEnabled) {
+      setAlertsEnabled(false);
+      localStorage.setItem("omnisite_orders_alerts", "false");
+      return;
+    }
     playBeep();
     if ("Notification" in window && Notification.permission !== "granted") {
       await Notification.requestPermission();
     }
     setAlertsEnabled(true);
+    localStorage.setItem("omnisite_orders_alerts", "true");
   }
 
   async function updateStatus(orderId, status) {
@@ -336,9 +375,6 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
     });
     fetchOrders(false);
   }
-
-  const currentCompanyName =
-    companies.find((c) => c.slug === selectedSlug)?.name || selectedSlug || "Empresa";
 
   const todayStr = new Date().toLocaleDateString("pt-BR");
   const todayOrders = orders.filter(
@@ -417,25 +453,25 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
           </button>
 
           <button
-            onClick={enableAlerts}
-            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
+            onClick={toggleAlerts}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
               alertsEnabled
                 ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
                 : "bg-amber-500 hover:bg-amber-600 text-white shadow"
             }`}
           >
             <Bell className="w-4 h-4" />
-            {alertsEnabled ? "Som & Notificações Ativos" : "Ativar Som & Notificações PC"}
+            {alertsEnabled ? "Som & Notificações: LIGADO" : "Ativar Som & Notificações PC"}
           </button>
 
           <button
-            onClick={() => setAutoPrint((prev) => !prev)}
-            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
+            onClick={toggleAutoPrint}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
               autoPrint
                 ? "bg-blue-100 text-blue-800 border border-blue-200"
                 : "bg-slate-100 hover:bg-slate-200 text-slate-700"
             }`}
-            title="Imprime automaticamente assim que chegar um pedido novo"
+            title="Imprime automaticamente assim que chegar um pedido novo (mesmo em outra aba do painel)"
           >
             <Printer className="w-4 h-4" />
             {autoPrint ? "Auto-Imprimir: LIGADO" : "Auto-Imprimir: Desligado"}

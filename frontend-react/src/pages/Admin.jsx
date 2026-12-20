@@ -406,13 +406,14 @@ export default function Admin() {
           </div>
         )}
 
-        {activeTab === "orders" && (
+        {/* Mantém Pedidos ao Vivo sempre montado em segundo plano para Som e Auto-Imprimir funcionarem em qualquer aba */}
+        <div className={activeTab === "orders" ? "" : "hidden"}>
           <OrdersTab
             companies={companies}
             defaultSlug={auth.companySlug || editingSlug}
             role={auth.role}
           />
-        )}
+        </div>
 
         {activeTab === "whatsapp" && (
           <WhatsAppTab
