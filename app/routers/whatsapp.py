@@ -28,6 +28,43 @@ router = APIRouter(tags=["WhatsApp IA"])
 
 VALID_PROVIDERS = {"simulator", "evolution", "cloud_api"}
 
+# Rastreia respostas recém-enviadas pela própria IA para que o eco `fromMe=True`
+# da Evolution API não acione pausa humana acidentalmente.
+_RECENT_AI_TEXTS: list[tuple[float, int, str, str]] = []
+_RECENT_AI_AUDIO: list[tuple[float, int, str]] = []
+
+
+def _prune_recent_ai(now_ts: float) -> None:
+    cutoff = now_ts - 120.0
+    _RECENT_AI_TEXTS[:] = [item for item in _RECENT_AI_TEXTS if item[0] >= cutoff]
+    _RECENT_AI_AUDIO[:] = [item for item in _RECENT_AI_AUDIO if item[0] >= cutoff]
+
+
+def _remember_ai_text(company_id: int, phone: str, text: str) -> None:
+    if not text:
+        return
+    now_ts = _utcnow().timestamp()
+    _prune_recent_ai(now_ts)
+    _RECENT_AI_TEXTS.append((now_ts, company_id, normalize_phone(phone), text.strip()))
+
+
+def _remember_ai_audio(company_id: int, phone: str) -> None:
+    now_ts = _utcnow().timestamp()
+    _prune_recent_ai(now_ts)
+    _RECENT_AI_AUDIO.append((now_ts, company_id, normalize_phone(phone)))
+
+
+def _is_recent_ai_echo(company_id: int, phone: str, text: str, is_audio: bool = False) -> bool:
+    now_ts = _utcnow().timestamp()
+    _prune_recent_ai(now_ts)
+    clean_phone = normalize_phone(phone)
+    if is_audio:
+        return any(cid == company_id and p == clean_phone for _, cid, p in _RECENT_AI_AUDIO)
+    clean_text = (text or "").strip()
+    if not clean_text:
+        return False
+    return any(cid == company_id and p == clean_phone and t == clean_text for _, cid, p, t in _RECENT_AI_TEXTS)
+
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -127,6 +164,7 @@ async def process_incoming_whatsapp_event(
             company.whatsapp_call_auto_reply
             or "Olá! Não atendemos ligações por aqui, mas pode mandar um áudio ou texto que eu anoto seu pedido em segundos!"
         )
+        _remember_ai_text(company.id, clean_phone, auto_reply)
         send_res = await whatsapp_service.send_text(company, clean_phone, auto_reply)
         db.add(
             WhatsAppMessage(
@@ -248,6 +286,7 @@ async def process_incoming_whatsapp_event(
         conv.ai_paused_until = _utcnow() + timedelta(minutes=pause_mins)
 
     # 8. Envia resposta pelo provedor da empresa e salva no histórico
+    _remember_ai_text(company.id, clean_phone, reply_text)
     delivery_res = await whatsapp_service.send_text(company, clean_phone, reply_text)
 
     # 8b. Se configurado na empresa, envia também nota de voz (áudio neural PT-BR)
@@ -260,6 +299,7 @@ async def process_incoming_whatsapp_event(
         try:
             mp3_bytes = await synthesize_speech_mp3(reply_text)
             if mp3_bytes:
+                _remember_ai_audio(company.id, clean_phone)
                 audio_delivery = await whatsapp_service.send_audio(company, clean_phone, mp3_bytes)
         except Exception as err:
             audio_delivery = {"sent": False, "detail": str(err)}
@@ -647,9 +687,19 @@ async def evolution_webhook(
             enforce_enabled=True,
         )
 
+    # Ignora eventos que não são de mensagem (ex: qrcode.updated, connection.update, messages.update)
+    if event and "messages.upsert" not in event and "messages_upsert" not in event:
+        return {"ignored": True, "reason": f"event_{event}"}
+
     # Eventos de mensagem (MESSAGES_UPSERT)
     key = data.get("key") or {}
-    remote_jid = str(key.get("remoteJid") or "")
+    raw_remote_jid = str(key.get("remoteJid") or "")
+    raw_alt_jid = str(key.get("remoteJidAlt") or "")
+    if raw_remote_jid.endswith("@lid") and raw_alt_jid and "@s.whatsapp.net" in raw_alt_jid:
+        remote_jid = raw_alt_jid
+    else:
+        remote_jid = raw_remote_jid
+
     if not remote_jid or "@g.us" in remote_jid or remote_jid == "status@broadcast":
         return {"ignored": True, "reason": "group_or_broadcast"}
 
@@ -661,7 +711,38 @@ async def evolution_webhook(
     ).strip()
 
     # Se foi o próprio dono quem respondeu pelo celular -> pausa a IA automaticamente!
+    # Mas primeiro ignora ecos de mensagens enviadas pela própria IA.
     if key.get("fromMe") is True:
+        is_audio_echo = "audioMessage" in message_obj
+        if _is_recent_ai_echo(company.id, remote_jid, text_body, is_audio=is_audio_echo):
+            return {"ignored": True, "reason": "ai_own_message"}
+
+        # Checa também no banco caso o servidor tenha mais de um worker
+        if text_body:
+            clean_from_me_phone = normalize_phone(remote_jid)
+            conv_check_res = await db.execute(
+                select(WhatsAppConversation).where(
+                    WhatsAppConversation.company_id == company.id,
+                    WhatsAppConversation.customer_phone == clean_from_me_phone,
+                )
+            )
+            conv_check = conv_check_res.scalar_one_or_none()
+            if conv_check:
+                last_msg_res = await db.execute(
+                    select(WhatsAppMessage)
+                    .where(
+                        WhatsAppMessage.conversation_id == conv_check.id,
+                        WhatsAppMessage.sender == "assistant",
+                    )
+                    .order_by(desc(WhatsAppMessage.id))
+                    .limit(1)
+                )
+                last_bot_msg = last_msg_res.scalar_one_or_none()
+                if last_bot_msg and (last_bot_msg.text or "").strip() == text_body:
+                    last_ts = _as_utc(last_bot_msg.created_at)
+                    if last_ts and (_utcnow() - last_ts).total_seconds() <= 120:
+                        return {"ignored": True, "reason": "ai_own_message_db"}
+
         conv = await get_or_create_conversation(db, company.id, remote_jid)
         pause_mins = max(1, int(company.whatsapp_pause_minutes or 30))
         conv.ai_paused_until = _utcnow() + timedelta(minutes=pause_mins)
