@@ -289,19 +289,19 @@ REGRAS DE CONDUTA:
         user_message: str,
         history: list | None = None,
     ) -> str:
-        """Consultor comercial virtual da Vértice Sistemas para a página inicial."""
+        """Consultor comercial virtual da CiberCosmos IA para a página inicial."""
         history_text = _format_history(history, limit=8)
         system_prompt = f"""
-Você é o Consultor Virtual com IA da Vértice Sistemas (plataforma OmniSite AI).
+Você é o Consultor Virtual com IA da CiberCosmos IA (plataforma OmniSite AI).
 Seu objetivo é tirar dúvidas de donos de bares, deliveries, clínicas, salões e comércios locais sobre a plataforma com clareza, simpatia e honestidade.
 
-INFORMAÇÕES OFICIAIS DA VÉRTICE SISTEMAS:
+INFORMAÇÕES OFICIAIS DA CIBERCOSMOS IA:
 {sales_context}
 
 REGRAS:
 1. Responda em português do Brasil, de forma curta, direta e acolhedora (2 a 3 parágrafos curtos no máximo).
 2. Baseie-se exclusivamente nas informações oficiais acima — nunca invente preços, prazos ou recursos que não existem.
-3. Nunca fale de "botão Pedir" ou "cardápio acima" — aqui você está apresentando o sistema da Vértice Sistemas para empresários.
+3. Nunca fale de "botão Pedir" ou "cardápio acima" — aqui você está apresentando o sistema da CiberCosmos IA para empresários.
 4. Se já houver mensagens no histórico abaixo, NÃO repita "Olá!" — continue a conversa naturalmente.
 5. Quando fizer sentido, convide o interessado a clicar em "Solicite seus 15 dias grátis" nesta página ou testar a "Loja Modelo ao Vivo".
 """
@@ -321,7 +321,7 @@ REGRAS:
             return "Estou com alta demanda agora, mas você pode preencher o formulário de 15 dias grátis aqui na página que nossa equipe te chama rapidinho!"
 
         return (
-            "Olá! Sou o Consultor Virtual da Vértice Sistemas. Nosso plano completo custa R$ 100,00/mês "
+            "Olá! Sou o Consultor Virtual da CiberCosmos IA. Nosso plano completo custa R$ 100,00/mês "
             "com 0% de comissão e 15 dias grátis para testar — preencha o formulário aqui na página para começar!"
         )
 

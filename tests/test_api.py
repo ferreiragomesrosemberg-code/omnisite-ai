@@ -965,7 +965,7 @@ async def test_leads_capture_and_admin_only_access():
         lead_id = create.json()["id"]
         assert create.json()["status"] == "novo"
 
-        # 2. Dono de loja comum NÃO pode listar interessados da Vértice Sistemas -> 403
+        # 2. Dono de loja comum NÃO pode listar interessados da CiberCosmos IA -> 403
         login_owner = await client.post(
             "/api/auth/login",
             data={"username": "donoa@test.com", "password": "dono123"},
@@ -1005,10 +1005,10 @@ async def test_leads_capture_and_admin_only_access():
         assert rem.status_code == 200
         assert rem.json()["deleted"] is True
 
-        # 4. Consultor Virtual IA da página comercial responde perguntas sobre a Vértice Sistemas
+        # 4. Consultor Virtual IA da página comercial responde perguntas sobre a CiberCosmos IA
         chat_res = await client.post(
             "/api/sales-chat",
-            json={"message": "Quanto custa a Vértice Sistemas?", "history": []},
+            json={"message": "Quanto custa a CiberCosmos IA?", "history": []},
         )
         assert chat_res.status_code == 200
         assert isinstance(chat_res.json().get("reply"), str)

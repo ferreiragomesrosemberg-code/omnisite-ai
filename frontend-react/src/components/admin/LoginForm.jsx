@@ -44,11 +44,11 @@ export default function LoginForm({ onLoginSuccess }) {
     <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
       <div className="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-200 p-8">
         <div className="flex items-center gap-3 mb-6 justify-center">
-          <div className="w-11 h-11 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow">
+          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow">
             <Layers className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="font-extrabold text-2xl text-slate-900">OmniSite AI</h1>
+            <h1 className="font-extrabold text-2xl text-slate-900">CiberCosmos IA</h1>
             <p className="text-xs text-slate-500">Acesso ao Painel Administrativo</p>
           </div>
         </div>

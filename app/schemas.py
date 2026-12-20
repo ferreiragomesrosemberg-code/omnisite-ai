@@ -294,7 +294,7 @@ class WhatsAppManualReplyRequest(BaseModel):
     text: str
 
 
-# --- Schemas de Leads / Interessados (Landing Page Vértice Sistemas) ---
+# --- Schemas de Leads / Interessados (Landing Page CiberCosmos IA) ---
 class LeadCreate(BaseModel):
     name: str
     business_name: str

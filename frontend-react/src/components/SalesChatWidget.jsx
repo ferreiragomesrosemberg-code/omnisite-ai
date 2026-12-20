@@ -14,7 +14,7 @@ export default function SalesChatWidget() {
   const [messages, setMessages] = useState([
     {
       sender: "ai",
-      text: "Olá! Sou o Consultor Virtual IA da **Vértice Sistemas**. Posso tirar dúvidas sobre preços, WhatsApp por áudio/texto, comanda com QR GPS, clínicas, comércios e segurança. Como posso te ajudar?",
+      text: "Olá! Sou o Consultor Virtual IA da **CiberCosmos IA**. Posso tirar dúvidas sobre preços, WhatsApp por áudio/texto, comanda com QR GPS, clínicas, comércios e segurança. Como posso te ajudar?",
     },
   ]);
   const [input, setInput] = useState("");
@@ -156,7 +156,7 @@ export default function SalesChatWidget() {
                 <Bot className="w-5 h-5 text-white" />
               </div>
               <div>
-                <p className="font-black text-sm text-white leading-tight">IA da Vértice Sistemas</p>
+                <p className="font-black text-sm text-white leading-tight">CiberCosmos IA</p>
                 <p className="text-[11px] font-semibold text-emerald-100 flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-emerald-200 inline-block animate-pulse" /> Online agora • Teste ao vivo
                 </p>

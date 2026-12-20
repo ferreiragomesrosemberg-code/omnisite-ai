@@ -264,7 +264,7 @@ export default function Admin() {
               <Layers className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="font-extrabold text-lg leading-tight">Vértice Sistemas</h1>
+              <h1 className="font-extrabold text-lg leading-tight">CiberCosmos IA</h1>
               <span className="text-[11px] text-emerald-400 font-semibold">
                 {auth.role === "admin" ? "● Super Admin" : "● Dono da Empresa"}
               </span>

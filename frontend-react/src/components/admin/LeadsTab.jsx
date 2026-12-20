@@ -69,7 +69,7 @@ export default function LeadsTab() {
             )}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Empresas que preencheram o formulário na página inicial da Vértice Sistemas.
+            Empresas que preencheram o formulário na página inicial da CiberCosmos IA.
           </p>
         </div>
 
@@ -92,7 +92,7 @@ export default function LeadsTab() {
             const digits = (l.whatsapp || "").replace(/\D/g, "");
             const waPhone = digits.startsWith("55") ? digits : `55${digits}`;
             const waMsg = encodeURIComponent(
-              `Olá ${l.name}! Aqui é da Vértice Sistemas. Recebemos seu pedido de 15 dias grátis para a ${l.business_name}! Podemos montar seu cardápio hoje?`
+              `Olá ${l.name}! Aqui é da CiberCosmos IA. Recebemos seu pedido de 15 dias grátis para a ${l.business_name}! Podemos montar seu cardápio hoje?`
             );
             return (
               <div

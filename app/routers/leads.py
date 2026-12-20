@@ -20,14 +20,14 @@ _LEAD_IP_HITS: dict[str, list[datetime]] = {}
 _SALES_CHAT_IP_HITS: dict[str, list[datetime]] = {}
 
 VERTICE_SALES_CONTEXT = """
-EMPRESA: Vértice Sistemas (plataforma OmniSite AI)
+EMPRESA: CiberCosmos IA (plataforma OmniSite AI)
 PRODUTO: Site próprio + Atendente Virtual com Inteligência Artificial no WhatsApp 24h para comércio local.
 
 PLANO E PREÇO OFICIAL:
-- Plano Completo (Vértice Completo IA): R$ 100,00 fixos por mês.
+- Plano Completo (CiberCosmos IA Completo): R$ 100,00 fixos por mês.
 - 0% de comissão por pedido (venda ilimitada sem pagar porcentagem).
 - 15 dias GRÁTIS para testar na prática, sem cartão de crédito e sem fidelidade/multa de cancelamento.
-- Comparativo honesto com aplicativos (iFood): aplicativos cobram a partir de 12% no plano básico (entrega própria) até 23%–27% com entrega parceira e taxa online; na Vértice Sistemas o valor é sempre R$ 100,00 fixos por mês!
+- Comparativo honesto com aplicativos (iFood): aplicativos cobram a partir de 12% no plano básico (entrega própria) até 23%–27% com entrega parceira e taxa online; na CiberCosmos IA o valor é sempre R$ 100,00 fixos por mês!
 
 RECURSOS REAIS INCLUÍDOS:
 1. Atendente IA no WhatsApp 24h: lê mensagens de texto, OUVE áudios enviados pelos clientes nativamente, entende pino de localização GPS e pode até responder com voz natural em português.
@@ -42,7 +42,7 @@ SEGMENTOS ATENDIDOS:
 - Clínicas, Consultórios, Estética, Barbearias, Salões de Beleza, Pet Shops, Lojas e Comércio Local em geral (site institucional + catálogo de serviços/produtos + IA 24h no WhatsApp respondendo dúvidas, valores, horários, convênios e coletando interesse/pré-agendamento). Observação honesta: hoje o sistema faz pré-agendamento e triagem no WhatsApp; agenda automática com grade de horários bloqueados é uma evolução futura sob demanda.
 
 SEGURANÇA E PRIVACIDADE TOTAL:
-- Relatórios financeiros e faturamento são 100% EXCLUSIVOS do login da própria empresa: há bloqueio técnico no servidor impedindo até mesmo a administração da Vértice Sistemas de visualizar o caixa/relatórios dos clientes.
+- Relatórios financeiros e faturamento são 100% EXCLUSIVOS do login da própria empresa: há bloqueio técnico no servidor impedindo até mesmo a administração da CiberCosmos IA de visualizar o caixa/relatórios dos clientes.
 - Cada loja tem login, cardápio, banco e WhatsApp isolados, com HTTPS e nuvem 24h.
 
 ORIENTAÇÃO DE CONVERSÃO:
@@ -64,7 +64,7 @@ class SalesChatRequest(BaseModel):
 
 @router.post("/sales-chat")
 async def sales_chat(payload: SalesChatRequest, request: Request):
-    """Consultor Virtual IA da Vértice Sistemas na Landing Page."""
+    """Consultor Virtual IA da CiberCosmos IA na Landing Page."""
     msg = (payload.message or "").strip()
     if not msg:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Digite uma pergunta.")

@@ -165,7 +165,7 @@ export default function Landing() {
       } else {
         setLeadFeedback({
           type: "ok",
-          text: "✅ Solicitação recebida! Nossa equipe da Vértice Sistemas entrará em contato no seu WhatsApp para ativar seus 15 dias grátis com cardápio pronto.",
+          text: "✅ Solicitação recebida! Nossa equipe da CiberCosmos IA entrará em contato no seu WhatsApp para ativar seus 15 dias grátis com tudo pronto.",
         });
         setLeadForm({
           name: "",
@@ -194,14 +194,16 @@ export default function Landing() {
       <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <a href="#topo" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
-              <svg viewBox="0 0 24 24" className="w-5 h-5 text-slate-950 fill-current" aria-hidden="true">
-                <path d="M12 2L2 20h4.2L12 9.4 17.8 20H22L12 2zm0 11.2L8.9 19h6.2L12 13.2z" />
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 via-teal-500 to-cyan-600 flex items-center justify-center shadow-lg shadow-emerald-500/25">
+              <svg viewBox="0 0 24 24" className="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />
+                <ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-24 12 12)" />
+                <circle cx="19.2" cy="8.8" r="1.4" fill="currentColor" stroke="none" />
               </svg>
             </div>
             <div>
               <span className="font-black text-base tracking-tight text-white block leading-none">
-                Vértice Sistemas
+                CiberCosmos IA
               </span>
               <span className="text-[10px] font-semibold uppercase tracking-widest text-emerald-400">
                 Site & IA no WhatsApp para Comércios
@@ -263,7 +265,7 @@ export default function Landing() {
             </h1>
 
             <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl mx-auto">
-              A <strong className="text-white">Vértice Sistemas</strong> entrega o{" "}
+              A <strong className="text-white">CiberCosmos IA</strong> entrega o{" "}
               <strong className="text-white">Site Próprio + Atendente IA no WhatsApp</strong> para{" "}
               <strong className="text-white">bares, deliveries, clínicas, salões e comércios em geral</strong> — lê
               texto, <strong className="text-white">ouve áudio</strong>, recebe GPS e imprime comandas com{" "}
@@ -312,7 +314,7 @@ export default function Landing() {
               Veja quanto você deixa na mesa todos os meses
             </h2>
             <p className="text-sm sm:text-base text-slate-400 mt-2">
-              Mesmo no plano básico de 12%, a comissão cresce toda vez que você vende mais. Na Vértice Sistemas,
+              Mesmo no plano básico de 12%, a comissão cresce toda vez que você vende mais. Na CiberCosmos IA,
               você paga sempre o mesmo valor fixo.
             </p>
           </div>
@@ -377,7 +379,7 @@ export default function Landing() {
               </div>
 
               <div className="rounded-2xl bg-slate-950 border border-slate-700 p-5">
-                <p className="text-xs font-bold uppercase text-slate-300">Vértice Sistemas (Fixo)</p>
+                <p className="text-xs font-bold uppercase text-slate-300">CiberCosmos IA (Fixo)</p>
                 <p className="text-2xl sm:text-3xl font-black text-white mt-1">
                   {formatMoney(MONTHLY_PRICE)}
                   <span className="text-xs font-semibold text-slate-400"> /mês</span>
@@ -491,7 +493,7 @@ export default function Landing() {
                 Seu caixa e seus clientes são 100% seus.
               </h2>
               <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                Na Vértice Sistemas, transparência e privacidade não são discurso — são travas reais no código
+                Na CiberCosmos IA, transparência e privacidade não são discurso — são travas reais no código
                 do sistema.
               </p>
             </div>
@@ -590,7 +592,7 @@ export default function Landing() {
               <span className="inline-block px-3 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-black uppercase">
                 Plano Completo • Sem Comissão
               </span>
-              <h2 className="text-2xl font-black text-white mt-4">Vértice Completo IA</h2>
+              <h2 className="text-2xl font-black text-white mt-4">CiberCosmos IA Completo</h2>
               <p className="text-sm text-slate-400 mt-1">
                 Tudo liberado para bares, deliveries, clínicas, salões e comércios locais.
               </p>
@@ -743,7 +745,7 @@ export default function Landing() {
       <footer className="border-t border-slate-800/80 py-8 bg-slate-950">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
           <div className="flex items-center gap-2">
-            <strong className="text-slate-300">Vértice Sistemas</strong>
+            <strong className="text-slate-300">CiberCosmos IA</strong>
             <span>• Plataforma de Delivery Próprio & IA no WhatsApp</span>
           </div>
           <div className="flex items-center gap-4">
@@ -753,7 +755,7 @@ export default function Landing() {
             <Link to="/admin" className="hover:text-slate-300 transition">
               Painel Administrativo
             </Link>
-            <span>© {new Date().getFullYear()} Vértice Sistemas</span>
+            <span>© {new Date().getFullYear()} CiberCosmos IA</span>
           </div>
         </div>
       </footer>
