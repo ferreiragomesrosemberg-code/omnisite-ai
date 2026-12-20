@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,13 +9,90 @@ from app.database import get_db
 from app.models import Lead, User
 from app.routers.auth import get_current_user
 from app.schemas import LeadCreate, LeadOut, LeadStatusUpdate
+from app.services.ai_service import ai_service
 
 router = APIRouter(tags=["Leads / Comercial"])
 
 VALID_LEAD_STATUSES = {"novo", "em_contato", "cliente", "descartado"}
 
-# Proteção simples anti-spam por IP (máx. 5 envios a cada 15 minutos)
+# Proteção simples anti-spam por IP (máx. 5 envios de lead / 15 min; máx. 25 msgs chat / 10 min)
 _LEAD_IP_HITS: dict[str, list[datetime]] = {}
+_SALES_CHAT_IP_HITS: dict[str, list[datetime]] = {}
+
+VERTICE_SALES_CONTEXT = """
+EMPRESA: Vértice Sistemas (plataforma OmniSite AI)
+PRODUTO: Site próprio + Atendente Virtual com Inteligência Artificial no WhatsApp 24h para comércio local.
+
+PLANO E PREÇO OFICIAL:
+- Plano Completo (Vértice Completo IA): R$ 100,00 fixos por mês.
+- 0% de comissão por pedido (venda ilimitada sem pagar porcentagem).
+- 15 dias GRÁTIS para testar na prática, sem cartão de crédito e sem fidelidade/multa de cancelamento.
+- Comparativo honesto com aplicativos (iFood): aplicativos cobram a partir de 12% no plano básico (entrega própria) até 23%–27% com entrega parceira e taxa online; na Vértice Sistemas o valor é sempre R$ 100,00 fixos por mês!
+
+RECURSOS REAIS INCLUÍDOS:
+1. Atendente IA no WhatsApp 24h: lê mensagens de texto, OUVE áudios enviados pelos clientes nativamente, entende pino de localização GPS e pode até responder com voz natural em português.
+2. Conexão via QR Code: conecta em 10 segundos sem perder o WhatsApp do celular nem conversas antigas; se o dono responder manualmente no celular, a IA pausa automaticamente e devolve o atendimento para o humano!
+3. Comanda Térmica Automática (para bares/restaurantes/deliveries): imprime comanda única no balcão/bar com letra grande em negrito e um QR Code de rota GPS do Google Maps no rodapé pro motoboy apenas apontar a câmera.
+4. Vendedora Inteligente: destaca os itens mais vendidos, promoções/combos da semana, cupons de desconto, taxa por bairro e oferece bebida/acompanhamento com educação sem insistir.
+5. Entrega Chave na Mão: o cliente não precisa digitar tudo — envia fotos do cardápio ou lista de serviços e nossa equipe entrega a loja pronta e configurada.
+6. Proteção Anti-Trote no site: telefone obrigatório, limite de pedidos por IP e opção de aceitar pedidos do site somente com Pix antecipado.
+
+SEGMENTOS ATENDIDOS:
+- Bares, Espetarias, Restaurantes, Pizzarias, Hamburguerias, Marmitarias, Açaiterias e Adegas (completo com pedidos, taxa por bairro e comanda térmica GPS).
+- Clínicas, Consultórios, Estética, Barbearias, Salões de Beleza, Pet Shops, Lojas e Comércio Local em geral (site institucional + catálogo de serviços/produtos + IA 24h no WhatsApp respondendo dúvidas, valores, horários, convênios e coletando interesse/pré-agendamento). Observação honesta: hoje o sistema faz pré-agendamento e triagem no WhatsApp; agenda automática com grade de horários bloqueados é uma evolução futura sob demanda.
+
+SEGURANÇA E PRIVACIDADE TOTAL:
+- Relatórios financeiros e faturamento são 100% EXCLUSIVOS do login da própria empresa: há bloqueio técnico no servidor impedindo até mesmo a administração da Vértice Sistemas de visualizar o caixa/relatórios dos clientes.
+- Cada loja tem login, cardápio, banco e WhatsApp isolados, com HTTPS e nuvem 24h.
+
+ORIENTAÇÃO DE CONVERSÃO:
+- Responda de forma curta, clara, honesta e acolhedora (máximo 2 ou 3 parágrafos curtos).
+- Nunca invente recursos que não existem na lista acima.
+- Quando o visitante quiser testar ou contratar, convide-o a preencher o formulário "Solicite seus 15 dias grátis" nesta mesma página ou clicar em "Ver Loja Modelo ao Vivo" para conhecer na prática!
+""".strip()
+
+
+class SalesChatHistoryItem(BaseModel):
+    sender: str
+    text: str
+
+
+class SalesChatRequest(BaseModel):
+    message: str
+    history: list[SalesChatHistoryItem] = []
+
+
+@router.post("/sales-chat")
+async def sales_chat(payload: SalesChatRequest, request: Request):
+    """Consultor Virtual IA da Vértice Sistemas na Landing Page."""
+    msg = (payload.message or "").strip()
+    if not msg:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Digite uma pergunta.")
+    if len(msg) > 800:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Mensagem muito longa.")
+
+    client_ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "local")).split(",")[0].strip()
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(minutes=10)
+    hits = [ts for ts in _SALES_CHAT_IP_HITS.get(client_ip, []) if ts >= cutoff]
+    if len(hits) >= 25:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Limite temporário de mensagens atingido. Aguarde alguns minutos ou preencha o formulário de 15 dias grátis!",
+        )
+    hits.append(now)
+    _SALES_CHAT_IP_HITS[client_ip] = hits
+
+    history_dicts = [
+        {"sender": h.sender, "text": h.text[:400]}
+        for h in (payload.history or [])[-8:]
+    ]
+    reply = await ai_service.generate_sales_reply(
+        sales_context=VERTICE_SALES_CONTEXT,
+        user_message=msg,
+        history=history_dicts,
+    )
+    return {"reply": reply}
 
 
 def _require_admin(user: User) -> None:

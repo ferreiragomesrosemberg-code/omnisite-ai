@@ -1,0 +1,295 @@
+import { useEffect, useRef, useState } from "react";
+import { Bot, MessageCircle, Send, Sparkles, Square, Volume2, X, ArrowDownRight } from "lucide-react";
+import { API_BASE_URL } from "../services/api";
+
+const QUICK_QUESTIONS = [
+  "Quanto custa e tem comissão?",
+  "Funciona pra clínica ou barbearia?",
+  "Como funciona o WhatsApp e o QR GPS?",
+  "Vocês têm acesso ao meu relatório de vendas?",
+];
+
+export default function SalesChatWidget() {
+  const [isOpen, setIsOpen] = useState(false);
+  const [messages, setMessages] = useState([
+    {
+      sender: "ai",
+      text: "Olá! Sou o Consultor Virtual IA da **Vértice Sistemas**. Posso tirar dúvidas sobre preços, WhatsApp por áudio/texto, comanda com QR GPS, clínicas, comércios e segurança. Como posso te ajudar?",
+    },
+  ]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [speakingIdx, setSpeakingIdx] = useState(null);
+  const audioRef = useRef(null);
+  const audioUrlRef = useRef(null);
+  const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, isOpen]);
+
+  useEffect(() => {
+    return () => stopAudio();
+  }, []);
+
+  function stopAudio() {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingIdx(null);
+  }
+
+  async function speakText(idx, text) {
+    if (speakingIdx === idx) {
+      stopAudio();
+      return;
+    }
+    stopAudio();
+    setSpeakingIdx(idx);
+    const clean = String(text || "").replace(/\*\*/g, "").trim();
+    if (!clean) {
+      setSpeakingIdx(null);
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE_URL}/tts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: clean }),
+      });
+      if (!res.ok) throw new Error("TTS indisponível");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      audioUrlRef.current = url;
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.onended = () => stopAudio();
+      audio.onerror = () => stopAudio();
+      await audio.play();
+    } catch {
+      if ("speechSynthesis" in window) {
+        const utter = new SpeechSynthesisUtterance(clean);
+        utter.lang = "pt-BR";
+        utter.onend = () => setSpeakingIdx(null);
+        utter.onerror = () => setSpeakingIdx(null);
+        window.speechSynthesis.speak(utter);
+      } else {
+        setSpeakingIdx(null);
+      }
+    }
+  }
+
+  async function sendMessage(rawText) {
+    const userMsg = (rawText ?? input).trim();
+    if (!userMsg || loading) return;
+
+    const historyPayload = messages.slice(-8).map((m) => ({
+      sender: m.sender === "ai" ? "assistant" : "user",
+      text: m.text,
+    }));
+
+    setMessages((prev) => [...prev, { sender: "user", text: userMsg }]);
+    if (rawText === undefined) setInput("");
+    setLoading(true);
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/sales-chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: userMsg, history: historyPayload }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMessages((prev) => [
+          ...prev,
+          { sender: "ai", text: data.detail || "Tive uma instabilidade rapidinha. Tente novamente!" },
+        ]);
+      } else {
+        setMessages((prev) => [...prev, { sender: "ai", text: data.reply }]);
+      }
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        { sender: "ai", text: "Erro de conexão. Tente novamente ou preencha o formulário de 15 dias grátis!" },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function renderFormatted(text) {
+    const parts = String(text || "").split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((part, i) => {
+      if (part.startsWith("**") && part.endsWith("**")) {
+        return (
+          <strong key={i} className="font-bold text-white">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      return <span key={i}>{part}</span>;
+    });
+  }
+
+  function goToTrialForm() {
+    setIsOpen(false);
+    const el = document.getElementById("teste-gratis");
+    if (el) el.scrollIntoView({ behavior: "smooth" });
+  }
+
+  return (
+    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+      {isOpen && (
+        <div className="mb-3 w-[340px] sm:w-[390px] max-w-[calc(100vw-2rem)] bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl shadow-black/60 flex flex-col overflow-hidden">
+          {/* Cabeçalho */}
+          <div className="px-4 py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-slate-950 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-slate-950/20 flex items-center justify-center">
+                <Bot className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <p className="font-black text-sm text-white leading-tight">IA da Vértice Sistemas</p>
+                <p className="text-[11px] font-semibold text-emerald-100 flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-emerald-200 inline-block animate-pulse" /> Online agora • Teste ao vivo
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                stopAudio();
+                setIsOpen(false);
+              }}
+              className="p-1.5 rounded-xl hover:bg-black/15 text-white transition cursor-pointer"
+              aria-label="Fechar chat"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Mensagens */}
+          <div className="p-4 space-y-3 h-[340px] overflow-y-auto bg-slate-950/90">
+            {messages.map((m, idx) => (
+              <div key={idx} className={`flex flex-col ${m.sender === "user" ? "items-end" : "items-start"}`}>
+                <div
+                  className={`max-w-[86%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap ${
+                    m.sender === "user"
+                      ? "bg-emerald-500 text-slate-950 font-semibold rounded-br-sm"
+                      : "bg-slate-800/90 text-slate-200 border border-slate-700/80 rounded-bl-sm"
+                  }`}
+                >
+                  {m.sender === "ai" ? renderFormatted(m.text) : m.text}
+                </div>
+                {m.sender === "ai" && (
+                  <button
+                    type="button"
+                    onClick={() => speakText(idx, m.text)}
+                    className={`mt-1 inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full transition cursor-pointer ${
+                      speakingIdx === idx
+                        ? "bg-emerald-500/20 text-emerald-300"
+                        : "text-slate-400 hover:text-emerald-300"
+                    }`}
+                  >
+                    {speakingIdx === idx ? (
+                      <>
+                        <Square className="w-3 h-3 fill-current" /> Parar voz
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="w-3 h-3" /> Ouvir resposta
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            ))}
+
+            {messages.length === 1 && (
+              <div className="pt-1 space-y-1.5">
+                <p className="text-[11px] font-bold text-slate-400 flex items-center gap-1">
+                  <Sparkles className="w-3 h-3 text-emerald-400" /> Perguntas rápidas (clique pra testar):
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_QUESTIONS.map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => sendMessage(q)}
+                      disabled={loading}
+                      className="text-left text-[11px] font-semibold px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 transition cursor-pointer"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {loading && (
+              <div className="inline-flex items-center gap-2 text-xs text-slate-400 bg-slate-800/70 px-3 py-2 rounded-2xl">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-bounce" />
+                <span>Consultor IA digitando...</span>
+              </div>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Atalho pro formulário + Campo de envio */}
+          <div className="px-3 py-2 bg-slate-900 border-t border-slate-800 space-y-2">
+            <button
+              type="button"
+              onClick={goToTrialForm}
+              className="w-full py-1.5 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+            >
+              <ArrowDownRight className="w-3.5 h-3.5" /> Quero meus 15 dias grátis agora
+            </button>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendMessage();
+              }}
+              className="flex items-center gap-2"
+            >
+              <input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Pergunte sobre preços, WhatsApp, clínicas..."
+                className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-xs sm:text-sm text-white"
+              />
+              <button
+                type="submit"
+                disabled={loading || !input.trim()}
+                className="p-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold transition cursor-pointer"
+                aria-label="Enviar mensagem"
+              >
+                <Send className="w-4 h-4" />
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Botão Flutuante */}
+      <button
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        className="group flex items-center gap-2.5 pl-4 pr-5 py-3 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-2xl shadow-emerald-500/30 transition cursor-pointer"
+      >
+        <span className="relative flex h-2.5 w-2.5">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-slate-950 opacity-50" />
+          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-slate-950" />
+        </span>
+        <MessageCircle className="w-4 h-4" />
+        <span>{isOpen ? "Fechar Consultor IA" : "Tire dúvidas com a IA"}</span>
+      </button>
+    </div>
+  );
+}

@@ -283,6 +283,48 @@ REGRAS DE CONDUTA:
             "Configure sua GEMINI_API_KEY no arquivo .env para respostas da IA real!"
         )
 
+    async def generate_sales_reply(
+        self,
+        sales_context: str,
+        user_message: str,
+        history: list | None = None,
+    ) -> str:
+        """Consultor comercial virtual da Vértice Sistemas para a página inicial."""
+        history_text = _format_history(history, limit=8)
+        system_prompt = f"""
+Você é o Consultor Virtual com IA da Vértice Sistemas (plataforma OmniSite AI).
+Seu objetivo é tirar dúvidas de donos de bares, deliveries, clínicas, salões e comércios locais sobre a plataforma com clareza, simpatia e honestidade.
+
+INFORMAÇÕES OFICIAIS DA VÉRTICE SISTEMAS:
+{sales_context}
+
+REGRAS:
+1. Responda em português do Brasil, de forma curta, direta e acolhedora (2 a 3 parágrafos curtos no máximo).
+2. Baseie-se exclusivamente nas informações oficiais acima — nunca invente preços, prazos ou recursos que não existem.
+3. Nunca fale de "botão Pedir" ou "cardápio acima" — aqui você está apresentando o sistema da Vértice Sistemas para empresários.
+4. Se já houver mensagens no histórico abaixo, NÃO repita "Olá!" — continue a conversa naturalmente.
+5. Quando fizer sentido, convide o interessado a clicar em "Solicite seus 15 dias grátis" nesta página ou testar a "Loja Modelo ao Vivo".
+"""
+        if self.client:
+            prompt_completo = f"{system_prompt}{history_text}\n\nNova pergunta do visitante: {user_message}\nResposta:"
+            for model_name in self.models_to_try:
+                try:
+                    response = await self.client.aio.models.generate_content(
+                        model=model_name,
+                        contents=prompt_completo,
+                    )
+                    if response and response.text:
+                        return response.text.strip()
+                except Exception as err:
+                    print(f"[Aviso] Modelo {model_name} ocupado no sales-chat: {err}. Tentando o próximo...")
+                    continue
+            return "Estou com alta demanda agora, mas você pode preencher o formulário de 15 dias grátis aqui na página que nossa equipe te chama rapidinho!"
+
+        return (
+            "Olá! Sou o Consultor Virtual da Vértice Sistemas. Nosso plano completo custa R$ 100,00/mês "
+            "com 0% de comissão e 15 dias grátis para testar — preencha o formulário aqui na página para começar!"
+        )
+
     async def generate_whatsapp_reply(
         self,
         company_name: str,

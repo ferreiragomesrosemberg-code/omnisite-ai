@@ -1004,3 +1004,12 @@ async def test_leads_capture_and_admin_only_access():
         )
         assert rem.status_code == 200
         assert rem.json()["deleted"] is True
+
+        # 4. Consultor Virtual IA da página comercial responde perguntas sobre a Vértice Sistemas
+        chat_res = await client.post(
+            "/api/sales-chat",
+            json={"message": "Quanto custa a Vértice Sistemas?", "history": []},
+        )
+        assert chat_res.status_code == 200
+        assert isinstance(chat_res.json().get("reply"), str)
+        assert len(chat_res.json()["reply"]) > 10

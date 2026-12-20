@@ -56,6 +56,7 @@ const SEGMENTS = [
   },
 ];
 import { API_BASE_URL } from "../services/api";
+import SalesChatWidget from "../components/SalesChatWidget";
 
 const MONTHLY_PRICE = 100;
 
@@ -756,6 +757,8 @@ export default function Landing() {
           </div>
         </div>
       </footer>
+      {/* Consultor Virtual IA flutuante */}
+      <SalesChatWidget />
     </div>
   );
 }
