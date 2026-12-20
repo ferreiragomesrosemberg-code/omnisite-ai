@@ -1,1 +1,143 @@
 @import "tailwindcss";
+
+/* ==========================================================================
+   Dark Mode Global (Loja Pública + Painel Admin — CiberCosmos IA)
+   Escopado via classe .theme-dark para manter contraste alto e consistente.
+   ========================================================================== */
+.theme-dark {
+  background-color: #090d16 !important;
+  color: #f1f5f9;
+  color-scheme: dark;
+}
+
+.theme-dark .bg-white {
+  background-color: #111827 !important;
+}
+
+.theme-dark .bg-slate-50,
+.theme-dark .bg-slate-50\/60,
+.theme-dark .bg-slate-50\/50,
+.theme-dark .bg-slate-100 {
+  background-color: #1e293b !important;
+}
+
+.theme-dark .hover\:bg-slate-50:hover,
+.theme-dark .hover\:bg-slate-100:hover,
+.theme-dark .hover\:bg-slate-200:hover {
+  background-color: #334155 !important;
+}
+
+/* Superfícies suaves coloridas viram tons translúcidos elegantes no escuro */
+.theme-dark .bg-amber-50,
+.theme-dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+.theme-dark .bg-emerald-50,
+.theme-dark .bg-emerald-50\/60,
+.theme-dark .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+.theme-dark .bg-blue-50,
+.theme-dark .bg-blue-100 {
+  background-color: rgba(59, 130, 246, 0.15) !important;
+}
+.theme-dark .bg-rose-50,
+.theme-dark .bg-rose-100 {
+  background-color: rgba(244, 63, 94, 0.15) !important;
+}
+.theme-dark .bg-purple-50,
+.theme-dark .bg-purple-100 {
+  background-color: rgba(168, 85, 247, 0.16) !important;
+}
+.theme-dark .bg-pink-50,
+.theme-dark .bg-pink-100 {
+  background-color: rgba(236, 72, 153, 0.16) !important;
+}
+
+/* Bordas suaves no escuro */
+.theme-dark .border-slate-100,
+.theme-dark .border-slate-200,
+.theme-dark .border-slate-300 {
+  border-color: #273449 !important;
+}
+.theme-dark .border-amber-200,
+.theme-dark .border-amber-300 {
+  border-color: rgba(245, 158, 11, 0.35) !important;
+}
+.theme-dark .border-emerald-200,
+.theme-dark .border-emerald-300 {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+.theme-dark .border-blue-200 {
+  border-color: rgba(59, 130, 246, 0.35) !important;
+}
+.theme-dark .border-rose-200,
+.theme-dark .border-rose-300 {
+  border-color: rgba(244, 63, 94, 0.35) !important;
+}
+.theme-dark .border-purple-200 {
+  border-color: rgba(168, 85, 247, 0.35) !important;
+}
+.theme-dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1e293b !important;
+}
+
+/* Textos com alto contraste no escuro */
+.theme-dark .text-slate-900,
+.theme-dark .text-slate-800 {
+  color: #f8fafc !important;
+}
+.theme-dark .text-slate-700,
+.theme-dark .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+.theme-dark .text-slate-500,
+.theme-dark .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+.theme-dark .text-amber-800,
+.theme-dark .text-amber-700 {
+  color: #fcd34d !important;
+}
+.theme-dark .text-emerald-800,
+.theme-dark .text-emerald-700 {
+  color: #6ee7b7 !important;
+}
+.theme-dark .text-blue-800,
+.theme-dark .text-blue-700 {
+  color: #93c5fd !important;
+}
+.theme-dark .text-rose-800,
+.theme-dark .text-rose-700 {
+  color: #fda4af !important;
+}
+.theme-dark .text-purple-800,
+.theme-dark .text-purple-700 {
+  color: #d8b4fe !important;
+}
+.theme-dark .text-pink-600 {
+  color: #f472b6 !important;
+}
+
+/* Inputs, selects e textareas sempre legíveis no escuro */
+.theme-dark input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+.theme-dark select,
+.theme-dark textarea {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+.theme-dark input::placeholder,
+.theme-dark textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* Botões sólidos escuros ganham borda suave para destacar no fundo escuro */
+.theme-dark .bg-slate-900 {
+  background-color: #1e293b !important;
+  border: 1px solid #334155;
+}
+.theme-dark .bg-slate-900.text-white {
+  color: #f8fafc !important;
+}

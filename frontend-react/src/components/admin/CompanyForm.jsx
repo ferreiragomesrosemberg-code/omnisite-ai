@@ -309,7 +309,7 @@ export default function CompanyForm({
           <Palette className="w-4 h-4 text-blue-600" /> Personalização Visual da Página
         </h3>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <div>
             <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Cor Principal (Preset ou Livre)</label>
             <div className="flex items-center gap-2">
@@ -338,6 +338,17 @@ export default function CompanyForm({
                 className="w-11 h-10 p-1 rounded-xl border border-slate-300 bg-white cursor-pointer"
               />
             </div>
+          </div>
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Tema do Site Público</label>
+            <select
+              value={form.theme_mode || "light"}
+              onChange={(e) => setForm({ ...form, theme_mode: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+            >
+              <option value="light">☀️ Modo Claro (Padrão)</option>
+              <option value="dark">🌙 Modo Escuro (Dark Mode)</option>
+            </select>
           </div>
           <div>
             <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Estilo da Fonte</label>

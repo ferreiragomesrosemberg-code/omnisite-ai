@@ -178,6 +178,7 @@ async def create_company(
         tagline=payload.tagline,
         primary_color=payload.primary_color,
         font_family=payload.font_family,
+        theme_mode="dark" if (payload.theme_mode or "").strip().lower() == "dark" else "light",
         section_title=payload.section_title,
         menu_note=payload.menu_note,
         logo_url=payload.logo_url,
@@ -247,6 +248,8 @@ async def update_company(
         company.primary_color = payload.primary_color
     if payload.font_family is not None:
         company.font_family = payload.font_family
+    if payload.theme_mode is not None:
+        company.theme_mode = "dark" if payload.theme_mode.strip().lower() == "dark" else "light"
     if payload.section_title is not None:
         company.section_title = payload.section_title
     if payload.menu_note is not None:

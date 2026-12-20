@@ -15,6 +15,7 @@ class Company(Base):
     # Personalização Visual
     primary_color = Column(String(20), default="blue")
     font_family = Column(String(30), default="sans")
+    theme_mode = Column(String(20), default="light")  # light, dark
     section_title = Column(String(60), default="Nossos Produtos & Serviços")
     menu_note = Column(Text, default="")
     logo_url = Column(String(300), default="")

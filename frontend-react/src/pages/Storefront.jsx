@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Clock, Phone, MapPin, Store, Settings, Navigation, Info, Flame, Plus, Minus, ShoppingCart } from "lucide-react";
+import { Clock, Phone, MapPin, Store, Settings, Navigation, Info, Flame, Plus, Minus, ShoppingCart, Moon, Sun } from "lucide-react";
 import { fetchCompanies, fetchCompanyBySlug } from "../services/api";
 import ServiceCard from "../components/ServiceCard";
 import ChatWidget from "../components/ChatWidget";
@@ -66,6 +66,7 @@ export default function Storefront() {
   const [company, setCompany] = useState(null);
   const [cart, setCart] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("Todos");
+  const [darkOverride, setDarkOverride] = useState(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -90,6 +91,7 @@ export default function Storefront() {
         setCompany(data);
         setCart([]);
         setSelectedCategory("Todos");
+        setDarkOverride(null);
         document.title = `${data.name} - Site Oficial`;
       })
       .catch((err) => setError(err.message));
@@ -147,8 +149,14 @@ export default function Storefront() {
     return sections;
   })();
 
+  const isDarkMode = darkOverride !== null ? darkOverride : company?.theme_mode === "dark";
+
   return (
-    <div className={`bg-slate-50 text-slate-800 ${fontClass} antialiased min-h-screen flex flex-col justify-between`}>
+    <div
+      className={`bg-slate-50 text-slate-800 ${fontClass} ${
+        isDarkMode ? "theme-dark" : ""
+      } antialiased min-h-screen flex flex-col justify-between transition-colors`}
+    >
       {!routeSlug && (
         <div className="bg-slate-900 text-white px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-50 shadow-md">
           <div className="flex items-center gap-2 text-sm">
@@ -213,6 +221,15 @@ export default function Storefront() {
                 <span className="hidden sm:inline">Instagram</span>
               </a>
             )}
+            <button
+              type="button"
+              onClick={() => setDarkOverride(!isDarkMode)}
+              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+              title={isDarkMode ? "Mudar para modo claro" : "Mudar para modo escuro"}
+              aria-label="Alternar tema claro ou escuro"
+            >
+              {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+            </button>
           </nav>
         </div>
       </header>

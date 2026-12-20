@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus } from "lucide-react";
+import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus, Moon, Sun } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../services/api";
 import LoginForm from "../components/admin/LoginForm";
 import UsersTab from "../components/admin/UsersTab";
@@ -16,6 +16,7 @@ const EMPTY_COMPANY = {
   tagline: "",
   primary_color: "blue",
   font_family: "sans",
+  theme_mode: "light",
   section_title: "Nossos Produtos & Serviços",
   menu_note: "",
   logo_url: "",
@@ -50,6 +51,17 @@ export default function Admin() {
   }));
 
   const [activeTab, setActiveTab] = useState("companies");
+  const [adminDark, setAdminDark] = useState(
+    () => localStorage.getItem("cibercosmos_admin_theme") === "dark"
+  );
+
+  function toggleAdminTheme() {
+    setAdminDark((prev) => {
+      const next = !prev;
+      localStorage.setItem("cibercosmos_admin_theme", next ? "dark" : "light");
+      return next;
+    });
+  }
   const [companies, setCompanies] = useState([]);
   const [editingSlug, setEditingSlug] = useState(null);
   const [form, setForm] = useState(EMPTY_COMPANY);
@@ -94,6 +106,7 @@ export default function Admin() {
       tagline: c.tagline || "",
       primary_color: c.primary_color || "blue",
       font_family: c.font_family || "sans",
+      theme_mode: c.theme_mode || "light",
       section_title: c.section_title || "Nossos Produtos & Serviços",
       menu_note: c.menu_note || "",
       logo_url: c.logo_url || "",
@@ -255,7 +268,7 @@ export default function Admin() {
   const publicUrl = auth.companySlug ? `/loja/${auth.companySlug}` : "/";
 
   return (
-    <div className="bg-slate-100 text-slate-800 min-h-screen flex flex-col md:flex-row">
+    <div className={`${adminDark ? "bg-[#090d16] text-slate-100" : "bg-slate-100 text-slate-800"} min-h-screen flex flex-col md:flex-row transition-colors`}>
       {/* Sidebar */}
       <aside className="w-full md:w-64 bg-slate-900 text-white flex flex-col justify-between p-6 shadow-xl shrink-0">
         <div>
@@ -343,10 +356,19 @@ export default function Admin() {
         </div>
 
         <div className="pt-6 border-t border-slate-800 text-xs text-slate-400 space-y-3">
+          <button
+            type="button"
+            onClick={toggleAdminTheme}
+            className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 py-2 rounded-lg font-semibold transition flex items-center justify-center gap-2 cursor-pointer"
+            title="Alternar tema claro/escuro do painel"
+          >
+            {adminDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-sky-300" />}
+            {adminDark ? "Modo Claro" : "Modo Escuro"}
+          </button>
           <p className="truncate text-slate-300 font-medium">{auth.email}</p>
           <button
             onClick={logout}
-            className="w-full bg-slate-800 hover:bg-rose-600 text-white py-2 rounded-lg font-semibold transition flex items-center justify-center gap-2"
+            className="w-full bg-slate-800 hover:bg-rose-600 text-white py-2 rounded-lg font-semibold transition flex items-center justify-center gap-2 cursor-pointer"
           >
             <LogOut className="w-4 h-4" /> Sair
           </button>
@@ -354,7 +376,7 @@ export default function Admin() {
       </aside>
 
       {/* Conteúdo */}
-      <main className="flex-1 p-6 md:p-10 max-w-5xl overflow-y-auto">
+      <main className={`flex-1 p-6 md:p-10 max-w-5xl overflow-y-auto ${adminDark ? "theme-dark" : ""}`}>
         {activeTab === "companies" && (
           <div className="space-y-8">
             {auth.role === "admin" && (
