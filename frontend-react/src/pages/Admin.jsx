@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3 } from "lucide-react";
+import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../services/api";
 import LoginForm from "../components/admin/LoginForm";
 import UsersTab from "../components/admin/UsersTab";
@@ -8,6 +8,7 @@ import CompanyForm from "../components/admin/CompanyForm";
 import OrdersTab from "../components/admin/OrdersTab";
 import WhatsAppTab from "../components/admin/WhatsAppTab";
 import ReportsTab from "../components/admin/ReportsTab";
+import LeadsTab from "../components/admin/LeadsTab";
 
 const EMPTY_COMPANY = {
   name: "",
@@ -263,7 +264,7 @@ export default function Admin() {
               <Layers className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="font-extrabold text-lg leading-tight">OmniSite AI</h1>
+              <h1 className="font-extrabold text-lg leading-tight">Vértice Sistemas</h1>
               <span className="text-[11px] text-emerald-400 font-semibold">
                 {auth.role === "admin" ? "● Super Admin" : "● Dono da Empresa"}
               </span>
@@ -311,14 +312,24 @@ export default function Admin() {
             )}
 
             {auth.role === "admin" && (
-              <button
-                onClick={() => setActiveTab("users")}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
-                  activeTab === "users" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
-                }`}
-              >
-                <Users className="w-4 h-4" /> Usuários
-              </button>
+              <>
+                <button
+                  onClick={() => setActiveTab("leads")}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
+                    activeTab === "leads" ? "bg-emerald-600 text-white" : "text-slate-300 hover:bg-slate-800"
+                  }`}
+                >
+                  <UserPlus className="w-4 h-4" /> Interessados (Leads)
+                </button>
+                <button
+                  onClick={() => setActiveTab("users")}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
+                    activeTab === "users" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
+                  }`}
+                >
+                  <Users className="w-4 h-4" /> Usuários
+                </button>
+              </>
             )}
 
             <Link
@@ -432,6 +443,8 @@ export default function Admin() {
             role={auth.role}
           />
         )}
+
+        {activeTab === "leads" && auth.role === "admin" && <LeadsTab />}
 
         {activeTab === "users" && auth.role === "admin" && (
           <UsersTab companies={companies} />

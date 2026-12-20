@@ -184,3 +184,17 @@ class WhatsAppMessage(Base):
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     conversation = relationship("WhatsAppConversation", back_populates="messages")
+
+
+class Lead(Base):
+    __tablename__ = "leads"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), nullable=False)
+    business_name = Column(String(120), nullable=False)
+    whatsapp = Column(String(40), nullable=False)
+    city = Column(String(100), default="")
+    segment = Column(String(60), default="Delivery / Alimentação")
+    notes = Column(Text, default="")
+    status = Column(String(30), default="novo")  # novo, em_contato, cliente, descartado
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))

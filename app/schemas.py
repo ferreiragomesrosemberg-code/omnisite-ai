@@ -292,3 +292,32 @@ class WhatsAppPauseRequest(BaseModel):
 
 class WhatsAppManualReplyRequest(BaseModel):
     text: str
+
+
+# --- Schemas de Leads / Interessados (Landing Page Vértice Sistemas) ---
+class LeadCreate(BaseModel):
+    name: str
+    business_name: str
+    whatsapp: str
+    city: str = ""
+    segment: str = "Delivery / Alimentação"
+    notes: str = ""
+
+
+class LeadStatusUpdate(BaseModel):
+    status: str  # novo, em_contato, cliente, descartado
+
+
+class LeadOut(BaseModel):
+    id: int
+    name: str
+    business_name: str
+    whatsapp: str
+    city: str
+    segment: str
+    notes: str
+    status: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True

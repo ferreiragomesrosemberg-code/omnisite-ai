@@ -943,3 +943,64 @@ async def test_tts_endpoint_and_audio_reply_config(monkeypatch):
         )
         assert cfg.status_code == 200
         assert cfg.json()["whatsapp_audio_reply_mode"] == "when_audio"
+
+
+@pytest.mark.asyncio
+async def test_leads_capture_and_admin_only_access():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Qualquer visitante pode solicitar 15 dias grátis pela Landing Page
+        create = await client.post(
+            "/api/leads",
+            json={
+                "name": "Carlos",
+                "business_name": "Pizzaria do Carlos",
+                "whatsapp": "(65) 99988-7766",
+                "city": "Cuiabá - MT",
+                "segment": "Pizzaria",
+                "notes": "Quero testar o WhatsApp IA",
+            },
+        )
+        assert create.status_code == 201
+        lead_id = create.json()["id"]
+        assert create.json()["status"] == "novo"
+
+        # 2. Dono de loja comum NÃO pode listar interessados da Vértice Sistemas -> 403
+        login_owner = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        owner_token = login_owner.json()["access_token"]
+        forb = await client.get(
+            "/api/leads",
+            headers={"Authorization": f"Bearer {owner_token}"},
+        )
+        assert forb.status_code == 403
+
+        # 3. Super-Admin lista, atualiza status e exclui interessado
+        login_admin = await client.post(
+            "/api/auth/login",
+            data={"username": "admin@test.com", "password": "admin123"},
+        )
+        admin_token = login_admin.json()["access_token"]
+        listed = await client.get(
+            "/api/leads",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert listed.status_code == 200
+        assert any(l["id"] == lead_id for l in listed.json())
+
+        upd = await client.put(
+            f"/api/leads/{lead_id}",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"status": "cliente"},
+        )
+        assert upd.status_code == 200
+        assert upd.json()["status"] == "cliente"
+
+        rem = await client.delete(
+            f"/api/leads/{lead_id}",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert rem.status_code == 200
+        assert rem.json()["deleted"] is True

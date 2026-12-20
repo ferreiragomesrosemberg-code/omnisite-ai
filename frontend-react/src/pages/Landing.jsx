@@ -1,0 +1,679 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  ArrowRight,
+  Bot,
+  Calculator,
+  Check,
+  CheckCircle2,
+  EyeOff,
+  Lock,
+  MapPin,
+  MessageCircle,
+  Mic,
+  Printer,
+  QrCode,
+  Server,
+  ShieldCheck,
+  Sparkles,
+  Store,
+  TrendingUp,
+  Zap,
+} from "lucide-react";
+import { API_BASE_URL } from "../services/api";
+
+const MONTHLY_PRICE = 100;
+
+const IFOOD_RATES = [
+  { rate: 12, label: "12% — Básico (entrega própria)" },
+  { rate: 15, label: "15% — Básico + taxa online" },
+  { rate: 23, label: "23% — Entrega iFood" },
+  { rate: 27, label: "27% — Entrega + taxa online" },
+];
+
+const FEATURES = [
+  {
+    icon: Mic,
+    color: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+    title: "IA no WhatsApp que Lê Texto e Ouve Áudio",
+    desc: "Seu cliente pode mandar áudio falando o pedido normalmente. A IA entende, tira dúvidas do cardápio, soma taxa por bairro e fecha o pedido em segundos — 24h por dia.",
+  },
+  {
+    icon: Printer,
+    color: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+    title: "Comanda Térmica + QR Code GPS pro Motoboy",
+    desc: "Pedido confirmado imprime na hora no balcão com letra grande em negrito e um QR Code de rota no rodapé. O motoboy aponta a câmera e o Google Maps já traça o caminho.",
+  },
+  {
+    icon: QrCode,
+    color: "bg-sky-500/15 text-sky-400 border-sky-500/30",
+    title: "Conecta por QR Code Sem Perder Seu Celular",
+    desc: "Continue usando o WhatsApp da loja normalmente no celular. Se você responder um cliente manualmente, a IA pausa sozinha e devolve o controle pra você.",
+  },
+  {
+    icon: Sparkles,
+    color: "bg-violet-500/15 text-violet-400 border-violet-500/30",
+    title: "Vendedora Inteligente (Aumenta o Ticket Médio)",
+    desc: "Recomenda seus itens mais vendidos, destaca a promoção/combo da semana e pergunta com educação se o cliente deseja uma bebida antes de fechar o pedido.",
+  },
+  {
+    icon: Store,
+    color: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30",
+    title: "Entrega Chave na Mão — Sem Dor de Cabeça",
+    desc: "Não tem tempo pra digitar 80 produtos? Envie fotos do seu cardápio que nossa tecnologia cadastra tudo e entregamos sua loja pronta para vender.",
+  },
+  {
+    icon: ShieldCheck,
+    color: "bg-rose-500/15 text-rose-400 border-rose-500/30",
+    title: "Site Próprio com Proteção Anti-Trote",
+    desc: "Cardápio online bonito com botão de GPS, opção de Pix antecipado obrigatório no site, cupons de desconto e trava anti-trote por IP.",
+  },
+];
+
+function formatMoney(value) {
+  return value.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+export default function Landing() {
+  const [monthlySales, setMonthlySales] = useState(15000);
+  const [commissionRate, setCommissionRate] = useState(12);
+  const [demoSlug, setDemoSlug] = useState("espetos e compainha");
+
+  const [leadForm, setLeadForm] = useState({
+    name: "",
+    business_name: "",
+    whatsapp: "",
+    city: "",
+    segment: "Espetaria / Churrascaria",
+    notes: "",
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [leadFeedback, setLeadFeedback] = useState({ type: "", text: "" });
+
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/companies`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0 && list[0].slug) {
+          setDemoSlug(list[0].slug);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const marketplaceCost = monthlySales * (commissionRate / 100);
+  const monthlySavings = Math.max(0, marketplaceCost - MONTHLY_PRICE);
+  const yearlySavings = monthlySavings * 12;
+
+  async function handleLeadSubmit(e) {
+    e.preventDefault();
+    setLeadFeedback({ type: "", text: "" });
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/leads`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(leadForm),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setLeadFeedback({
+          type: "error",
+          text: data.detail || "Verifique os campos e tente novamente.",
+        });
+      } else {
+        setLeadFeedback({
+          type: "ok",
+          text: "✅ Solicitação recebida! Nossa equipe da Vértice Sistemas entrará em contato no seu WhatsApp para ativar seus 15 dias grátis com cardápio pronto.",
+        });
+        setLeadForm({
+          name: "",
+          business_name: "",
+          whatsapp: "",
+          city: "",
+          segment: "Espetaria / Churrascaria",
+          notes: "",
+        });
+      }
+    } catch {
+      setLeadFeedback({
+        type: "error",
+        text: "Erro de conexão. Tente novamente em instantes.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const demoPath = `/loja/${encodeURIComponent(demoSlug)}`;
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-200">
+      {/* Navbar */}
+      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <a href="#topo" className="flex items-center gap-2.5 group">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+              <svg viewBox="0 0 24 24" className="w-5 h-5 text-slate-950 fill-current" aria-hidden="true">
+                <path d="M12 2L2 20h4.2L12 9.4 17.8 20H22L12 2zm0 11.2L8.9 19h6.2L12 13.2z" />
+              </svg>
+            </div>
+            <div>
+              <span className="font-black text-base tracking-tight text-white block leading-none">
+                Vértice Sistemas
+              </span>
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-emerald-400">
+                Delivery & IA no WhatsApp
+              </span>
+            </div>
+          </a>
+
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
+            <a href="#calculadora" className="hover:text-white transition">
+              Economia
+            </a>
+            <a href="#recursos" className="hover:text-white transition">
+              Recursos
+            </a>
+            <a href="#seguranca" className="hover:text-white transition">
+              Segurança
+            </a>
+            <a href="#plano" className="hover:text-white transition">
+              Plano
+            </a>
+          </nav>
+
+          <div className="flex items-center gap-2.5">
+            <Link
+              to="/admin"
+              className="px-3.5 py-2 rounded-xl border border-slate-700 hover:border-slate-500 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition"
+            >
+              Área do Cliente
+            </Link>
+            <a
+              href="#teste-gratis"
+              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-extrabold shadow-lg shadow-emerald-500/20 transition"
+            >
+              15 Dias Grátis
+            </a>
+          </div>
+        </div>
+      </header>
+
+      {/* Hero */}
+      <section id="topo" className="relative overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.16),_transparent_60%)] pointer-events-none" />
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-16 md:pt-20 md:pb-24 relative">
+          <div className="max-w-3xl mx-auto text-center space-y-6">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+              <Zap className="w-3.5 h-3.5" />
+              0% de comissão por pedido • R$ 100,00 fixos/mês • 15 dias grátis
+            </div>
+
+            <h1 className="text-3xl sm:text-5xl md:text-[54px] font-black tracking-tight text-white leading-[1.08]">
+              Pare de pagar comissão por pedido. Coloque uma{" "}
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">
+                IA atendendo seu WhatsApp 24h
+              </span>
+              .
+            </h1>
+
+            <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl mx-auto">
+              A <strong className="text-white">Vértice Sistemas</strong> entrega seu{" "}
+              <strong className="text-white">Cardápio Digital + Atendente IA no WhatsApp</strong> que lê texto,{" "}
+              <strong className="text-white">ouve áudio</strong>, recebe localização GPS e já imprime a comanda no
+              balcão com <strong className="text-white">QR Code de rota pro motoboy</strong>.
+            </p>
+
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <a
+                href="#teste-gratis"
+                className="px-7 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm sm:text-base shadow-xl shadow-emerald-500/25 transition flex items-center gap-2"
+              >
+                Quero Testar 15 Dias Grátis <ArrowRight className="w-4 h-4" />
+              </a>
+              <Link
+                to={demoPath}
+                target="_blank"
+                className="px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold text-sm sm:text-base transition flex items-center gap-2"
+              >
+                <Store className="w-4 h-4 text-emerald-400" /> Ver Loja Modelo ao Vivo
+              </Link>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-4 text-xs sm:text-sm text-slate-400 font-medium">
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Entregamos seu cardápio pronto
+              </span>
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Sem fidelidade ou multa
+              </span>
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Privacidade total do seu caixa
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Calculadora Interativa de Economia */}
+      <section id="calculadora" className="py-16 border-t border-slate-800/80 bg-slate-900/40">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-400 mb-2">
+              <Calculator className="w-4 h-4" /> Simulador Real de Economia
+            </span>
+            <h2 className="text-2xl sm:text-4xl font-black text-white">
+              Veja quanto você deixa na mesa todos os meses
+            </h2>
+            <p className="text-sm sm:text-base text-slate-400 mt-2">
+              Mesmo no plano básico de 12%, a comissão cresce toda vez que você vende mais. Na Vértice Sistemas,
+              você paga sempre o mesmo valor fixo.
+            </p>
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-8">
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <label htmlFor="sales-range" className="text-sm font-bold text-slate-300">
+                  Quanto seu delivery fatura por mês?
+                </label>
+                <span className="text-2xl sm:text-3xl font-black text-emerald-400">
+                  {formatMoney(monthlySales)}
+                </span>
+              </div>
+              <input
+                id="sales-range"
+                type="range"
+                min={3000}
+                max={60000}
+                step={1000}
+                value={monthlySales}
+                onChange={(e) => setMonthlySales(Number(e.target.value))}
+                className="w-full accent-emerald-500 h-2 bg-slate-800 rounded-lg cursor-pointer"
+              />
+              <div className="flex justify-between text-[11px] text-slate-500 font-semibold">
+                <span>R$ 3.000/mês</span>
+                <span>R$ 30.000/mês</span>
+                <span>R$ 60.000/mês</span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Taxa atual do seu aplicativo de delivery:
+              </p>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                {IFOOD_RATES.map((item) => (
+                  <button
+                    key={item.rate}
+                    type="button"
+                    onClick={() => setCommissionRate(item.rate)}
+                    className={`px-3 py-2.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      commissionRate === item.rate
+                        ? "bg-emerald-500/15 border-emerald-500 text-emerald-300"
+                        : "bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-600"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="rounded-2xl bg-rose-950/30 border border-rose-500/30 p-5">
+                <p className="text-xs font-bold uppercase text-rose-300">Comissão no App ({commissionRate}%)</p>
+                <p className="text-2xl sm:text-3xl font-black text-rose-400 mt-1">
+                  {formatMoney(marketplaceCost)}
+                  <span className="text-xs font-semibold text-rose-300/80"> /mês</span>
+                </p>
+                <p className="text-xs text-rose-200/70 mt-1">Fora mensalidade e taxas extras do app</p>
+              </div>
+
+              <div className="rounded-2xl bg-slate-950 border border-slate-700 p-5">
+                <p className="text-xs font-bold uppercase text-slate-300">Vértice Sistemas (Fixo)</p>
+                <p className="text-2xl sm:text-3xl font-black text-white mt-1">
+                  {formatMoney(MONTHLY_PRICE)}
+                  <span className="text-xs font-semibold text-slate-400"> /mês</span>
+                </p>
+                <p className="text-xs text-emerald-400 mt-1 font-semibold">0% de comissão — venda ilimitado!</p>
+              </div>
+
+              <div className="rounded-2xl bg-gradient-to-br from-emerald-500/20 to-teal-500/10 border border-emerald-500/40 p-5">
+                <p className="text-xs font-bold uppercase text-emerald-300 flex items-center gap-1">
+                  <TrendingUp className="w-3.5 h-3.5" /> Economia Líquida no Ano
+                </p>
+                <p className="text-2xl sm:text-3xl font-black text-emerald-400 mt-1">
+                  {formatMoney(yearlySavings)}
+                </p>
+                <p className="text-xs text-emerald-200 mt-1 font-semibold">
+                  ({formatMoney(monthlySavings)} livres todo mês no seu bolso!)
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 6 Superpoderes */}
+      <section id="recursos" className="py-16 md:py-24">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
+          <div className="text-center max-w-2xl mx-auto mb-12">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-400 mb-2">
+              <Bot className="w-4 h-4" /> Tecnologia Feita para o Balcão Real
+            </span>
+            <h2 className="text-2xl sm:text-4xl font-black text-white">
+              Tudo o que seu delivery precisa em um só lugar
+            </h2>
+            <p className="text-sm sm:text-base text-slate-400 mt-2">
+              Desenvolvido ouvindo donos de espetarias, lanchonetes e pizzarias no dia a dia.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {FEATURES.map((f) => {
+              const Icon = f.icon;
+              return (
+                <div
+                  key={f.title}
+                  className="bg-slate-900/80 border border-slate-800 hover:border-slate-700 rounded-2xl p-6 transition"
+                >
+                  <div className={`w-11 h-11 rounded-xl border flex items-center justify-center mb-4 ${f.color}`}>
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-lg font-extrabold text-white mb-2">{f.title}</h3>
+                  <p className="text-sm text-slate-400 leading-relaxed">{f.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Segurança e Privacidade Total */}
+      <section id="seguranca" className="py-16 border-y border-slate-800/80 bg-slate-900/50">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-5 space-y-4">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                <Lock className="w-3.5 h-3.5" /> Compromisso de Segurança & Privacidade
+              </span>
+              <h2 className="text-2xl sm:text-4xl font-black text-white leading-tight">
+                Seu caixa e seus clientes são 100% seus.
+              </h2>
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+                Na Vértice Sistemas, transparência e privacidade não são discurso — são travas reais no código
+                do sistema.
+              </p>
+            </div>
+
+            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="bg-slate-950 border border-slate-800 rounded-2xl p-5 space-y-2">
+                <EyeOff className="w-6 h-6 text-emerald-400" />
+                <h3 className="font-extrabold text-white text-base">
+                  Relatórios Financeiros Exclusivos
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                  Seus relatórios de faturamento e vendas só abrem no login da sua própria empresa —{" "}
+                  <strong className="text-slate-200">
+                    nem o administrador da plataforma tem acesso ao seu caixa
+                  </strong>
+                  .
+                </p>
+              </div>
+
+              <div className="bg-slate-950 border border-slate-800 rounded-2xl p-5 space-y-2">
+                <ShieldCheck className="w-6 h-6 text-emerald-400" />
+                <h3 className="font-extrabold text-white text-base">Proteção Anti-Trote no Site</h3>
+                <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                  Telefone obrigatório, limite automático de pedidos por IP e opção de aceitar pedidos do site
+                  somente com <strong className="text-slate-200">Pix antecipado</strong>.
+                </p>
+              </div>
+
+              <div className="bg-slate-950 border border-slate-800 rounded-2xl p-5 space-y-2">
+                <Server className="w-6 h-6 text-emerald-400" />
+                <h3 className="font-extrabold text-white text-base">Ambiente Isolado & Nuvem 24h</h3>
+                <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                  Cada loja tem seu próprio login, cardápio e conexão WhatsApp isolados, rodando com criptografia
+                  HTTPS e banco de dados dedicado em nuvem.
+                </p>
+              </div>
+
+              <div className="bg-slate-950 border border-slate-800 rounded-2xl p-5 space-y-2">
+                <MapPin className="w-6 h-6 text-emerald-400" />
+                <h3 className="font-extrabold text-white text-base">Seus Clientes Ficam com Você</h3>
+                <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                  Ao contrário dos aplicativos tradicionais, o cliente conversa direto no{" "}
+                  <strong className="text-slate-200">seu WhatsApp</strong> e pede no seu próprio link.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Como Funciona em 3 Passos */}
+      <section className="py-16">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6">
+          <div className="text-center mb-10">
+            <h2 className="text-2xl sm:text-4xl font-black text-white">
+              Do zero ao WhatsApp vendendo sozinho em 3 passos
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {[
+              {
+                step: "01",
+                title: "Envie seu cardápio",
+                desc: "Mande fotos ou a lista dos seus produtos. Nós montamos sua loja e treinamos a IA com suas regras, taxas e promoções.",
+              },
+              {
+                step: "02",
+                title: "Escaneie o QR Code",
+                desc: "No painel da sua loja, clique em Gerar QR Code e conecte o WhatsApp da loja em 10 segundos — sem perder conversas.",
+              },
+              {
+                step: "03",
+                title: "Receba e imprima no bar",
+                desc: "A IA atende texto, áudio e GPS 24h por dia. Os pedidos caem no painel e já saem impressos com QR Code de rota!",
+              },
+            ].map((item) => (
+              <div key={item.step} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-3">
+                <span className="inline-block text-xs font-black px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  PASSO {item.step}
+                </span>
+                <h3 className="text-lg font-extrabold text-white">{item.title}</h3>
+                <p className="text-sm text-slate-400 leading-relaxed">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Plano Único Transparente + Formulário 15 Dias Grátis */}
+      <section id="plano" className="py-16 md:py-24 border-t border-slate-800/80 bg-gradient-to-b from-slate-900/60 to-slate-950">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Card do Plano */}
+          <div className="lg:col-span-5 bg-slate-900 border-2 border-emerald-500/60 rounded-3xl p-7 sm:p-8 shadow-2xl shadow-emerald-500/10 space-y-6">
+            <div>
+              <span className="inline-block px-3 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-black uppercase">
+                Plano Completo • Sem Comissão
+              </span>
+              <h2 className="text-2xl font-black text-white mt-4">Vértice Delivery IA</h2>
+              <p className="text-sm text-slate-400 mt-1">
+                Tudo liberado para sua loja vender pelo WhatsApp e pelo site próprio.
+              </p>
+            </div>
+
+            <div className="flex items-baseline gap-2 border-y border-slate-800 py-5">
+              <span className="text-sm font-bold text-slate-400">R$</span>
+              <span className="text-5xl font-black text-white tracking-tight">100</span>
+              <span className="text-sm font-semibold text-slate-400">,00 / mês</span>
+            </div>
+
+            <ul className="space-y-3 text-sm text-slate-200">
+              {[
+                "15 dias grátis para testar na prática",
+                "0% de comissão sobre seus pedidos",
+                "Atendente IA 24h no WhatsApp (texto, áudio e GPS)",
+                "Site próprio com cardápio, combos e cupons",
+                "Comanda térmica automática com QR Code GPS",
+                "Relatórios exclusivos com privacidade total",
+                "Entrega do cardápio pronto (implantação assistida)",
+                "Sem fidelidade — cancele quando quiser",
+              ].map((benefit) => (
+                <li key={benefit} className="flex items-start gap-2.5">
+                  <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <span>{benefit}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Formulário de Captação de Leads */}
+          <div id="teste-gratis" className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-3xl p-7 sm:p-8 shadow-2xl">
+            <div className="mb-6">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-400">
+                <MessageCircle className="w-4 h-4" /> Comece Agora Sem Risco
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-black text-white mt-1">
+                Solicite seus 15 dias grátis
+              </h2>
+              <p className="text-sm text-slate-400 mt-1">
+                Preencha abaixo e nós preparamos sua loja pronta para você testar no seu próprio WhatsApp.
+              </p>
+            </div>
+
+            <form onSubmit={handleLeadSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5">Seu Nome *</label>
+                  <input
+                    required
+                    value={leadForm.name}
+                    onChange={(e) => setLeadForm({ ...leadForm, name: e.target.value })}
+                    placeholder="Ex: João Silva"
+                    className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5">Nome da Sua Empresa *</label>
+                  <input
+                    required
+                    value={leadForm.business_name}
+                    onChange={(e) => setLeadForm({ ...leadForm, business_name: e.target.value })}
+                    placeholder="Ex: Espetaria do João"
+                    className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5">WhatsApp com DDD *</label>
+                  <input
+                    required
+                    value={leadForm.whatsapp}
+                    onChange={(e) => setLeadForm({ ...leadForm, whatsapp: e.target.value })}
+                    placeholder="Ex: (65) 99999-9999"
+                    className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5">Cidade / Estado</label>
+                  <input
+                    value={leadForm.city}
+                    onChange={(e) => setLeadForm({ ...leadForm, city: e.target.value })}
+                    placeholder="Ex: Cuiabá - MT"
+                    className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1.5">Ramo do Negócio</label>
+                <select
+                  value={leadForm.segment}
+                  onChange={(e) => setLeadForm({ ...leadForm, segment: e.target.value })}
+                  className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
+                >
+                  <option value="Espetaria / Churrascaria">Espetaria / Churrascaria</option>
+                  <option value="Pizzaria">Pizzaria</option>
+                  <option value="Hamburgueria / Lanchonete">Hamburgueria / Lanchonete</option>
+                  <option value="Marmitaria / Restaurante">Marmitaria / Restaurante</option>
+                  <option value="Açaiteria / Sorveteria / Doceria">Açaiteria / Sorveteria / Doceria</option>
+                  <option value="Bebidas / Conveniência">Bebidas / Conveniência</option>
+                  <option value="Outro Comércio Local">Outro Comércio Local</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                  Observação (opcional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={leadForm.notes}
+                  onChange={(e) => setLeadForm({ ...leadForm, notes: e.target.value })}
+                  placeholder="Ex: Atendo das 18h às 23h e quero testar no WhatsApp da loja..."
+                  className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
+                />
+              </div>
+
+              {leadFeedback.text && (
+                <div
+                  className={`p-3.5 rounded-xl text-sm font-semibold border ${
+                    leadFeedback.type === "ok"
+                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                      : "bg-rose-500/15 border-rose-500/40 text-rose-300"
+                  }`}
+                >
+                  {leadFeedback.text}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-black text-base shadow-xl shadow-emerald-500/20 transition cursor-pointer"
+              >
+                {submitting ? "Enviando..." : "🚀 Quero Meus 15 Dias Grátis"}
+              </button>
+
+              <p className="text-[11px] text-center text-slate-500">
+                Sem cartão de crédito • Sem compromisso • Cancelamento livre a qualquer momento.
+              </p>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="border-t border-slate-800/80 py-8 bg-slate-950">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+          <div className="flex items-center gap-2">
+            <strong className="text-slate-300">Vértice Sistemas</strong>
+            <span>• Plataforma de Delivery Próprio & IA no WhatsApp</span>
+          </div>
+          <div className="flex items-center gap-4">
+            <Link to={demoPath} target="_blank" className="hover:text-slate-300 transition">
+              Loja Modelo
+            </Link>
+            <Link to="/admin" className="hover:text-slate-300 transition">
+              Painel Administrativo
+            </Link>
+            <span>© {new Date().getFullYear()} Vértice Sistemas</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
