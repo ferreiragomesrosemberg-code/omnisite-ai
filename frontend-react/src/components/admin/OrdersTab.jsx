@@ -1,7 +1,53 @@
 import { useState, useEffect, useRef } from "react";
 import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock, Power, MessageCircle, MapPin } from "lucide-react";
+import QRCode from "qrcode";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 import { parsePrice, formatBRL } from "../CartDrawer";
+
+const MAPS_URL_REGEX = /https?:\/\/(?:www\.)?(?:google\.com\/maps|maps\.google\.com)\S+/i;
+
+const PRINT_PRESETS = {
+  normal: { label: "Normal", base: 14, items: 15, title: 19, total: 18, qr: 140 },
+  large: { label: "Grande", base: 16, items: 18, title: 22, total: 21, qr: 165 },
+  xlarge: { label: "Extra Grande", base: 19, items: 21, title: 25, total: 24, qr: 180 },
+};
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function extractReceiptLocation(order) {
+  const rawAddress = String(order.address || "").trim();
+  const isPickup = String(order.delivery_type || "").toLowerCase().includes("retirada");
+  if (!rawAddress) {
+    return { cleanAddress: "", mapsUrl: "", hasExactGps: false };
+  }
+  const match = rawAddress.match(MAPS_URL_REGEX);
+  const exactUrl = match ? match[0].replace(/[),.]+$/, "") : "";
+  const cleanAddress = rawAddress
+    .replace(MAPS_URL_REGEX, "")
+    .replace(/\|\s*(?:GPS|Mapa|Maps)\s*:?/gi, "")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/[|,-]\s*$/, "")
+    .trim();
+
+  if (exactUrl) {
+    return { cleanAddress: cleanAddress || rawAddress, mapsUrl: exactUrl, hasExactGps: true };
+  }
+  if (!isPickup && cleanAddress) {
+    return {
+      cleanAddress,
+      mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanAddress)}`,
+      hasExactGps: false,
+    };
+  }
+  return { cleanAddress, mapsUrl: "", hasExactGps: false };
+}
 
 function playBeep() {
   try {
@@ -31,39 +77,138 @@ function showDesktopNotification(order) {
   }
 }
 
-function printThermalReceipt(order, companyName) {
-  const win = window.open("", "_blank", "width=340,height=600");
+async function printThermalReceipt(order, companyName, options = {}) {
+  const paperWidth = options.paperWidth === "58mm" ? "58mm" : "80mm";
+  const preset = PRINT_PRESETS[options.fontSize] || PRINT_PRESETS.large;
+  const contentWidth = paperWidth === "58mm" ? "52mm" : "74mm";
+
+  // Abre a janela sincronamente no clique para nunca ser bloqueada pelo bloqueador de pop-ups
+  const win = window.open("", "_blank", "width=400,height=740");
   if (!win) return alert("Permita pop-ups para imprimir a comanda.");
 
-  const dateStr = new Date(order.created_at).toLocaleString("pt-BR");
+  const { cleanAddress, mapsUrl, hasExactGps } = extractReceiptLocation(order);
+  let qrDataUrl = "";
+  if (mapsUrl) {
+    try {
+      qrDataUrl = await QRCode.toDataURL(mapsUrl, {
+        width: paperWidth === "58mm" ? Math.min(preset.qr, 145) : preset.qr,
+        margin: 1,
+        errorCorrectionLevel: "M",
+      });
+    } catch (err) {
+      console.warn("Falha ao gerar QR Code do GPS:", err);
+    }
+  }
+
+  const dateStr = order.created_at
+    ? new Date(order.created_at).toLocaleString("pt-BR")
+    : new Date().toLocaleString("pt-BR");
+  const channelLabel = order.source === "whatsapp" ? "PEDIDO ONLINE • WHATSAPP" : "PEDIDO ONLINE • SITE";
+
   win.document.write(`
-    <html>
+    <!DOCTYPE html>
+    <html lang="pt-BR">
       <head>
-        <title>Comanda #${order.id}</title>
+        <meta charset="utf-8" />
+        <title>Comanda #${escapeHtml(order.id)}</title>
         <style>
-          body { font-family: monospace; width: 72mm; margin: 0 auto; padding: 8px; font-size: 13px; color: #000; }
+          @page { size: ${paperWidth} auto; margin: 0; }
+          * { box-sizing: border-box; }
+          body {
+            font-family: Arial, Helvetica, sans-serif;
+            width: ${contentWidth};
+            max-width: 100%;
+            margin: 0 auto;
+            padding: 3mm 2mm;
+            font-size: ${preset.base}px;
+            line-height: 1.35;
+            color: #000;
+            background: #fff;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
           .center { text-align: center; }
-          .line { border-top: 1px dashed #000; margin: 8px 0; }
-          pre { font-family: monospace; white-space: pre-wrap; margin: 0; font-size: 13px; }
+          .store { font-size: ${preset.title}px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.3px; }
+          .badge {
+            display: inline-block;
+            margin: 4px 0 6px;
+            padding: 3px 8px;
+            border: 2px solid #000;
+            font-size: ${Math.max(12, preset.base - 2)}px;
+            font-weight: 900;
+            letter-spacing: 0.4px;
+          }
+          .order-num { font-size: ${preset.title}px; font-weight: 900; margin: 2px 0; }
+          .date { font-size: ${Math.max(12, preset.base - 2)}px; font-weight: 600; }
+          .line { border-top: 2px dashed #000; margin: 8px 0; }
+          .solid-line { border-top: 2px solid #000; margin: 8px 0; }
+          .info p { margin: 3px 0; font-weight: 600; word-break: break-word; }
+          .info strong { font-weight: 900; }
+          .section-title { font-size: ${preset.base}px; font-weight: 900; text-transform: uppercase; margin-bottom: 4px; }
+          .items {
+            font-family: Arial, Helvetica, sans-serif;
+            white-space: pre-wrap;
+            margin: 0;
+            font-size: ${preset.items}px;
+            font-weight: 800;
+            line-height: 1.45;
+            word-break: break-word;
+          }
+          .total {
+            font-size: ${preset.total}px;
+            font-weight: 900;
+            text-align: center;
+            padding: 6px 0;
+          }
+          .qr-box {
+            margin-top: 6px;
+            padding: 8px 6px;
+            border: 2px solid #000;
+            text-align: center;
+          }
+          .qr-title { font-size: ${Math.max(13, preset.base - 1)}px; font-weight: 900; margin-bottom: 4px; }
+          .qr-img { display: block; margin: 4px auto; width: ${paperWidth === "58mm" ? "135px" : `${preset.qr}px`}; height: auto; }
+          .qr-sub { font-size: ${Math.max(11, preset.base - 3)}px; font-weight: 700; margin-top: 3px; }
         </style>
       </head>
       <body>
         <div class="center">
-          <strong>${companyName}</strong><br/>
-          PEDIDO #${order.id}<br/>
-          <small>${dateStr}</small>
+          <div class="store">${escapeHtml(companyName)}</div>
+          <div class="badge">${channelLabel}</div>
+          <div class="order-num">PEDIDO #${escapeHtml(order.id)}</div>
+          <div class="date">${escapeHtml(dateStr)}</div>
+        </div>
+        <div class="solid-line"></div>
+        <div class="info">
+          <p><strong>Cliente:</strong> ${escapeHtml(order.customer_name)}</p>
+          ${order.customer_phone ? `<p><strong>WhatsApp:</strong> ${escapeHtml(order.customer_phone)}</p>` : ""}
+          <p><strong>Tipo:</strong> ${escapeHtml(String(order.delivery_type || "").toUpperCase())}</p>
+          ${cleanAddress ? `<p><strong>End:</strong> ${escapeHtml(cleanAddress)}</p>` : ""}
+          <p><strong>Pagamento:</strong> ${escapeHtml(order.payment_method)}</p>
         </div>
         <div class="line"></div>
-        <strong>Cliente:</strong> ${order.customer_name}<br/>
-        <strong>Tipo:</strong> ${order.delivery_type}<br/>
-        ${order.address ? `<strong>End:</strong> ${order.address}<br/>` : ""}
-        <strong>Pag:</strong> ${order.payment_method}<br/>
-        <div class="line"></div>
-        <strong>ITENS:</strong>
-        <pre>${order.items_text}</pre>
-        <div class="line"></div>
-        <div class="center"><strong>TOTAL: ${order.total_display}</strong></div>
-        <script>window.onload = function() { window.print(); window.close(); }</script>
+        <div class="section-title">ITENS DO PEDIDO:</div>
+        <pre class="items">${escapeHtml(order.items_text)}</pre>
+        <div class="solid-line"></div>
+        <div class="total">TOTAL: ${escapeHtml(order.total_display)}</div>
+        ${
+          qrDataUrl
+            ? `<div class="qr-box">
+                 <div class="qr-title">${hasExactGps ? "📍 ROTA GPS EXATA (MOTOBOY)" : "📍 ROTA NO MAPS (MOTOBOY)"}</div>
+                 <img class="qr-img" src="${qrDataUrl}" alt="QR Code GPS" />
+                 <div class="qr-sub">Aponte a câmera do celular para abrir a rota</div>
+               </div>`
+            : ""
+        }
+        <script>
+          window.onload = function() {
+            setTimeout(function() {
+              window.focus();
+              window.print();
+              window.close();
+            }, 180);
+          };
+        </script>
       </body>
     </html>
   `);
@@ -91,9 +236,21 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
   const [orders, setOrders] = useState([]);
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [autoPrint, setAutoPrint] = useState(false);
+  const [paperWidth, setPaperWidth] = useState(() => localStorage.getItem("omnisite_print_paper") || "80mm");
+  const [printFontSize, setPrintFontSize] = useState(() => localStorage.getItem("omnisite_print_size") || "large");
   const [isStoreOpen, setIsStoreOpen] = useState(true);
   const [togglingOpen, setTogglingOpen] = useState(false);
   const lastOrderIdRef = useRef(null);
+
+  function updatePaperWidth(val) {
+    setPaperWidth(val);
+    localStorage.setItem("omnisite_print_paper", val);
+  }
+
+  function updatePrintFontSize(val) {
+    setPrintFontSize(val);
+    localStorage.setItem("omnisite_print_size", val);
+  }
 
   useEffect(() => {
     if (!selectedSlug && companies.length > 0) {
@@ -146,7 +303,7 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
           showDesktopNotification(newest);
         }
         if (autoPrint) {
-          printThermalReceipt(newest, currentCompanyName);
+          printThermalReceipt(newest, currentCompanyName, { paperWidth, fontSize: printFontSize });
         }
       }
       lastOrderIdRef.current = newest.id;
@@ -161,7 +318,7 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
     fetchOrders(false);
     const timer = setInterval(() => fetchOrders(true), 5000);
     return () => clearInterval(timer);
-  }, [selectedSlug, alertsEnabled, autoPrint]);
+  }, [selectedSlug, alertsEnabled, autoPrint, paperWidth, printFontSize]);
 
   async function enableAlerts() {
     playBeep();
@@ -292,6 +449,63 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
             <RefreshCw className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Barra de Configuração da Impressora Térmica do Bar */}
+        <div className="w-full pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-bold text-slate-600 flex items-center gap-1.5">
+              <Printer className="w-3.5 h-3.5 text-slate-500" /> Impressora Térmica (Comanda Única):
+            </span>
+            <label className="flex items-center gap-1.5 text-slate-600 font-semibold">
+              Papel:
+              <select
+                value={paperWidth}
+                onChange={(e) => updatePaperWidth(e.target.value)}
+                className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-bold text-slate-800"
+              >
+                <option value="80mm">80mm (padrão)</option>
+                <option value="58mm">58mm (estreito)</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5 text-slate-600 font-semibold">
+              Letra:
+              <select
+                value={printFontSize}
+                onChange={(e) => updatePrintFontSize(e.target.value)}
+                className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-bold text-slate-800"
+              >
+                <option value="normal">Normal</option>
+                <option value="large">Grande (recomendado)</option>
+                <option value="xlarge">Extra Grande</option>
+              </select>
+            </label>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              printThermalReceipt(
+                {
+                  id: "TESTE",
+                  source: "whatsapp",
+                  customer_name: "Cliente Teste (Impressora do Bar)",
+                  customer_phone: "(65) 99999-0000",
+                  delivery_type: "Entrega",
+                  address: "Av. Marechal Rondon, 100 - Jd. Bela Vista | GPS: https://maps.google.com/?q=-15.6014,-56.0979",
+                  payment_method: "Pix",
+                  items_text: "• 1x Picanha Completo\n• 1x Medalhão Frango c/ Bacon Simples\n• 1x Coca-Cola 2L",
+                  total_display: "R$ 115,00",
+                  created_at: new Date().toISOString(),
+                },
+                currentCompanyName,
+                { paperWidth, fontSize: printFontSize }
+              )
+            }
+            className="px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold flex items-center gap-1.5 cursor-pointer"
+            title="Imprime uma comanda de teste com QR Code GPS para escolher e calibrar a impressora do bar"
+          >
+            <Printer className="w-3.5 h-3.5" /> Testar Impressão / Escolher Impressora
+          </button>
+        </div>
       </div>
 
       {orders.length === 0 ? (
@@ -348,7 +562,7 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
 
               <div className="flex flex-wrap md:flex-col gap-2 shrink-0">
                 <button
-                  onClick={() => printThermalReceipt(o, currentCompanyName)}
+                  onClick={() => printThermalReceipt(o, currentCompanyName, { paperWidth, fontSize: printFontSize })}
                   className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Printer className="w-4 h-4" /> Imprimir Comanda
