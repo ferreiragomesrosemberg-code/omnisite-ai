@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock, Power, MessageCircle, MapPin } from "lucide-react";
+import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock, Power, MessageCircle, MapPin, Trash2 } from "lucide-react";
 import QRCode from "qrcode";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 import { parsePrice, formatBRL } from "../CartDrawer";
@@ -244,6 +244,7 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
   const [printFontSize, setPrintFontSize] = useState(() => localStorage.getItem("omnisite_print_size") || "large");
   const [isStoreOpen, setIsStoreOpen] = useState(true);
   const [togglingOpen, setTogglingOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("all");
   const lastOrderIdRef = useRef(null);
 
   const currentCompanyName =
@@ -375,6 +376,33 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
     });
     fetchOrders(false);
   }
+
+  async function deleteOrder(order) {
+    const confirmed = window.confirm(
+      `Tem certeza que deseja excluir permanentemente o Pedido #${order.id} (${order.customer_name})?\n\nEle também será removido dos relatórios.`
+    );
+    if (!confirmed) return;
+    const res = await fetch(`${API_BASE_URL}/orders/${order.id}`, {
+      method: "DELETE",
+      headers: getAuthHeaders(),
+    });
+    if (res.ok) {
+      fetchOrders(false);
+    } else {
+      alert("Não foi possível excluir a comanda.");
+    }
+  }
+
+  const completedCount = orders.filter((o) => o.status === "concluido").length;
+  const cancelledCount = orders.filter((o) => o.status === "cancelado").length;
+  const filteredOrders = orders.filter((o) => {
+    if (statusFilter === "open") {
+      return o.status === "novo" || o.status === "em_preparo" || o.status === "aguardando_pix";
+    }
+    if (statusFilter === "concluido") return o.status === "concluido";
+    if (statusFilter === "cancelado") return o.status === "cancelado";
+    return true;
+  });
 
   const todayStr = new Date().toLocaleDateString("pt-BR");
   const todayOrders = orders.filter(
@@ -544,13 +572,40 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
         </div>
       </div>
 
-      {orders.length === 0 ? (
+      {/* Abas rápidas de filtro de pedidos */}
+      {orders.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: "all", label: "Todos", count: orders.length },
+            { id: "open", label: "Em Aberto", count: openOrdersCount },
+            { id: "concluido", label: "Concluídos", count: completedCount },
+            { id: "cancelado", label: "Cancelados", count: cancelledCount },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setStatusFilter(tab.id)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer border ${
+                statusFilter === tab.id
+                  ? "bg-slate-900 text-white border-slate-900"
+                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {tab.label} ({tab.count})
+            </button>
+          ))}
+        </div>
+      )}
+
+      {filteredOrders.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-400 text-sm">
-          Nenhum pedido recebido ainda para esta empresa.
+          {orders.length === 0
+            ? "Nenhum pedido recebido ainda para esta empresa."
+            : "Nenhum pedido encontrado neste filtro."}
         </div>
       ) : (
         <div className="grid gap-4">
-          {orders.map((o) => (
+          {filteredOrders.map((o) => (
             <div key={o.id} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
@@ -631,6 +686,13 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
                     className="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold cursor-pointer"
                   >
                     Cancelar
+                  </button>
+                  <button
+                    onClick={() => deleteOrder(o)}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-500 hover:bg-rose-600 hover:text-white text-xs font-semibold flex items-center gap-1 transition cursor-pointer"
+                    title="Excluir comanda permanentemente"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Excluir
                   </button>
                 </div>
               </div>

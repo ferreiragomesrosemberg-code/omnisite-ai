@@ -299,14 +299,16 @@ export default function Admin() {
               <MessageCircle className="w-4 h-4" /> WhatsApp IA
             </button>
 
-            <button
-              onClick={() => setActiveTab("reports")}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
-                activeTab === "reports" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
-              }`}
-            >
-              <BarChart3 className="w-4 h-4" /> Relatórios
-            </button>
+            {auth.role !== "admin" && (
+              <button
+                onClick={() => setActiveTab("reports")}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
+                  activeTab === "reports" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
+                }`}
+              >
+                <BarChart3 className="w-4 h-4" /> Relatórios
+              </button>
+            )}
 
             {auth.role === "admin" && (
               <button
@@ -423,7 +425,7 @@ export default function Admin() {
           />
         )}
 
-        {activeTab === "reports" && (
+        {activeTab === "reports" && auth.role !== "admin" && (
           <ReportsTab
             companies={companies}
             defaultSlug={auth.companySlug || editingSlug}

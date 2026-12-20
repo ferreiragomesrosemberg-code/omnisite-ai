@@ -623,6 +623,18 @@ async def test_coupons_validation_and_sales_report():
         )
         assert forb.status_code == 403
 
+        # 5b. Super-Admin da plataforma também NÃO tem acesso ao relatório financeiro da loja -> 403
+        login_admin = await client.post(
+            "/api/auth/login",
+            data={"username": "admin@test.com", "password": "admin123"},
+        )
+        token_admin = login_admin.json()["access_token"]
+        admin_forb = await client.get(
+            "/api/companies/loja-a/reports?days=30",
+            headers={"Authorization": f"Bearer {token_admin}"},
+        )
+        assert admin_forb.status_code == 403
+
         # 6. Dono A consulta seu relatório de 30 dias
         rep = await client.get(
             "/api/companies/loja-a/reports?days=30",
@@ -635,6 +647,15 @@ async def test_coupons_validation_and_sales_report():
         assert data["coupons_used"] >= 1
         assert data["ifood_savings_15"] == round(data["total_revenue"] * 0.15, 2)
         assert any("Espeto de Carne (Completo)" in it["name"] for it in data["top_items"])
+
+        # 7. Exclusão de comanda: dono pode excluir pedido de teste e ele some da lista
+        created_id = o1.json()["id"]
+        del_res = await client.delete(
+            f"/api/orders/{created_id}",
+            headers={"Authorization": f"Bearer {token_a}"},
+        )
+        assert del_res.status_code == 200
+        assert del_res.json()["deleted"] is True
 
 
 @pytest.mark.asyncio

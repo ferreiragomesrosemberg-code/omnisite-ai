@@ -146,6 +146,26 @@ async def update_order_status(
     return order
 
 
+@router.delete("/orders/{order_id}")
+async def delete_order(
+    order_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Exclui permanentemente uma comanda/pedido (remove também dos relatórios)."""
+    res = await db.execute(select(Order).where(Order.id == order_id))
+    order = res.scalar_one_or_none()
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pedido não encontrado.")
+
+    if current_user.role != "admin" and current_user.company_id != order.company_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso negado.")
+
+    await db.delete(order)
+    await db.commit()
+    return {"deleted": True, "order_id": order_id}
+
+
 def _parse_brl_amount(text: str) -> float:
     if not text:
         return 0.0
@@ -205,8 +225,12 @@ async def get_company_reports(
     if not company:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
 
-    if current_user.role != "admin" and current_user.company_id != company.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso negado.")
+    # Privacidade financeira: relatórios são exclusivos do login vinculado à própria empresa
+    if current_user.company_id != company.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Relatórios financeiros são exclusivos do login da própria empresa.",
+        )
 
     stmt = select(Order).where(Order.company_id == company.id).order_by(desc(Order.id))
     orders_res = await db.execute(stmt)
