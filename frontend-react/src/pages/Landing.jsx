@@ -13,13 +13,48 @@ import {
   Mic,
   Printer,
   QrCode,
+  Scissors,
   Server,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
+  Stethoscope,
   Store,
   TrendingUp,
+  UtensilsCrossed,
   Zap,
 } from "lucide-react";
+
+const SEGMENTS = [
+  {
+    icon: UtensilsCrossed,
+    badge: "Mais popular",
+    color: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+    title: "Bares, Restaurantes & Delivery",
+    desc: "Espetarias, pizzarias, hamburguerias e marmitarias com cardápio digital, taxa por bairro e comanda térmica com QR Code GPS.",
+  },
+  {
+    icon: Stethoscope,
+    badge: "Atendimento 24h",
+    color: "bg-sky-500/15 text-sky-400 border-sky-500/30",
+    title: "Clínicas, Consultórios & Estética",
+    desc: "Site profissional + IA no WhatsApp tirando dúvidas de procedimentos, valores, convênios, horários e encaminhando agendamentos.",
+  },
+  {
+    icon: Scissors,
+    badge: "Sem perder cliente",
+    color: "bg-violet-500/15 text-violet-400 border-violet-500/30",
+    title: "Barbearias, Salões & Serviços",
+    desc: "Atendimento automático enquanto você está com a mão ocupada — informa tabela de serviços, combos, endereço e horários.",
+  },
+  {
+    icon: ShoppingBag,
+    badge: "Catálogo online",
+    color: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+    title: "Pet Shops, Lojas & Comércio Geral",
+    desc: "Vitrine digital de produtos, distribuidoras, adegas e lojas locais vendendo pelo site e pelo WhatsApp com IA por texto e áudio.",
+  },
+];
 import { API_BASE_URL } from "../services/api";
 
 const MONTHLY_PRICE = 100;
@@ -89,7 +124,7 @@ export default function Landing() {
     business_name: "",
     whatsapp: "",
     city: "",
-    segment: "Espetaria / Churrascaria",
+    segment: "Bares, Espetarias & Restaurantes",
     notes: "",
   });
   const [submitting, setSubmitting] = useState(false);
@@ -136,7 +171,7 @@ export default function Landing() {
           business_name: "",
           whatsapp: "",
           city: "",
-          segment: "Espetaria / Churrascaria",
+          segment: "Bares, Espetarias & Restaurantes",
           notes: "",
         });
       }
@@ -168,7 +203,7 @@ export default function Landing() {
                 Vértice Sistemas
               </span>
               <span className="text-[10px] font-semibold uppercase tracking-widest text-emerald-400">
-                Delivery & IA no WhatsApp
+                Site & IA no WhatsApp para Comércios
               </span>
             </div>
           </a>
@@ -179,6 +214,9 @@ export default function Landing() {
             </a>
             <a href="#recursos" className="hover:text-white transition">
               Recursos
+            </a>
+            <a href="#segmentos" className="hover:text-white transition">
+              Segmentos
             </a>
             <a href="#seguranca" className="hover:text-white transition">
               Segurança
@@ -224,10 +262,11 @@ export default function Landing() {
             </h1>
 
             <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl mx-auto">
-              A <strong className="text-white">Vértice Sistemas</strong> entrega seu{" "}
-              <strong className="text-white">Cardápio Digital + Atendente IA no WhatsApp</strong> que lê texto,{" "}
-              <strong className="text-white">ouve áudio</strong>, recebe localização GPS e já imprime a comanda no
-              balcão com <strong className="text-white">QR Code de rota pro motoboy</strong>.
+              A <strong className="text-white">Vértice Sistemas</strong> entrega o{" "}
+              <strong className="text-white">Site Próprio + Atendente IA no WhatsApp</strong> para{" "}
+              <strong className="text-white">bares, deliveries, clínicas, salões e comércios em geral</strong> — lê
+              texto, <strong className="text-white">ouve áudio</strong>, recebe GPS e imprime comandas com{" "}
+              <strong className="text-white">QR Code de rota</strong>.
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -396,6 +435,49 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* Segmentos Atendidos — Comércio em Geral */}
+      <section id="segmentos" className="py-16 border-t border-slate-800/80 bg-slate-950">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-400 mb-2">
+              <Store className="w-4 h-4" /> Para Todo o Comércio Local
+            </span>
+            <h2 className="text-2xl sm:text-4xl font-black text-white">
+              Não atendemos só bares e deliveries
+            </h2>
+            <p className="text-sm sm:text-base text-slate-400 mt-2">
+              Qualquer empresa que atende clientes pelo WhatsApp pode ter seu site próprio + IA trabalhando 24h
+              personalizada com seus produtos, serviços e regras.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {SEGMENTS.map((seg) => {
+              const Icon = seg.icon;
+              return (
+                <div
+                  key={seg.title}
+                  className="bg-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-2xl p-6 flex flex-col justify-between transition"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-4">
+                      <div className={`w-11 h-11 rounded-xl border flex items-center justify-center ${seg.color}`}>
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">
+                        {seg.badge}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-extrabold text-white mb-2">{seg.title}</h3>
+                    <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">{seg.desc}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
       {/* Segurança e Privacidade Total */}
       <section id="seguranca" className="py-16 border-y border-slate-800/80 bg-slate-900/50">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
@@ -507,9 +589,9 @@ export default function Landing() {
               <span className="inline-block px-3 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-black uppercase">
                 Plano Completo • Sem Comissão
               </span>
-              <h2 className="text-2xl font-black text-white mt-4">Vértice Delivery IA</h2>
+              <h2 className="text-2xl font-black text-white mt-4">Vértice Completo IA</h2>
               <p className="text-sm text-slate-400 mt-1">
-                Tudo liberado para sua loja vender pelo WhatsApp e pelo site próprio.
+                Tudo liberado para bares, deliveries, clínicas, salões e comércios locais.
               </p>
             </div>
 
@@ -605,13 +687,13 @@ export default function Landing() {
                   onChange={(e) => setLeadForm({ ...leadForm, segment: e.target.value })}
                   className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
                 >
-                  <option value="Espetaria / Churrascaria">Espetaria / Churrascaria</option>
-                  <option value="Pizzaria">Pizzaria</option>
-                  <option value="Hamburgueria / Lanchonete">Hamburgueria / Lanchonete</option>
-                  <option value="Marmitaria / Restaurante">Marmitaria / Restaurante</option>
-                  <option value="Açaiteria / Sorveteria / Doceria">Açaiteria / Sorveteria / Doceria</option>
-                  <option value="Bebidas / Conveniência">Bebidas / Conveniência</option>
-                  <option value="Outro Comércio Local">Outro Comércio Local</option>
+                  <option value="Bares, Espetarias & Restaurantes">Bares, Espetarias & Restaurantes</option>
+                  <option value="Pizzaria / Hamburgueria / Delivery">Pizzaria / Hamburgueria / Delivery</option>
+                  <option value="Clínica / Consultório / Estética">Clínica / Consultório / Estética</option>
+                  <option value="Barbearia / Salão de Beleza">Barbearia / Salão de Beleza</option>
+                  <option value="Pet Shop / Loja / Comércio Local">Pet Shop / Loja / Comércio Local</option>
+                  <option value="Distribuidora / Bebidas / Conveniência">Distribuidora / Bebidas / Conveniência</option>
+                  <option value="Prestação de Serviços / Outro">Prestação de Serviços / Outro</option>
                 </select>
               </div>
 
