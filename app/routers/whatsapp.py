@@ -333,6 +333,25 @@ async def process_incoming_whatsapp_event(
 # ROTAS ADMINISTRATIVAS (AUTENTICADAS POR EMPRESA / MULTI-TENANT)
 # ==============================================================================
 
+def _serialize_whatsapp_config(company: Company, is_admin: bool) -> WhatsAppConfigOut:
+    """Retorna configurações do WhatsApp ocultando credenciais de servidor para usuários não-admin."""
+    return WhatsAppConfigOut(
+        whatsapp_enabled=bool(company.whatsapp_enabled),
+        whatsapp_provider=company.whatsapp_provider or "simulator",
+        whatsapp_instance=company.whatsapp_instance or company.slug,
+        whatsapp_evolution_url=(company.whatsapp_evolution_url or "") if is_admin else "",
+        whatsapp_evolution_key=(company.whatsapp_evolution_key or "") if is_admin else "",
+        whatsapp_phone_number_id=(company.whatsapp_phone_number_id or "") if is_admin else "",
+        whatsapp_access_token=(company.whatsapp_access_token or "") if is_admin else "",
+        whatsapp_verify_token=(company.whatsapp_verify_token or f"omnisite-{company.slug}") if is_admin else "",
+        whatsapp_pause_minutes=int(company.whatsapp_pause_minutes or 30),
+        whatsapp_audio_reply_mode=getattr(company, "whatsapp_audio_reply_mode", "never") or "never",
+        whatsapp_call_auto_reply=company.whatsapp_call_auto_reply or "",
+        evolution_webhook_path=f"/api/whatsapp/webhook/evolution/{quote(company.slug, safe='')}" if is_admin else "",
+        cloud_webhook_path=f"/api/whatsapp/webhook/cloud/{quote(company.slug, safe='')}" if is_admin else "",
+    )
+
+
 @router.get("/companies/{slug}/whatsapp/config", response_model=WhatsAppConfigOut)
 async def get_whatsapp_config(
     slug: str,
@@ -341,22 +360,7 @@ async def get_whatsapp_config(
 ):
     company = await _get_company_or_404(db, slug)
     _check_company_access(current_user, company)
-
-    return WhatsAppConfigOut(
-        whatsapp_enabled=bool(company.whatsapp_enabled),
-        whatsapp_provider=company.whatsapp_provider or "simulator",
-        whatsapp_instance=company.whatsapp_instance or company.slug,
-        whatsapp_evolution_url=company.whatsapp_evolution_url or "",
-        whatsapp_evolution_key=company.whatsapp_evolution_key or "",
-        whatsapp_phone_number_id=company.whatsapp_phone_number_id or "",
-        whatsapp_access_token=company.whatsapp_access_token or "",
-        whatsapp_verify_token=company.whatsapp_verify_token or f"omnisite-{company.slug}",
-        whatsapp_pause_minutes=int(company.whatsapp_pause_minutes or 30),
-        whatsapp_audio_reply_mode=getattr(company, "whatsapp_audio_reply_mode", "never") or "never",
-        whatsapp_call_auto_reply=company.whatsapp_call_auto_reply or "",
-        evolution_webhook_path=f"/api/whatsapp/webhook/evolution/{quote(company.slug, safe='')}",
-        cloud_webhook_path=f"/api/whatsapp/webhook/cloud/{quote(company.slug, safe='')}",
-    )
+    return _serialize_whatsapp_config(company, is_admin=(current_user.role == "admin"))
 
 
 @router.put("/companies/{slug}/whatsapp/config", response_model=WhatsAppConfigOut)
@@ -368,30 +372,34 @@ async def update_whatsapp_config(
 ):
     company = await _get_company_or_404(db, slug)
     _check_company_access(current_user, company)
+    is_admin = current_user.role == "admin"
 
-    if payload.whatsapp_provider is not None:
-        prov = payload.whatsapp_provider.strip().lower()
-        if prov not in VALID_PROVIDERS:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Provedor inválido. Use um de: {', '.join(sorted(VALID_PROVIDERS))}.",
-            )
-        company.whatsapp_provider = prov
+    # Configurações técnicas de servidor/provedor só podem ser alteradas pelo admin da plataforma
+    if is_admin:
+        if payload.whatsapp_provider is not None:
+            prov = payload.whatsapp_provider.strip().lower()
+            if prov not in VALID_PROVIDERS:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Provedor inválido. Use um de: {', '.join(sorted(VALID_PROVIDERS))}.",
+                )
+            company.whatsapp_provider = prov
+        if payload.whatsapp_instance is not None:
+            company.whatsapp_instance = payload.whatsapp_instance.strip()
+        if payload.whatsapp_evolution_url is not None:
+            company.whatsapp_evolution_url = payload.whatsapp_evolution_url.strip()
+        if payload.whatsapp_evolution_key is not None:
+            company.whatsapp_evolution_key = payload.whatsapp_evolution_key.strip()
+        if payload.whatsapp_phone_number_id is not None:
+            company.whatsapp_phone_number_id = payload.whatsapp_phone_number_id.strip()
+        if payload.whatsapp_access_token is not None:
+            company.whatsapp_access_token = payload.whatsapp_access_token.strip()
+        if payload.whatsapp_verify_token is not None:
+            company.whatsapp_verify_token = payload.whatsapp_verify_token.strip()
 
+    # Preferências operacionais que o dono da loja pode gerenciar livremente
     if payload.whatsapp_enabled is not None:
         company.whatsapp_enabled = payload.whatsapp_enabled
-    if payload.whatsapp_instance is not None:
-        company.whatsapp_instance = payload.whatsapp_instance.strip()
-    if payload.whatsapp_evolution_url is not None:
-        company.whatsapp_evolution_url = payload.whatsapp_evolution_url.strip()
-    if payload.whatsapp_evolution_key is not None:
-        company.whatsapp_evolution_key = payload.whatsapp_evolution_key.strip()
-    if payload.whatsapp_phone_number_id is not None:
-        company.whatsapp_phone_number_id = payload.whatsapp_phone_number_id.strip()
-    if payload.whatsapp_access_token is not None:
-        company.whatsapp_access_token = payload.whatsapp_access_token.strip()
-    if payload.whatsapp_verify_token is not None:
-        company.whatsapp_verify_token = payload.whatsapp_verify_token.strip()
     if payload.whatsapp_pause_minutes is not None:
         company.whatsapp_pause_minutes = max(1, min(1440, int(payload.whatsapp_pause_minutes)))
     if payload.whatsapp_audio_reply_mode is not None:
@@ -404,21 +412,7 @@ async def update_whatsapp_config(
     await db.commit()
     await db.refresh(company)
 
-    return WhatsAppConfigOut(
-        whatsapp_enabled=bool(company.whatsapp_enabled),
-        whatsapp_provider=company.whatsapp_provider or "simulator",
-        whatsapp_instance=company.whatsapp_instance or company.slug,
-        whatsapp_evolution_url=company.whatsapp_evolution_url or "",
-        whatsapp_evolution_key=company.whatsapp_evolution_key or "",
-        whatsapp_phone_number_id=company.whatsapp_phone_number_id or "",
-        whatsapp_access_token=company.whatsapp_access_token or "",
-        whatsapp_verify_token=company.whatsapp_verify_token or f"omnisite-{company.slug}",
-        whatsapp_pause_minutes=int(company.whatsapp_pause_minutes or 30),
-        whatsapp_audio_reply_mode=getattr(company, "whatsapp_audio_reply_mode", "never") or "never",
-        whatsapp_call_auto_reply=company.whatsapp_call_auto_reply or "",
-        evolution_webhook_path=f"/api/whatsapp/webhook/evolution/{quote(company.slug, safe='')}",
-        cloud_webhook_path=f"/api/whatsapp/webhook/cloud/{quote(company.slug, safe='')}",
-    )
+    return _serialize_whatsapp_config(company, is_admin=is_admin)
 
 
 @router.get("/companies/{slug}/whatsapp/status")

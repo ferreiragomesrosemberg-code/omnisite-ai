@@ -513,92 +513,115 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
           )}
         </div>
 
-        {/* Seletor de Provedor */}
-        <div>
-          <p className="text-xs font-bold uppercase text-slate-400 mb-3">Escolha o conector desta loja</p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {PROVIDERS.map((p) => {
-              const Icon = p.icon;
-              const selected = config.whatsapp_provider === p.id;
-              return (
-                <button
-                  type="button"
-                  key={p.id}
-                  onClick={() => setConfig({ ...config, whatsapp_provider: p.id })}
-                  className={`text-left p-4 rounded-xl border-2 transition ${
-                    selected
-                      ? "border-emerald-500 bg-emerald-50/60"
-                      : "border-slate-200 hover:border-slate-300 bg-white"
-                  }`}
-                >
-                  <div className="flex items-center gap-2 font-bold text-sm text-slate-900">
-                    <Icon className={`w-4 h-4 ${selected ? "text-emerald-600" : "text-slate-500"}`} />
-                    {p.label}
-                  </div>
-                  <p className="text-xs text-slate-500 mt-1">{p.desc}</p>
-                </button>
-              );
-            })}
+        {/* Seletor de Provedor (somente Admin da plataforma) */}
+        {role === "admin" && (
+          <div>
+            <p className="text-xs font-bold uppercase text-slate-400 mb-3">Escolha o conector desta loja</p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {PROVIDERS.map((p) => {
+                const Icon = p.icon;
+                const selected = config.whatsapp_provider === p.id;
+                return (
+                  <button
+                    type="button"
+                    key={p.id}
+                    onClick={() => setConfig({ ...config, whatsapp_provider: p.id })}
+                    className={`text-left p-4 rounded-xl border-2 transition ${
+                      selected
+                        ? "border-emerald-500 bg-emerald-50/60"
+                        : "border-slate-200 hover:border-slate-300 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 font-bold text-sm text-slate-900">
+                      <Icon className={`w-4 h-4 ${selected ? "text-emerald-600" : "text-slate-500"}`} />
+                      {p.label}
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1">{p.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Campos Evolution API */}
         {config.whatsapp_provider === "evolution" && (
           <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Nome da Instância</label>
-                <input
-                  value={config.whatsapp_instance}
-                  onChange={(e) => setConfig({ ...config, whatsapp_instance: e.target.value })}
-                  placeholder={selectedSlug}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">URL da Evolution API</label>
-                <input
-                  value={config.whatsapp_evolution_url}
-                  onChange={(e) => setConfig({ ...config, whatsapp_evolution_url: e.target.value })}
-                  placeholder="http://localhost:8080 (ou vazio p/ .env)"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">API Key Evolution</label>
-                <input
-                  type="password"
-                  value={config.whatsapp_evolution_key}
-                  onChange={(e) => setConfig({ ...config, whatsapp_evolution_key: e.target.value })}
-                  placeholder="Opcional se definida no .env"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                />
-              </div>
-            </div>
+            {role === "admin" ? (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Nome da Instância</label>
+                    <input
+                      value={config.whatsapp_instance}
+                      onChange={(e) => setConfig({ ...config, whatsapp_instance: e.target.value })}
+                      placeholder={selectedSlug}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">URL da Evolution API</label>
+                    <input
+                      value={config.whatsapp_evolution_url}
+                      onChange={(e) => setConfig({ ...config, whatsapp_evolution_url: e.target.value })}
+                      placeholder="http://localhost:8080 (ou vazio p/ .env)"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">API Key Evolution</label>
+                    <input
+                      type="password"
+                      value={config.whatsapp_evolution_key}
+                      onChange={(e) => setConfig({ ...config, whatsapp_evolution_key: e.target.value })}
+                      placeholder="Opcional se definida no .env"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    />
+                  </div>
+                </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
-              <div className="text-xs text-slate-600 flex items-center gap-2">
-                <span className="font-bold">Webhook Evolution:</span>
-                <code className="bg-white px-2 py-1 rounded border border-slate-200">
-                  {config.evolution_webhook_path}
-                </code>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
+                  <div className="text-xs text-slate-600 flex items-center gap-2">
+                    <span className="font-bold">Webhook Evolution:</span>
+                    <code className="bg-white px-2 py-1 rounded border border-slate-200">
+                      {config.evolution_webhook_path}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => copyWebhook(config.evolution_webhook_path, "evo")}
+                      className="p-1 rounded hover:bg-slate-200"
+                    >
+                      {copiedKey === "evo" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleGenerateQR}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-2"
+                  >
+                    <QrCode className="w-4 h-4" /> Gerar QR Code da Loja
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-bold text-slate-900">Conexão do WhatsApp da Loja</p>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Clique em <strong>Gerar QR Code</strong> e escaneie pelo WhatsApp da loja em{" "}
+                    <strong>Aparelhos conectados → Conectar aparelho</strong>.
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={() => copyWebhook(config.evolution_webhook_path, "evo")}
-                  className="p-1 rounded hover:bg-slate-200"
+                  onClick={handleGenerateQR}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow flex items-center gap-2"
                 >
-                  {copiedKey === "evo" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  <QrCode className="w-4 h-4" /> Gerar QR Code da Loja
                 </button>
               </div>
-
-              <button
-                type="button"
-                onClick={handleGenerateQR}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-2"
-              >
-                <QrCode className="w-4 h-4" /> Gerar QR Code da Loja
-              </button>
-            </div>
+            )}
 
             {qrData && (
               <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col items-center gap-2 text-center">
@@ -616,8 +639,8 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
           </div>
         )}
 
-        {/* Campos Meta Cloud API */}
-        {config.whatsapp_provider === "cloud_api" && (
+        {/* Campos Meta Cloud API (somente Admin da plataforma) */}
+        {role === "admin" && config.whatsapp_provider === "cloud_api" && (
           <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
