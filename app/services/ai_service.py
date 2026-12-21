@@ -157,14 +157,19 @@ def build_company_context(
     menu_note = getattr(company, "menu_note", "") or ""
     menu_note_block = f"\nOBSERVAÇÕES / LEGENDA DO CARDÁPIO:\n{menu_note}\n" if menu_note.strip() else ""
 
-    is_open = getattr(company, "is_open", True)
+    is_open = getattr(company, "effective_is_open", getattr(company, "is_open", True))
+    auto_note = (getattr(company, "auto_hours_status_note", "") or "").strip()
     closed_msg = (getattr(company, "closed_message", "") or "").strip()
     if is_open is False:
         status_str = "FECHADA NO MOMENTO (NÃO ACEITAR NOVOS PEDIDOS AGORA)"
         if closed_msg:
             status_str += f" — Aviso oficial: {closed_msg}"
+        elif auto_note:
+            status_str += f" — {auto_note}"
     else:
         status_str = "ABERTA PARA PEDIDOS"
+        if auto_note and "automático" in auto_note:
+            status_str += f" ({auto_note})"
 
     fee_mode = getattr(company, "delivery_fee_mode", "none") or "none"
     fee_fixed = (getattr(company, "delivery_fee_fixed", "") or "").strip()

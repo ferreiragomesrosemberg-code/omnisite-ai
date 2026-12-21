@@ -70,6 +70,27 @@ def _serialize_coupons(coupons) -> str:
     return json.dumps(cleaned, ensure_ascii=False)
 
 
+def _serialize_auto_hours_schedule(schedule) -> str:
+    valid_days = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+    cleaned = {}
+    if isinstance(schedule, dict):
+        for day_key in valid_days:
+            cfg = schedule.get(day_key)
+            if cfg is None:
+                continue
+            if hasattr(cfg, "model_dump"):
+                cfg = cfg.model_dump()
+            elif hasattr(cfg, "dict"):
+                cfg = cfg.dict()
+            if isinstance(cfg, dict):
+                cleaned[day_key] = {
+                    "enabled": bool(cfg.get("enabled", False)),
+                    "open": str(cfg.get("open") or "18:00").strip()[:5],
+                    "close": str(cfg.get("close") or "22:40").strip()[:5],
+                }
+    return json.dumps(cleaned, ensure_ascii=False)
+
+
 def _serialize_promotions(promotions) -> str:
     cleaned = []
     for p in (promotions or []):
@@ -201,6 +222,9 @@ async def create_company(
         require_prepaid_pix_web=payload.require_prepaid_pix_web,
         is_open=payload.is_open,
         closed_message=payload.closed_message,
+        auto_hours_enabled=bool(payload.auto_hours_enabled),
+        auto_hours_timezone=(payload.auto_hours_timezone or "America/Cuiaba").strip()[:50],
+        auto_hours_schedule_json=_serialize_auto_hours_schedule(payload.auto_hours_schedule),
         delivery_fee_mode=payload.delivery_fee_mode,
         delivery_fee_fixed=payload.delivery_fee_fixed,
         delivery_zones_json=_serialize_delivery_zones(payload.delivery_zones),
@@ -290,6 +314,12 @@ async def update_company(
         company.is_open = payload.is_open
     if payload.closed_message is not None:
         company.closed_message = payload.closed_message
+    if payload.auto_hours_enabled is not None:
+        company.auto_hours_enabled = bool(payload.auto_hours_enabled)
+    if payload.auto_hours_timezone is not None:
+        company.auto_hours_timezone = (payload.auto_hours_timezone or "America/Cuiaba").strip()[:50]
+    if payload.auto_hours_schedule is not None:
+        company.auto_hours_schedule_json = _serialize_auto_hours_schedule(payload.auto_hours_schedule)
     if payload.delivery_fee_mode is not None:
         company.delivery_fee_mode = payload.delivery_fee_mode
     if payload.delivery_fee_fixed is not None:

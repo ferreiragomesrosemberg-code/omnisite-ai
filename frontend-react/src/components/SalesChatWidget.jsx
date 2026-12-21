@@ -214,9 +214,9 @@ export default function SalesChatWidget() {
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+    <div className="fixed bottom-4 right-3 sm:bottom-5 sm:right-5 z-50 flex flex-col items-end">
       {isOpen && (
-        <div className="mb-3 w-[340px] sm:w-[390px] max-w-[calc(100vw-2rem)] bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl shadow-black/60 flex flex-col overflow-hidden">
+        <div className="mb-3 w-[calc(100vw-1.5rem)] sm:w-[390px] max-w-[390px] max-h-[78vh] bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl shadow-black/60 flex flex-col overflow-hidden">
           {/* Cabeçalho */}
           <div className="px-4 py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-slate-950 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -244,7 +244,7 @@ export default function SalesChatWidget() {
           </div>
 
           {/* Mensagens */}
-          <div className="p-4 space-y-3 h-[340px] overflow-y-auto bg-slate-950/90">
+          <div className="p-3.5 sm:p-4 space-y-3 h-[min(45vh,340px)] overflow-y-auto bg-slate-950/90">
             {messages.map((m, idx) => (
               <div key={idx} className={`flex flex-col ${m.sender === "user" ? "items-end" : "items-start"}`}>
                 <div

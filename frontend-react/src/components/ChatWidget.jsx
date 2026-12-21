@@ -185,19 +185,19 @@ export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = 
   }
 
   return (
-    <div className="fixed bottom-6 right-6 z-50">
+    <div className="fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-50">
       {/* Botão flutuante */}
       <button
         onClick={() => setIsOpen((prev) => !prev)}
         style={themeBgStyle}
-        className={`w-14 h-14 ${themeBg} text-white rounded-full flex items-center justify-center shadow-2xl hover:scale-105 transition cursor-pointer`}
+        className={`w-13 h-13 sm:w-14 sm:h-14 ${themeBg} text-white rounded-full flex items-center justify-center shadow-2xl hover:scale-105 transition cursor-pointer`}
       >
-        <Bot className="w-7 h-7" />
+        <Bot className="w-6 h-6 sm:w-7 sm:h-7" />
       </button>
 
       {/* Janela do Chat */}
       {isOpen && (
-        <div className="fixed bottom-24 right-6 w-96 max-w-[calc(100vw-3rem)] h-[500px] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+        <div className="fixed bottom-20 left-3 right-3 sm:left-auto sm:bottom-24 sm:right-6 sm:w-96 h-[min(72vh,500px)] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
           <div style={themeBgStyle} className={`${themeBg} text-white p-4 flex items-center justify-between`}>
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">

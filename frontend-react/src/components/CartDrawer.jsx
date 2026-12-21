@@ -45,6 +45,7 @@ export function formatDisplayPrice(priceStr) {
 export default function CartDrawer({
   cart,
   onUpdateQty,
+  onUpdateNote,
   onClear,
   slug,
   companyName,
@@ -71,6 +72,8 @@ export default function CartDrawer({
   const [locating, setLocating] = useState(false);
   const [geoHint, setGeoHint] = useState("");
   const [payment, setPayment] = useState("Pix");
+  const [cashChangeFor, setCashChangeFor] = useState("");
+  const [orderNotes, setOrderNotes] = useState("");
   const [pixCopied, setPixCopied] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -83,7 +86,11 @@ export default function CartDrawer({
 
   const isWhatsAppOnly = orderChannel === "whatsapp";
   const enforcePrepaidPix = !isWhatsAppOnly && requirePrepaidPix;
-  const effectivePayment = enforcePrepaidPix ? "Pix (Antecipado)" : payment;
+  const effectivePayment = enforcePrepaidPix
+    ? "Pix (Antecipado)"
+    : payment === "Dinheiro" && cashChangeFor.trim()
+    ? `Dinheiro (Troco p/ ${cashChangeFor.trim()})`
+    : payment;
 
   function copyPixKey() {
     if (!pixKey) return;
@@ -214,7 +221,11 @@ export default function CartDrawer({
     setErrorMsg("");
 
     const itemsLines = cart
-      .map((i) => `• ${i.qty}x ${i.title}${i.price ? ` (${formatDisplayPrice(i.price)})` : ""}`)
+      .map((i) => {
+        const base = `• ${i.qty}x ${i.title}${i.price ? ` (${formatDisplayPrice(i.price)})` : ""}`;
+        const noteTrim = String(i.note || "").trim();
+        return noteTrim ? `${base}\n   ↳ Obs: ${noteTrim}` : base;
+      })
       .join("\n");
     const extraLines = [];
     if (deliveryType === "Entrega" && deliveryFeeLabel) {
@@ -222,6 +233,9 @@ export default function CartDrawer({
     }
     if (appliedCoupon && discountValue > 0) {
       extraLines.push(`• Cupom ${appliedCoupon.code}: -${formatBRL(discountValue)}`);
+    }
+    if (orderNotes.trim()) {
+      extraLines.push(`• Obs geral: ${orderNotes.trim()}`);
     }
     const itemsWithFee = extraLines.length ? `${itemsLines}\n${extraLines.join("\n")}` : itemsLines;
     const baseAddress =
@@ -310,6 +324,8 @@ export default function CartDrawer({
     setAppliedCoupon(null);
     setCouponInput("");
     setCouponFeedback("");
+    setCashChangeFor("");
+    setOrderNotes("");
     onClear();
     setSubmitting(false);
   }
@@ -323,11 +339,11 @@ export default function CartDrawer({
             setIsOpen(true);
           }}
           style={themeBgStyle}
-          className={`fixed bottom-6 left-6 z-50 ${themeBg} text-white px-5 py-3.5 rounded-full shadow-2xl flex items-center gap-3 font-bold text-sm hover:scale-105 transition cursor-pointer`}
+          className={`fixed bottom-4 left-3 sm:bottom-6 sm:left-6 z-50 max-w-[calc(100vw-5.75rem)] sm:max-w-none ${themeBg} text-white px-4 py-3 sm:px-5 sm:py-3.5 rounded-full shadow-2xl flex items-center gap-2 sm:gap-3 font-bold text-xs sm:text-sm hover:scale-105 transition cursor-pointer`}
         >
-          <ShoppingCart className="w-5 h-5" />
-          <span>
-            Ver Pedido ({totalItems} {totalItems === 1 ? "item" : "itens"})
+          <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+          <span className="truncate">
+            Ver Pedido ({totalItems})
             {totalValue > 0 ? ` • ${formatBRL(totalValue)}` : ""}
           </span>
         </button>
@@ -379,26 +395,40 @@ export default function CartDrawer({
                 <>
                   <div className="space-y-3">
                     {cart.map((item) => (
-                      <div key={item.id} className="flex items-center justify-between gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                        <div className="min-w-0">
-                          <p className="font-bold text-sm text-slate-900 truncate">{item.title}</p>
-                          <p className="text-xs text-slate-500">{formatDisplayPrice(item.price) || "Sob consulta"}</p>
+                      <div key={item.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="font-bold text-sm text-slate-900 truncate">{item.title}</p>
+                            <p className="text-xs text-slate-500">{formatDisplayPrice(item.price) || "Sob consulta"}</p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => onUpdateQty(item, item.qty - 1)}
+                              className="w-7 h-7 rounded-lg bg-white border border-slate-300 flex items-center justify-center hover:bg-slate-100 cursor-pointer"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="text-sm font-bold w-5 text-center">{item.qty}</span>
+                            <button
+                              type="button"
+                              onClick={() => onUpdateQty(item, item.qty + 1)}
+                              className="w-7 h-7 rounded-lg bg-white border border-slate-300 flex items-center justify-center hover:bg-slate-100 cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            onClick={() => onUpdateQty(item, item.qty - 1)}
-                            className="w-7 h-7 rounded-lg bg-white border border-slate-300 flex items-center justify-center hover:bg-slate-100"
-                          >
-                            <Minus className="w-3.5 h-3.5" />
-                          </button>
-                          <span className="text-sm font-bold w-5 text-center">{item.qty}</span>
-                          <button
-                            onClick={() => onUpdateQty(item, item.qty + 1)}
-                            className="w-7 h-7 rounded-lg bg-white border border-slate-300 flex items-center justify-center hover:bg-slate-100"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                        {onUpdateNote && (
+                          <input
+                            type="text"
+                            maxLength={140}
+                            placeholder="Obs do item (ex: bem passada, sem cebola, molho à parte...)"
+                            value={item.note || ""}
+                            onChange={(e) => onUpdateNote(item.id, e.target.value)}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400 outline-none focus:border-blue-400"
+                          />
+                        )}
                       </div>
                     ))}
 
@@ -537,6 +567,17 @@ export default function CartDrawer({
                       )}
                     </div>
 
+                    {!enforcePrepaidPix && payment === "Dinheiro" && (
+                      <input
+                        type="text"
+                        maxLength={40}
+                        placeholder="💵 Precisa de troco para quanto? (ex: R$ 100 ou Sem troco)"
+                        value={cashChangeFor}
+                        onChange={(e) => setCashChangeFor(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50/40 text-sm outline-none"
+                      />
+                    )}
+
                     {pixKey && (enforcePrepaidPix || payment === "Pix") && (
                       <div className="p-3 rounded-xl bg-purple-50/80 border border-purple-200 space-y-2">
                         <div className="flex items-center justify-between gap-2">
@@ -612,6 +653,14 @@ export default function CartDrawer({
                         />
                       </div>
                     )}
+                    <textarea
+                      rows={2}
+                      maxLength={220}
+                      placeholder="📝 Observações gerais do pedido (opcional — ex: portão azul, sem talher, mandar guardanapo...)"
+                      value={orderNotes}
+                      onChange={(e) => setOrderNotes(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm outline-none resize-none"
+                    />
                   </form>
                 </>
               )}

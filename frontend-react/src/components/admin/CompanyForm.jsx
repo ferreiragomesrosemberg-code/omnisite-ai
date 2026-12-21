@@ -552,6 +552,179 @@ export default function CompanyForm({
           </div>
         </div>
 
+        {/* Abertura e Fechamento Automático pelo Relógio (Opcional) */}
+        <div className="p-4 rounded-xl bg-white border border-emerald-200/80 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(form.auto_hours_enabled)}
+                onChange={(e) => setForm((prev) => ({ ...prev, auto_hours_enabled: e.target.checked }))}
+                className="mt-1 w-4 h-4 accent-emerald-600"
+              />
+              <div>
+                <p className="text-xs font-extrabold text-slate-800">
+                  ⏰ Abrir e fechar loja automaticamente pelo relógio (Opcional)
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Se desativado, a loja obedece apenas o botão manual acima. Se ativado, o site e a IA abrem e fecham sozinhos nos horários escolhidos (e o botão vermelho continua servindo como pausa de emergência).
+                </p>
+              </div>
+            </label>
+          </div>
+
+          {form.auto_hours_enabled && (
+            <div className="space-y-3 pt-3 border-t border-slate-100">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div className="w-full sm:w-auto sm:min-w-[260px]">
+                  <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                    Fuso Horário da Cidade
+                  </label>
+                  <select
+                    value={form.auto_hours_timezone || "America/Cuiaba"}
+                    onChange={(e) => setForm((prev) => ({ ...prev, auto_hours_timezone: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold outline-none"
+                  >
+                    <option value="America/Cuiaba">Mato Grosso / MS — Cuiabá (UTC-4)</option>
+                    <option value="America/Sao_Paulo">Brasília / SP / RJ / MG / Sul / NE (UTC-3)</option>
+                    <option value="America/Manaus">Amazonas / RO / RR — Manaus (UTC-4)</option>
+                    <option value="America/Rio_Branco">Acre — Rio Branco (UTC-5)</option>
+                    <option value="America/Noronha">Fernando de Noronha (UTC-2)</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        auto_hours_schedule: {
+                          mon: { enabled: false, open: "18:00", close: "22:40" },
+                          tue: { enabled: true, open: "18:00", close: "22:40" },
+                          wed: { enabled: true, open: "18:00", close: "22:40" },
+                          thu: { enabled: true, open: "18:00", close: "22:40" },
+                          fri: { enabled: true, open: "18:00", close: "22:40" },
+                          sat: { enabled: true, open: "18:00", close: "22:40" },
+                          sun: { enabled: true, open: "18:00", close: "22:40" },
+                        },
+                      }))
+                    }
+                    className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold cursor-pointer"
+                  >
+                    🍢 Delivery Noite (Ter–Dom 18h–22:40)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        auto_hours_schedule: {
+                          mon: { enabled: true, open: "08:00", close: "18:00" },
+                          tue: { enabled: true, open: "08:00", close: "18:00" },
+                          wed: { enabled: true, open: "08:00", close: "18:00" },
+                          thu: { enabled: true, open: "08:00", close: "18:00" },
+                          fri: { enabled: true, open: "08:00", close: "18:00" },
+                          sat: { enabled: true, open: "08:00", close: "12:00" },
+                          sun: { enabled: false, open: "08:00", close: "12:00" },
+                        },
+                      }))
+                    }
+                    className="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-[11px] font-bold cursor-pointer"
+                  >
+                    🏢 Comercial (Seg–Sex 8h–18h, Sáb 8h–12h)
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {[
+                  { key: "mon", label: "Segunda" },
+                  { key: "tue", label: "Terça" },
+                  { key: "wed", label: "Quarta" },
+                  { key: "thu", label: "Quinta" },
+                  { key: "fri", label: "Sexta" },
+                  { key: "sat", label: "Sábado" },
+                  { key: "sun", label: "Domingo" },
+                ].map((day) => {
+                  const dayCfg = (form.auto_hours_schedule && form.auto_hours_schedule[day.key]) || {
+                    enabled: false,
+                    open: "18:00",
+                    close: "22:40",
+                  };
+                  return (
+                    <div
+                      key={day.key}
+                      className={`p-2.5 rounded-xl border text-xs space-y-2 transition ${
+                        dayCfg.enabled
+                          ? "bg-emerald-50/50 border-emerald-200"
+                          : "bg-slate-50 border-slate-200 opacity-75"
+                      }`}
+                    >
+                      <label className="flex items-center justify-between gap-2 cursor-pointer">
+                        <span className="font-bold text-slate-800">{day.label}</span>
+                        <span className="flex items-center gap-1.5 text-[11px] font-semibold">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(dayCfg.enabled)}
+                            onChange={(e) =>
+                              setForm((prev) => ({
+                                ...prev,
+                                auto_hours_schedule: {
+                                  ...(prev.auto_hours_schedule || {}),
+                                  [day.key]: { ...dayCfg, enabled: e.target.checked },
+                                },
+                              }))
+                            }
+                            className="w-3.5 h-3.5 accent-emerald-600"
+                          />
+                          {dayCfg.enabled ? "Abre" : "Folga"}
+                        </span>
+                      </label>
+                      {dayCfg.enabled && (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="time"
+                            value={dayCfg.open || "18:00"}
+                            onChange={(e) =>
+                              setForm((prev) => ({
+                                ...prev,
+                                auto_hours_schedule: {
+                                  ...(prev.auto_hours_schedule || {}),
+                                  [day.key]: { ...dayCfg, open: e.target.value },
+                                },
+                              }))
+                            }
+                            className="flex-1 min-w-0 px-1.5 py-1 rounded-md border border-slate-300 bg-white text-[11px] font-semibold outline-none"
+                          />
+                          <span className="text-slate-400 font-bold">às</span>
+                          <input
+                            type="time"
+                            value={dayCfg.close || "22:40"}
+                            onChange={(e) =>
+                              setForm((prev) => ({
+                                ...prev,
+                                auto_hours_schedule: {
+                                  ...(prev.auto_hours_schedule || {}),
+                                  [day.key]: { ...dayCfg, close: e.target.value },
+                                },
+                              }))
+                            }
+                            className="flex-1 min-w-0 px-1.5 py-1 rounded-md border border-slate-300 bg-white text-[11px] font-semibold outline-none"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Suporta inclusive horários que passam da meia-noite (ex.: 18:00 às 01:00).
+              </p>
+            </div>
+          )}
+        </div>
+
         {/* Chave Pix & Proteção Anti-Trote no Site */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-emerald-200/70">
           <div>

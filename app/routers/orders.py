@@ -57,10 +57,13 @@ async def create_order(
             detail="Esta loja está temporariamente pausada para pedidos online.",
         )
 
-    if company.is_open is False:
+    if not company.effective_is_open:
+        auto_note = (company.auto_hours_status_note or "").strip()
         msg = (company.closed_message or "").strip() or (
-            f"Estamos fechados para pedidos no momento."
-            + (f" Horário: {company.hours}." if company.hours else "")
+            auto_note + "." if auto_note and "automático" in auto_note else (
+                f"Estamos fechados para pedidos no momento."
+                + (f" Horário: {company.hours}." if company.hours else "")
+            )
         )
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
 

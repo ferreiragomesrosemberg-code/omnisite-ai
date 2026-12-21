@@ -277,7 +277,7 @@ async def process_incoming_whatsapp_event(
     # 6. Trava em código: se pagamento for Dinheiro e ainda não foi perguntado nem informado o troco,
     # pergunta "Precisa de troco para quanto?" antes de enviar à cozinha!
     order_data = ai_result.get("create_order")
-    if company.is_open is not False and isinstance(order_data, dict) and order_data.get("items_text"):
+    if company.effective_is_open and isinstance(order_data, dict) and order_data.get("items_text"):
         pay_low = str(order_data.get("payment_method") or "").lower()
         user_low = (message_text or transcript or "").lower()
         asked_change_recently = any(
@@ -299,7 +299,7 @@ async def process_incoming_whatsapp_event(
             )
 
     # 6b. Se a IA confirmou um pedido completo e a loja estiver ABERTA, cria na tabela Order automaticamente!
-    if company.is_open is not False and isinstance(order_data, dict) and order_data.get("items_text"):
+    if company.effective_is_open and isinstance(order_data, dict) and order_data.get("items_text"):
         new_order = Order(
             company_id=company.id,
             customer_name=str(order_data.get("customer_name") or conv.customer_name or "Cliente WhatsApp")[:100],
@@ -658,7 +658,7 @@ async def resume_ai_and_continue_order(
     reply_text = ai_result.get("reply") or ""
     created_order_out = None
     order_data = ai_result.get("create_order")
-    if company.is_open is not False and isinstance(order_data, dict) and order_data.get("items_text"):
+    if company.effective_is_open and isinstance(order_data, dict) and order_data.get("items_text"):
         new_order = Order(
             company_id=company.id,
             customer_name=str(order_data.get("customer_name") or conv.customer_name or "Cliente WhatsApp")[:100],

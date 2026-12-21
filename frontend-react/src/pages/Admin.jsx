@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus, Moon, Sun } from "lucide-react";
+import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus, Moon, Sun, Menu, X } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../services/api";
 import LoginForm from "../components/admin/LoginForm";
 import UsersTab from "../components/admin/UsersTab";
@@ -9,6 +9,16 @@ import OrdersTab from "../components/admin/OrdersTab";
 import WhatsAppTab from "../components/admin/WhatsAppTab";
 import ReportsTab from "../components/admin/ReportsTab";
 import LeadsTab from "../components/admin/LeadsTab";
+
+const DEFAULT_AUTO_SCHEDULE = {
+  mon: { enabled: false, open: "18:00", close: "22:40" },
+  tue: { enabled: true, open: "18:00", close: "22:40" },
+  wed: { enabled: true, open: "18:00", close: "22:40" },
+  thu: { enabled: true, open: "18:00", close: "22:40" },
+  fri: { enabled: true, open: "18:00", close: "22:40" },
+  sat: { enabled: true, open: "18:00", close: "22:40" },
+  sun: { enabled: true, open: "18:00", close: "22:40" },
+};
 
 const EMPTY_COMPANY = {
   name: "",
@@ -33,6 +43,9 @@ const EMPTY_COMPANY = {
   require_prepaid_pix_web: false,
   is_open: true,
   closed_message: "",
+  auto_hours_enabled: false,
+  auto_hours_timezone: "America/Cuiaba",
+  auto_hours_schedule: DEFAULT_AUTO_SCHEDULE,
   delivery_fee_mode: "none",
   delivery_fee_fixed: "",
   delivery_zones: [],
@@ -53,6 +66,7 @@ export default function Admin() {
   }));
 
   const [activeTab, setActiveTab] = useState("companies");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [adminDark, setAdminDark] = useState(
     () => localStorage.getItem("cibercosmos_admin_theme") === "dark"
   );
@@ -133,6 +147,12 @@ export default function Admin() {
       require_prepaid_pix_web: Boolean(c.require_prepaid_pix_web),
       is_open: c.is_open !== false,
       closed_message: c.closed_message || "",
+      auto_hours_enabled: Boolean(c.auto_hours_enabled),
+      auto_hours_timezone: c.auto_hours_timezone || "America/Cuiaba",
+      auto_hours_schedule:
+        c.auto_hours_schedule && Object.keys(c.auto_hours_schedule).length > 0
+          ? { ...DEFAULT_AUTO_SCHEDULE, ...c.auto_hours_schedule }
+          : { ...DEFAULT_AUTO_SCHEDULE },
       delivery_fee_mode: c.delivery_fee_mode || "none",
       delivery_fee_fixed: c.delivery_fee_fixed || "",
       delivery_zones: Array.isArray(c.delivery_zones)
@@ -302,27 +322,41 @@ export default function Admin() {
   }
 
   const publicUrl = auth.companySlug ? `/loja/${auth.companySlug}` : "/";
+  const selectTab = (tab) => {
+    setActiveTab(tab);
+    setMobileMenuOpen(false);
+  };
 
   return (
-    <div className={`${adminDark ? "bg-[#090d16] text-slate-100" : "bg-slate-100 text-slate-800"} min-h-screen flex flex-col md:flex-row transition-colors`}>
-      {/* Sidebar */}
-      <aside className="w-full md:w-64 bg-slate-900 text-white flex flex-col justify-between p-6 shadow-xl shrink-0">
+    <div className={`${adminDark ? "bg-[#090d16] text-slate-100" : "bg-slate-100 text-slate-800"} min-h-screen flex flex-col md:flex-row overflow-x-hidden transition-colors`}>
+      {/* Sidebar / Header Mobile recolhível */}
+      <aside className="w-full md:w-64 bg-slate-900 text-white flex flex-col justify-between p-4 md:p-6 shadow-xl shrink-0">
         <div>
-          <div className="flex items-center gap-3 mb-8">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow">
-              <Layers className="w-5 h-5" />
+          <div className="flex items-center justify-between gap-3 md:mb-8">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 md:w-10 md:h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow shrink-0">
+                <Layers className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="font-extrabold text-base md:text-lg leading-tight truncate">CiberCosmos IA</h1>
+                <span className="text-[11px] text-emerald-400 font-semibold block truncate">
+                  {auth.role === "admin" ? "● Super Admin" : "● Dono da Empresa"}
+                </span>
+              </div>
             </div>
-            <div>
-              <h1 className="font-extrabold text-lg leading-tight">CiberCosmos IA</h1>
-              <span className="text-[11px] text-emerald-400 font-semibold">
-                {auth.role === "admin" ? "● Super Admin" : "● Dono da Empresa"}
-              </span>
-            </div>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="md:hidden p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 cursor-pointer"
+              aria-label="Abrir ou fechar menu"
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
           </div>
 
-          <nav className="space-y-2">
+          <nav className={`${mobileMenuOpen ? "block mt-4 pt-4 border-t border-slate-800" : "hidden"} md:block space-y-2`}>
             <button
-              onClick={() => setActiveTab("companies")}
+              onClick={() => selectTab("companies")}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                 activeTab === "companies" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
               }`}
@@ -332,7 +366,7 @@ export default function Admin() {
             </button>
 
             <button
-              onClick={() => setActiveTab("orders")}
+              onClick={() => selectTab("orders")}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                 activeTab === "orders" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
               }`}
@@ -341,7 +375,7 @@ export default function Admin() {
             </button>
 
             <button
-              onClick={() => setActiveTab("whatsapp")}
+              onClick={() => selectTab("whatsapp")}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                 activeTab === "whatsapp" ? "bg-emerald-600 text-white" : "text-slate-300 hover:bg-slate-800"
               }`}
@@ -351,7 +385,7 @@ export default function Admin() {
 
             {auth.role !== "admin" && (
               <button
-                onClick={() => setActiveTab("reports")}
+                onClick={() => selectTab("reports")}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                   activeTab === "reports" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
                 }`}
@@ -363,7 +397,7 @@ export default function Admin() {
             {auth.role === "admin" && (
               <>
                 <button
-                  onClick={() => setActiveTab("leads")}
+                  onClick={() => selectTab("leads")}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                     activeTab === "leads" ? "bg-emerald-600 text-white" : "text-slate-300 hover:bg-slate-800"
                   }`}
@@ -371,7 +405,7 @@ export default function Admin() {
                   <UserPlus className="w-4 h-4" /> Interessados (Leads)
                 </button>
                 <button
-                  onClick={() => setActiveTab("users")}
+                  onClick={() => selectTab("users")}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                     activeTab === "users" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
                   }`}
@@ -391,7 +425,7 @@ export default function Admin() {
           </nav>
         </div>
 
-        <div className="pt-6 border-t border-slate-800 text-xs text-slate-400 space-y-3">
+        <div className={`${mobileMenuOpen ? "block mt-4" : "hidden"} md:block pt-4 md:pt-6 border-t border-slate-800 text-xs text-slate-400 space-y-3`}>
           <button
             type="button"
             onClick={toggleAdminTheme}
@@ -412,7 +446,7 @@ export default function Admin() {
       </aside>
 
       {/* Conteúdo */}
-      <main className={`flex-1 p-6 md:p-10 max-w-5xl overflow-y-auto ${adminDark ? "theme-dark" : ""}`}>
+      <main className={`flex-1 min-w-0 p-4 sm:p-6 md:p-10 max-w-5xl overflow-y-auto ${adminDark ? "theme-dark" : ""}`}>
         {/* Banner de Assinatura / Teste Grátis para o Dono da Empresa */}
         {auth.role !== "admin" && ownerSubscription && (ownerSubscription.isBlocked || ownerSubscription.status === "trial" || (ownerSubscription.daysLeft !== null && ownerSubscription.daysLeft <= 3)) && (
           <div

@@ -1,9 +1,121 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import math
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy import Column, Integer, String, Text, ForeignKey, Boolean, DateTime
 from sqlalchemy.orm import relationship
 from app.database import Base
+
+WEEKDAY_KEYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+WEEKDAY_LABELS_PT = {
+    "mon": "Seg",
+    "tue": "Ter",
+    "wed": "Qua",
+    "thu": "Qui",
+    "fri": "Sex",
+    "sat": "Sáb",
+    "sun": "Dom",
+}
+BR_TZ_OFFSETS = {
+    "America/Noronha": -2,
+    "America/Sao_Paulo": -3,
+    "America/Fortaleza": -3,
+    "America/Bahia": -3,
+    "America/Belem": -3,
+    "America/Cuiaba": -4,
+    "America/Manaus": -4,
+    "America/Campo_Grande": -4,
+    "America/Porto_Velho": -4,
+    "America/Rio_Branco": -5,
+}
+
+
+def _get_brazil_tz(tz_name: str):
+    name = (tz_name or "America/Cuiaba").strip()
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, KeyError, ValueError):
+        offset_hours = BR_TZ_OFFSETS.get(name, -4)
+        return timezone(timedelta(hours=offset_hours))
+
+
+def _parse_hhmm(value: str):
+    raw = str(value or "").strip()
+    if ":" not in raw:
+        return None
+    parts = raw.split(":", 1)
+    try:
+        h = int(parts[0])
+        m = int(parts[1])
+        if 0 <= h <= 23 and 0 <= m <= 59:
+            return h * 60 + m
+    except ValueError:
+        return None
+    return None
+
+
+def evaluate_company_open_state(company, now_utc: datetime | None = None) -> tuple[bool, str]:
+    """
+    Calcula se a loja está efetivamente aberta agora:
+    - Se is_open == False (fechamento manual de emergência), sempre fica fechada.
+    - Se auto_hours_enabled == False, fica aberta (modo manual normal).
+    - Se auto_hours_enabled == True, avalia a grade semanal no fuso da empresa (suporta virada de meia-noite).
+    """
+    if company.is_open is False:
+        return False, "Fechada manualmente"
+
+    if not getattr(company, "auto_hours_enabled", False):
+        return True, ""
+
+    schedule = getattr(company, "auto_hours_schedule", None) or {}
+    if not isinstance(schedule, dict) or not any(k in schedule for k in WEEKDAY_KEYS):
+        return True, ""
+
+    ref_utc = now_utc or datetime.now(timezone.utc)
+    if ref_utc.tzinfo is None:
+        ref_utc = ref_utc.replace(tzinfo=timezone.utc)
+    local_now = ref_utc.astimezone(_get_brazil_tz(getattr(company, "auto_hours_timezone", "America/Cuiaba")))
+
+    today_idx = local_now.weekday()
+    today_key = WEEKDAY_KEYS[today_idx]
+    prev_key = WEEKDAY_KEYS[(today_idx - 1) % 7]
+    now_mins = local_now.hour * 60 + local_now.minute
+
+    # 1. Verifica janela do dia anterior que vira a meia-noite (ex: 18:00 -> 01:00)
+    prev_cfg = schedule.get(prev_key)
+    if isinstance(prev_cfg, dict) and prev_cfg.get("enabled"):
+        p_open = _parse_hhmm(prev_cfg.get("open"))
+        p_close = _parse_hhmm(prev_cfg.get("close"))
+        if p_open is not None and p_close is not None and p_open > p_close and now_mins < p_close:
+            return True, f"Aberta pelo horário automático (até {prev_cfg.get('close')})"
+
+    # 2. Verifica janela do dia atual
+    today_cfg = schedule.get(today_key)
+    if isinstance(today_cfg, dict) and today_cfg.get("enabled"):
+        t_open = _parse_hhmm(today_cfg.get("open"))
+        t_close = _parse_hhmm(today_cfg.get("close"))
+        if t_open is not None and t_close is not None:
+            if t_open < t_close and t_open <= now_mins < t_close:
+                return True, f"Aberta pelo horário automático (até {today_cfg.get('close')})"
+            if t_open > t_close and now_mins >= t_open:
+                return True, f"Aberta pelo horário automático (até {today_cfg.get('close')})"
+            if t_open == t_close:
+                return True, "Aberta 24h pelo horário automático"
+
+    # 3. Fechada pelo relógio — encontra o próximo horário de abertura
+    if isinstance(today_cfg, dict) and today_cfg.get("enabled"):
+        t_open = _parse_hhmm(today_cfg.get("open"))
+        if t_open is not None and now_mins < t_open:
+            return False, f"Fechada pelo horário automático (abre hoje às {today_cfg.get('open')})"
+
+    for offset in range(1, 8):
+        next_key = WEEKDAY_KEYS[(today_idx + offset) % 7]
+        cfg = schedule.get(next_key)
+        if isinstance(cfg, dict) and cfg.get("enabled") and _parse_hhmm(cfg.get("open")) is not None:
+            day_label = "amanhã" if offset == 1 else WEEKDAY_LABELS_PT[next_key]
+            return False, f"Fechada pelo horário automático (abre {day_label} às {cfg.get('open')})"
+
+    return False, "Fechada pelo horário automático"
 
 class Company(Base):
     __tablename__ = "companies"
@@ -35,6 +147,9 @@ class Company(Base):
     require_prepaid_pix_web = Column(Boolean, default=False)
     is_open = Column(Boolean, default=True)
     closed_message = Column(String(250), default="")
+    auto_hours_enabled = Column(Boolean, default=False)
+    auto_hours_timezone = Column(String(50), default="America/Cuiaba")
+    auto_hours_schedule_json = Column(Text, default="{}")
     delivery_fee_mode = Column(String(20), default="none")  # none, fixed, neighborhood
     delivery_fee_fixed = Column(String(40), default="")
     delivery_zones_json = Column(Text, default="[]")
@@ -108,6 +223,26 @@ class Company(Base):
             return data if isinstance(data, list) else []
         except (TypeError, ValueError):
             return []
+
+    @property
+    def auto_hours_schedule(self):
+        if not self.auto_hours_schedule_json:
+            return {}
+        try:
+            data = json.loads(self.auto_hours_schedule_json)
+            return data if isinstance(data, dict) else {}
+        except (TypeError, ValueError):
+            return {}
+
+    @property
+    def effective_is_open(self) -> bool:
+        is_open_now, _ = evaluate_company_open_state(self)
+        return is_open_now
+
+    @property
+    def auto_hours_status_note(self) -> str:
+        _, note = evaluate_company_open_state(self)
+        return note
 
     @property
     def is_subscription_blocked(self) -> bool:

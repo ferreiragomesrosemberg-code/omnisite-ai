@@ -282,6 +282,9 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
   const [paperWidth, setPaperWidth] = useState(() => localStorage.getItem("omnisite_print_paper") || "80mm");
   const [printFontSize, setPrintFontSize] = useState(() => localStorage.getItem("omnisite_print_size") || "large");
   const [isStoreOpen, setIsStoreOpen] = useState(true);
+  const [autoHoursEnabled, setAutoHoursEnabled] = useState(false);
+  const [effectiveIsOpen, setEffectiveIsOpen] = useState(true);
+  const [autoHoursNote, setAutoHoursNote] = useState("");
   const [togglingOpen, setTogglingOpen] = useState(false);
   const [deliveryTimeMode, setDeliveryTimeMode] = useState("");
   const [savingTime, setSavingTime] = useState(false);
@@ -357,6 +360,9 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
       .then((data) => {
         if (data) {
           setIsStoreOpen(data.is_open !== false);
+          setAutoHoursEnabled(Boolean(data.auto_hours_enabled));
+          setEffectiveIsOpen(data.effective_is_open !== undefined ? Boolean(data.effective_is_open) : data.is_open !== false);
+          setAutoHoursNote(data.auto_hours_status_note || "");
           setDeliveryTimeMode(data.delivery_time_estimate || "");
           setCompanyServices(Array.isArray(data.services) ? data.services : []);
           setCompanyAddress(data.address || "");
@@ -397,6 +403,11 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
       if (res.ok) {
         const updated = await res.json();
         setIsStoreOpen(updated.is_open !== false);
+        setAutoHoursEnabled(Boolean(updated.auto_hours_enabled));
+        setEffectiveIsOpen(
+          updated.effective_is_open !== undefined ? Boolean(updated.effective_is_open) : updated.is_open !== false
+        );
+        setAutoHoursNote(updated.auto_hours_status_note || "");
       }
     } finally {
       setTogglingOpen(false);
@@ -646,14 +657,26 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
             onClick={toggleStoreOpen}
             disabled={togglingOpen}
             className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer border ${
-              isStoreOpen
-                ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-xs"
-                : "bg-rose-100 hover:bg-rose-200 text-rose-800 border-rose-300"
+              !isStoreOpen
+                ? "bg-rose-100 hover:bg-rose-200 text-rose-800 border-rose-300"
+                : autoHoursEnabled && !effectiveIsOpen
+                ? "bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300"
+                : "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-xs"
             }`}
-            title="Abre ou fecha a loja imediatamente no site e no WhatsApp IA"
+            title={
+              autoHoursEnabled
+                ? `${autoHoursNote || "Horário automático ativo"} • Clique para pausar/liberar manualmente`
+                : "Abre ou fecha a loja imediatamente no site e no WhatsApp IA"
+            }
           >
             <Power className="w-4 h-4" />
-            {isStoreOpen ? "Loja ABERTA" : "Loja FECHADA"}
+            {!isStoreOpen
+              ? "Loja FECHADA (Manual)"
+              : autoHoursEnabled
+              ? effectiveIsOpen
+                ? "⏰ Auto: ABERTA"
+                : "⏰ Auto: FECHADA"
+              : "Loja ABERTA"}
           </button>
 
           <select

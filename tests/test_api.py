@@ -1315,3 +1315,86 @@ async def test_cash_order_requires_change_question_before_creating(monkeypatch):
         )
         assert r2.status_code == 200
         assert r2.json()["created_order"] is not None
+
+
+@pytest.mark.asyncio
+async def test_auto_hours_schedule_optional_and_midnight_crossover():
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from app.models import evaluate_company_open_state
+
+    # 1. Testes unitários de fuso horário (Cuiabá UTC-4) e virada de meia-noite
+    schedule = {
+        "mon": {"enabled": False, "open": "18:00", "close": "22:40"},
+        "tue": {"enabled": True, "open": "18:00", "close": "22:40"},
+        "fri": {"enabled": True, "open": "18:00", "close": "01:00"},
+        "sat": {"enabled": False, "open": "18:00", "close": "22:40"},
+    }
+    comp = SimpleNamespace(
+        is_open=True,
+        auto_hours_enabled=True,
+        auto_hours_timezone="America/Cuiaba",
+        auto_hours_schedule=schedule,
+    )
+    # Terça 2026-12-22 23:00 UTC = Terça 19:00 em Cuiabá (UTC-4) -> ABERTA
+    is_open, note = evaluate_company_open_state(comp, datetime(2026, 12, 22, 23, 0, tzinfo=timezone.utc))
+    assert is_open is True
+    assert "22:40" in note
+
+    # Terça 2026-12-22 19:00 UTC = Terça 15:00 em Cuiabá -> FECHADA (abre hoje às 18:00)
+    is_open, note = evaluate_company_open_state(comp, datetime(2026, 12, 22, 19, 0, tzinfo=timezone.utc))
+    assert is_open is False
+    assert "hoje às 18:00" in note
+
+    # Sábado 2026-12-26 04:30 UTC = Sábado 00:30 em Cuiabá -> ainda ABERTA pela janela de Sexta 18:00->01:00!
+    is_open, note = evaluate_company_open_state(comp, datetime(2026, 12, 26, 4, 30, tzinfo=timezone.utc))
+    assert is_open is True
+    assert "01:00" in note
+
+    # Fechamento manual (is_open=False) vence o horário automático
+    comp.is_open = False
+    is_open, note = evaluate_company_open_state(comp, datetime(2026, 12, 22, 23, 0, tzinfo=timezone.utc))
+    assert is_open is False
+    assert "manualmente" in note
+
+    # Desativado (auto_hours_enabled=False) -> volta ao modo 100% manual
+    comp.is_open = True
+    comp.auto_hours_enabled = False
+    is_open, _ = evaluate_company_open_state(comp, datetime(2026, 12, 22, 19, 0, tzinfo=timezone.utc))
+    assert is_open is True
+
+    # 2. Teste de persistência via API (ativando e desativando na empresa)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        login = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        token = login.json()["access_token"]
+
+        # Salva todos os dias desativados + auto_hours_enabled=True -> deve fechar pedidos web
+        all_off = {d: {"enabled": False, "open": "18:00", "close": "22:40"} for d in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")}
+        upd = await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "is_open": True,
+                "auto_hours_enabled": True,
+                "auto_hours_timezone": "America/Cuiaba",
+                "auto_hours_schedule": all_off,
+            },
+        )
+        assert upd.status_code == 200
+        data = upd.json()
+        assert data["auto_hours_enabled"] is True
+        assert data["effective_is_open"] is False
+
+        # Desativa auto_hours_enabled -> volta a ficar aberta imediatamente
+        upd2 = await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"auto_hours_enabled": False},
+        )
+        assert upd2.status_code == 200
+        assert upd2.json()["auto_hours_enabled"] is False
+        assert upd2.json()["effective_is_open"] is True

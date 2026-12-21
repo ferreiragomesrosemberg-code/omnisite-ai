@@ -104,14 +104,31 @@ export default function Storefront() {
       if (exists) {
         return prev.map((item) => (item.id === service.id ? { ...item, qty: newQty } : item));
       }
-      return [...prev, { ...service, qty: newQty }];
+      return [...prev, { ...service, qty: newQty, note: service.note || "" }];
     });
   }
 
+  function handleUpdateNote(itemId, noteText) {
+    setCart((prev) => prev.map((item) => (item.id === itemId ? { ...item, note: noteText } : item)));
+  }
+
   const cartSummary = cart.length
-    ? cart.map((i) => `- ${i.qty}x ${i.title}${i.price ? ` (${i.price})` : ""}`).join("\n") +
+    ? cart
+        .map(
+          (i) =>
+            `- ${i.qty}x ${i.title}${i.price ? ` (${i.price})` : ""}${
+              i.note && i.note.trim() ? ` [Obs: ${i.note.trim()}]` : ""
+            }`
+        )
+        .join("\n") +
       `\nTotal estimado: ${formatBRL(cart.reduce((acc, i) => acc + parsePrice(i.price) * i.qty, 0))}`
     : "";
+
+  const isStoreEffectivelyOpen = company
+    ? company.effective_is_open !== undefined
+      ? Boolean(company.effective_is_open)
+      : company.is_open !== false
+    : true;
 
   const theme = getThemeStyles(company?.primary_color);
   const fontClass = FONT_MAP[company?.font_family] || "font-sans";
@@ -155,7 +172,7 @@ export default function Storefront() {
     <div
       className={`bg-slate-50 text-slate-800 ${fontClass} ${
         isDarkMode ? "theme-dark" : ""
-      } antialiased min-h-screen flex flex-col justify-between transition-colors`}
+      } antialiased min-h-screen overflow-x-hidden flex flex-col justify-between transition-colors`}
     >
       {!routeSlug && (
         <div className="bg-slate-900 text-white px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-50 shadow-md">
@@ -188,11 +205,11 @@ export default function Storefront() {
       )}
 
       <header className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="max-w-6xl mx-auto px-3 sm:px-4 py-3 sm:py-4 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div
               style={theme.bgStyle}
-              className={`w-10 h-10 rounded-xl ${theme.bg} text-white flex items-center justify-center shadow overflow-hidden`}
+              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${theme.bg} text-white flex items-center justify-center shadow overflow-hidden shrink-0`}
             >
               {company?.logo_url ? (
                 <img src={company.logo_url} alt="Logo" className="w-full h-full object-cover" />
@@ -200,12 +217,12 @@ export default function Storefront() {
                 <Store className="w-5 h-5" />
               )}
             </div>
-            <span className="font-extrabold text-xl text-slate-900 tracking-tight">
+            <span className="font-extrabold text-lg sm:text-xl text-slate-900 tracking-tight truncate">
               {company?.name || "Carregando..."}
             </span>
           </div>
-          <nav className="flex items-center gap-4 text-sm font-medium text-slate-600">
-            <a href="#services" className="hover:text-slate-900 transition font-semibold">
+          <nav className="flex items-center gap-2 sm:gap-4 text-sm font-medium text-slate-600 shrink-0">
+            <a href="#services" className="hidden sm:inline hover:text-slate-900 transition font-semibold">
               {sectionTitle}
             </a>
             {instagramHref && (
@@ -258,22 +275,24 @@ export default function Storefront() {
                 ⏸️ Esta loja está temporariamente pausada para pedidos online. Entre em contato diretamente pelo telefone da loja.
               </div>
             ) : (
-              company.is_open === false && (
+              !isStoreEffectivelyOpen && (
                 <div className="bg-rose-600 text-white px-4 py-3 text-center text-xs sm:text-sm font-bold shadow-xs">
                   🔴 Fechado no momento —{" "}
                   {(company.closed_message || "").trim() ||
-                    (company.hours
+                    ((company.auto_hours_status_note || "").includes("automático")
+                      ? company.auto_hours_status_note
+                      : company.hours
                       ? `Nosso horário: ${company.hours}`
                       : "Voltamos em breve para receber novos pedidos!")}
                 </div>
               )
             )}
 
-            <section className="max-w-6xl mx-auto px-4 py-12 text-center">
-              <h1 className="text-4xl md:text-6xl font-extrabold text-slate-900 mb-4 tracking-tight">
+            <section className="max-w-6xl mx-auto px-4 py-8 sm:py-12 text-center">
+              <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold text-slate-900 mb-3 sm:mb-4 tracking-tight">
                 {company.name}
               </h1>
-              <p className="text-lg md:text-xl text-slate-600 max-w-2xl mx-auto mb-8">
+              <p className="text-base sm:text-lg md:text-xl text-slate-600 max-w-2xl mx-auto mb-6 sm:mb-8">
                 {company.tagline || "Soluções completas com atendimento inteligente."}
               </p>
               <a
@@ -305,19 +324,19 @@ export default function Storefront() {
                   <p className="text-sm font-semibold text-slate-800 mt-1">{company.hours || "Consulte"}</p>
                   <span
                     className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                      company.is_open === false
+                      !isStoreEffectivelyOpen
                         ? "bg-rose-50 text-rose-700"
                         : "bg-emerald-50 text-emerald-700"
                     }`}
                   >
                     <span
                       className={`w-2 h-2 rounded-full ${
-                        company.is_open === false ? "bg-rose-500" : "bg-emerald-500"
+                        !isStoreEffectivelyOpen ? "bg-rose-500" : "bg-emerald-500"
                       }`}
                     />
-                    {company.is_open === false ? "Fechado agora" : "Aberto agora"}
+                    {!isStoreEffectivelyOpen ? "Fechado agora" : "Aberto agora"}
                   </span>
-                  {company.is_open !== false && company.effective_delivery_time && (
+                  {isStoreEffectivelyOpen && company.effective_delivery_time && (
                     <p className="mt-1.5 text-[11px] font-bold text-amber-700">
                       ⏱️ Entrega: {company.effective_delivery_time}
                     </p>
@@ -372,7 +391,7 @@ export default function Storefront() {
                     };
                     const existing = cart.find((i) => i.id === promoId);
                     const promoQty = existing ? existing.qty : 0;
-                    const storeClosed = company.is_open === false;
+                    const storeClosed = !isStoreEffectivelyOpen;
                     return (
                       <div
                         key={promoId}
@@ -530,7 +549,7 @@ export default function Storefront() {
                             themeBadgeStyle={theme.badgeStyle}
                             qty={cartItem ? cartItem.qty : 0}
                             cart={cart}
-                            storeClosed={company.is_open === false}
+                            storeClosed={!isStoreEffectivelyOpen}
                             onUpdateQty={handleUpdateQty}
                           />
                         );
@@ -549,6 +568,7 @@ export default function Storefront() {
           <CartDrawer
             cart={cart}
             onUpdateQty={handleUpdateQty}
+            onUpdateNote={handleUpdateNote}
             onClear={() => setCart([])}
             slug={company.slug}
             companyName={company.name}
@@ -556,8 +576,8 @@ export default function Storefront() {
             orderChannel={company.order_channel || "both"}
             pixKey={company.pix_key || ""}
             requirePrepaidPix={Boolean(company.require_prepaid_pix_web)}
-            storeOpen={company.is_open !== false}
-            closedMessage={company.closed_message || ""}
+            storeOpen={isStoreEffectivelyOpen}
+            closedMessage={company.closed_message || company.auto_hours_status_note || ""}
             deliveryFeeMode={company.delivery_fee_mode || "none"}
             deliveryFeeFixed={company.delivery_fee_fixed || ""}
             deliveryZones={company.delivery_zones || []}
@@ -575,7 +595,7 @@ export default function Storefront() {
         </>
       )}
 
-      <footer className="bg-white border-t border-slate-200 py-6 px-4 text-xs text-slate-500">
+      <footer className="bg-white border-t border-slate-200 pt-6 pb-24 sm:pb-6 px-4 text-xs text-slate-500">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="text-center sm:text-left">
             <strong className="text-slate-700">{company?.name || "CiberCosmos IA"}</strong>

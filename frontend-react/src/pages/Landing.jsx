@@ -189,23 +189,23 @@ export default function Landing() {
   const demoPath = `/loja/${encodeURIComponent(demoSlug)}`;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-200">
+    <div className="min-h-screen overflow-x-hidden bg-slate-950 text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-200">
       {/* Navbar */}
       <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <a href="#topo" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 via-teal-500 to-cyan-600 flex items-center justify-center shadow-lg shadow-emerald-500/25">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <a href="#topo" className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-emerald-400 via-teal-500 to-cyan-600 flex items-center justify-center shadow-lg shadow-emerald-500/25 shrink-0">
               <svg viewBox="0 0 24 24" className="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
                 <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />
                 <ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-24 12 12)" />
                 <circle cx="19.2" cy="8.8" r="1.4" fill="currentColor" stroke="none" />
               </svg>
             </div>
-            <div>
-              <span className="font-black text-base tracking-tight text-white block leading-none">
+            <div className="min-w-0">
+              <span className="font-black text-sm sm:text-base tracking-tight text-white block leading-none truncate">
                 CiberCosmos IA
               </span>
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-emerald-400">
+              <span className="hidden sm:block text-[10px] font-semibold uppercase tracking-widest text-emerald-400">
                 Site & IA no WhatsApp para Comércios
               </span>
             </div>
@@ -229,16 +229,17 @@ export default function Landing() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <Link
               to="/admin"
-              className="px-3.5 py-2 rounded-xl border border-slate-700 hover:border-slate-500 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition"
+              className="px-2.5 sm:px-3.5 py-2 rounded-xl border border-slate-700 hover:border-slate-500 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition whitespace-nowrap"
             >
-              Área do Cliente
+              <span className="sm:hidden">Entrar</span>
+              <span className="hidden sm:inline">Área do Cliente</span>
             </Link>
             <a
               href="#teste-gratis"
-              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-extrabold shadow-lg shadow-emerald-500/20 transition"
+              className="px-3 sm:px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-extrabold shadow-lg shadow-emerald-500/20 transition whitespace-nowrap"
             >
               15 Dias Grátis
             </a>
@@ -742,7 +743,7 @@ export default function Landing() {
       </section>
 
       {/* Footer Profissional */}
-      <footer className="border-t border-slate-800/80 pt-12 pb-8 bg-slate-950">
+      <footer className="border-t border-slate-800/80 pt-12 pb-24 sm:pb-10 bg-slate-950">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 text-xs text-slate-400">
             <div className="space-y-3">

@@ -1,6 +1,11 @@
 from datetime import datetime
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import Dict, List, Optional
+
+class DayHoursSchema(BaseModel):
+    enabled: bool = True
+    open: str = "18:00"
+    close: str = "22:40"
 
 class ServiceOptionSchema(BaseModel):
     name: str
@@ -76,6 +81,11 @@ class CompanySchema(BaseModel):
     require_prepaid_pix_web: bool = False
     is_open: bool = True
     closed_message: str = ""
+    auto_hours_enabled: bool = False
+    auto_hours_timezone: str = "America/Cuiaba"
+    auto_hours_schedule: Dict[str, DayHoursSchema] = {}
+    effective_is_open: bool = True
+    auto_hours_status_note: str = ""
     delivery_fee_mode: str = "none"
     delivery_fee_fixed: str = ""
     delivery_zones: List[DeliveryZoneSchema] = []
@@ -141,6 +151,9 @@ class CompanyCreate(BaseModel):
     require_prepaid_pix_web: bool = False
     is_open: bool = True
     closed_message: str = ""
+    auto_hours_enabled: bool = False
+    auto_hours_timezone: str = "America/Cuiaba"
+    auto_hours_schedule: Dict[str, DayHoursSchema] = {}
     delivery_fee_mode: str = "none"
     delivery_fee_fixed: str = ""
     delivery_zones: List[DeliveryZoneSchema] = []
@@ -173,6 +186,9 @@ class CompanyUpdate(BaseModel):
     require_prepaid_pix_web: Optional[bool] = None
     is_open: Optional[bool] = None
     closed_message: Optional[str] = None
+    auto_hours_enabled: Optional[bool] = None
+    auto_hours_timezone: Optional[str] = None
+    auto_hours_schedule: Optional[Dict[str, DayHoursSchema]] = None
     delivery_fee_mode: Optional[str] = None
     delivery_fee_fixed: Optional[str] = None
     delivery_zones: Optional[List[DeliveryZoneSchema]] = None
