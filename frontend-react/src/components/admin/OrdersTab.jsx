@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock, Power, MessageCircle, MapPin, Trash2 } from "lucide-react";
+import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock, Power, MessageCircle, MapPin, Trash2, Plus, X } from "lucide-react";
 import QRCode from "qrcode";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 import { parsePrice, formatBRL } from "../CartDrawer";
@@ -247,6 +247,21 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
   const [deliveryTimeMode, setDeliveryTimeMode] = useState("");
   const [savingTime, setSavingTime] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [companyServices, setCompanyServices] = useState([]);
+  const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [manualSaving, setManualSaving] = useState(false);
+  const [quickServiceKey, setQuickServiceKey] = useState("");
+  const [manualPrintNow, setManualPrintNow] = useState(true);
+  const [manualForm, setManualForm] = useState({
+    customer_name: "",
+    customer_phone: "",
+    source: "whatsapp",
+    delivery_type: "Entrega",
+    address: "",
+    payment_method: "Pix",
+    items_text: "",
+    total_display: "",
+  });
   const lastOrderIdRef = useRef(null);
 
   const currentCompanyName =
@@ -300,6 +315,7 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
         if (data) {
           setIsStoreOpen(data.is_open !== false);
           setDeliveryTimeMode(data.delivery_time_estimate || "");
+          setCompanyServices(Array.isArray(data.services) ? data.services : []);
         }
       })
       .catch(() => {});
@@ -417,6 +433,79 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
     }
   }
 
+  const quickMenuOptions = (() => {
+    const opts = [];
+    for (const s of companyServices) {
+      if (s.is_available === false) continue;
+      if (Array.isArray(s.options) && s.options.length > 0) {
+        for (const o of s.options) {
+          opts.push({
+            key: `${s.id}::${o.name}`,
+            label: `${s.title} (${o.name})${o.price ? ` — ${o.price}` : ""}`,
+            line: `• 1x ${s.title} (${o.name})${o.price ? ` (${o.price})` : ""}`,
+            price: parsePrice(o.price),
+          });
+        }
+      } else {
+        opts.push({
+          key: `${s.id}`,
+          label: `${s.title}${s.price ? ` — ${s.price}` : ""}`,
+          line: `• 1x ${s.title}${s.price ? ` (${s.price})` : ""}`,
+          price: parsePrice(s.price),
+        });
+      }
+    }
+    return opts;
+  })();
+
+  function handleAddQuickItem() {
+    const found = quickMenuOptions.find((o) => o.key === quickServiceKey);
+    if (!found) return;
+    setManualForm((prev) => {
+      const nextItems = prev.items_text ? `${prev.items_text.trim()}\n${found.line}` : found.line;
+      const currentTotal = parsePrice(prev.total_display);
+      const nextTotal = found.price > 0 ? formatBRL(currentTotal + found.price) : prev.total_display;
+      return { ...prev, items_text: nextItems, total_display: nextTotal };
+    });
+  }
+
+  async function handleCreateManualOrder(e) {
+    e.preventDefault();
+    if (!selectedSlug || manualSaving) return;
+    setManualSaving(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(selectedSlug)}/orders/manual`, {
+        method: "POST",
+        headers: getAuthHeaders(),
+        body: JSON.stringify(manualForm),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.detail || "Não foi possível lançar o pedido manual.");
+        return;
+      }
+      // Atualiza lastOrderIdRef para evitar impressão dupla caso Auto-Imprimir também esteja ligado
+      lastOrderIdRef.current = data.id;
+      setManualModalOpen(false);
+      setManualForm({
+        customer_name: "",
+        customer_phone: "",
+        source: "whatsapp",
+        delivery_type: "Entrega",
+        address: "",
+        payment_method: "Pix",
+        items_text: "",
+        total_display: "",
+      });
+      await fetchOrders(false);
+      if (manualPrintNow || autoPrint) {
+        printThermalReceipt(data, currentCompanyName, { paperWidth, fontSize: printFontSize });
+      }
+    } finally {
+      setManualSaving(false);
+    }
+  }
+
   const completedCount = orders.filter((o) => o.status === "concluido").length;
   const cancelledCount = orders.filter((o) => o.status === "cancelado").length;
   const filteredOrders = orders.filter((o) => {
@@ -489,6 +578,15 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
               ))}
             </select>
           )}
+
+          <button
+            type="button"
+            onClick={() => setManualModalOpen(true)}
+            className="px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white shadow transition cursor-pointer"
+            title="Lança um pedido manual (WhatsApp atendido por humano, telefone ou balcão) direto no painel e na impressora"
+          >
+            <Plus className="w-4 h-4" /> Pedido Manual
+          </button>
 
           <button
             onClick={toggleStoreOpen}
@@ -741,6 +839,184 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Modal de Pedido Manual */}
+      {manualModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[92vh] overflow-y-auto">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">Novo Pedido Manual</h3>
+                <p className="text-xs text-slate-500">
+                  Envia direto pro painel, entra nos relatórios e imprime na térmica do bar.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManualModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateManualOrder} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Nome do Cliente *</label>
+                  <input
+                    required
+                    value={manualForm.customer_name}
+                    onChange={(e) => setManualForm({ ...manualForm, customer_name: e.target.value })}
+                    placeholder="Ex: Maria Silva"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">WhatsApp (opcional)</label>
+                  <input
+                    value={manualForm.customer_phone}
+                    onChange={(e) => setManualForm({ ...manualForm, customer_phone: e.target.value })}
+                    placeholder="Ex: (65) 99999-0000"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Origem</label>
+                  <select
+                    value={manualForm.source}
+                    onChange={(e) => setManualForm({ ...manualForm, source: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+                  >
+                    <option value="whatsapp">📱 WhatsApp</option>
+                    <option value="balcao">🏪 Balcão / Fone</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Tipo</label>
+                  <select
+                    value={manualForm.delivery_type}
+                    onChange={(e) => setManualForm({ ...manualForm, delivery_type: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+                  >
+                    <option value="Entrega">🛵 Entrega</option>
+                    <option value="Retirada">🏃 Retirada</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Pagamento</label>
+                  <select
+                    value={manualForm.payment_method}
+                    onChange={(e) => setManualForm({ ...manualForm, payment_method: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+                  >
+                    <option value="Pix">Pix</option>
+                    <option value="Cartão">Cartão</option>
+                    <option value="Dinheiro">Dinheiro</option>
+                    <option value="Dinheiro (precisa troco)">Dinheiro (c/ troco)</option>
+                  </select>
+                </div>
+              </div>
+
+              {manualForm.delivery_type === "Entrega" && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    Endereço completo (ou link GPS do Maps)
+                  </label>
+                  <input
+                    value={manualForm.address}
+                    onChange={(e) => setManualForm({ ...manualForm, address: e.target.value })}
+                    placeholder="Ex: Rua das Flores, 120 - Centro (ou cole link GPS)"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none"
+                  />
+                </div>
+              )}
+
+              {quickMenuOptions.length > 0 && (
+                <div className="bg-slate-50 rounded-xl border border-slate-200 p-3 space-y-2">
+                  <label className="block text-[11px] font-bold uppercase text-slate-500">
+                    Adicionar rápido do cardápio (opcional)
+                  </label>
+                  <div className="flex gap-2">
+                    <select
+                      value={quickServiceKey}
+                      onChange={(e) => setQuickServiceKey(e.target.value)}
+                      className="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white outline-none"
+                    >
+                      <option value="">Selecione um item...</option>
+                      {quickMenuOptions.map((opt) => (
+                        <option key={opt.key} value={opt.key}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleAddQuickItem}
+                      className="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Itens do Pedido *</label>
+                <textarea
+                  required
+                  rows={4}
+                  value={manualForm.items_text}
+                  onChange={(e) => setManualForm({ ...manualForm, items_text: e.target.value })}
+                  placeholder={"• 1x Picanha (Completo) (R$ 70,00)\n• 1x Coca-Cola 2L (R$ 15,00)\n• Taxa de entrega: R$ 8,00"}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Total do Pedido</label>
+                  <input
+                    value={manualForm.total_display}
+                    onChange={(e) => setManualForm({ ...manualForm, total_display: e.target.value })}
+                    placeholder="Ex: R$ 93,00"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold outline-none"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-xs font-bold text-slate-700 pt-4 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={manualPrintNow}
+                    onChange={(e) => setManualPrintNow(e.target.checked)}
+                    className="w-4 h-4 accent-blue-600"
+                  />
+                  🖨️ Imprimir comanda agora
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setManualModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={manualSaving}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow cursor-pointer disabled:opacity-60"
+                >
+                  {manualSaving ? "Lançando..." : "🚀 Lançar Pedido no Painel"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

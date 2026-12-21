@@ -83,6 +83,48 @@ async def create_order(
     await db.refresh(new_order)
     return new_order
 
+
+@router.post("/companies/{slug}/orders/manual", response_model=OrderOut, status_code=status.HTTP_201_CREATED)
+async def create_manual_order(
+    slug: str,
+    payload: OrderCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Permite ao balcão/dono lançar pedido manual no painel sem trava de IP ou Pix web."""
+    res = await db.execute(select(Company).where(Company.slug == slug))
+    company = res.scalar_one_or_none()
+    if not company:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
+
+    if current_user.role != "admin" and current_user.company_id != company.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso negado.")
+
+    customer_name = (payload.customer_name or "").strip()
+    items_text = (payload.items_text or "").strip()
+    if not customer_name or not items_text:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Informe o nome do cliente e os itens do pedido.",
+        )
+
+    new_order = Order(
+        company_id=company.id,
+        customer_name=customer_name[:100],
+        customer_phone=(payload.customer_phone or "").strip()[:50],
+        source=(payload.source or "whatsapp").strip()[:20],
+        delivery_type=(payload.delivery_type or "Entrega").strip()[:30],
+        address=(payload.address or "").strip()[:250],
+        payment_method=(payload.payment_method or "Pix").strip()[:40],
+        items_text=items_text,
+        total_display=(payload.total_display or "").strip()[:40],
+        status="novo",
+    )
+    db.add(new_order)
+    await db.commit()
+    await db.refresh(new_order)
+    return new_order
+
 @router.get("/companies/{slug}/orders", response_model=List[OrderOut])
 async def list_company_orders(
     slug: str,

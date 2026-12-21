@@ -556,6 +556,124 @@ async def toggle_conversation_pause(
     }
 
 
+@router.post("/companies/{slug}/whatsapp/conversations/{conversation_id}/resume-and-continue")
+async def resume_ai_and_continue_order(
+    slug: str,
+    conversation_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Despausa a IA imediatamente E faz a IA ler o histórico (incluindo o que o atendente humano
+    acabou de responder) para continuar o atendimento / fechar e enviar o pedido para o painel.
+    """
+    company = await _get_company_or_404(db, slug)
+    _check_company_access(current_user, company)
+
+    res = await db.execute(
+        select(WhatsAppConversation).where(
+            WhatsAppConversation.id == conversation_id,
+            WhatsAppConversation.company_id == company.id,
+        )
+    )
+    conv = res.scalar_one_or_none()
+    if not conv:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversa não encontrada.")
+
+    # 1. Despausa imediatamente sem esperar os 30 minutos
+    conv.ai_paused_until = None
+
+    hist_res = await db.execute(
+        select(WhatsAppMessage)
+        .where(WhatsAppMessage.conversation_id == conv.id)
+        .order_by(WhatsAppMessage.id)
+    )
+    history_msgs = list(hist_res.scalars().all())
+
+    top_items = await fetch_top_selling_items(db, company.id, limit=5)
+    open_orders = await count_open_orders(db, company.id)
+    effective_time = resolve_delivery_time(company, open_orders)
+    full_context = build_company_context(
+        company,
+        top_items=top_items,
+        effective_delivery_time=effective_time,
+    )
+
+    continuation_instruction = (
+        "[INSTRUÇÃO INTERNA DO SISTEMA — NÃO REPETIR PARA O CLIENTE]: "
+        "O Atendente Humano acabou de responder a dúvida do cliente no histórico acima e devolveu o atendimento para você. "
+        "Respeite exatamente o que o Atendente Humano informou ou combinou (por exemplo, taxas especiais ou observações) "
+        "e continue a conversa com o cliente de forma natural para finalizar o pedido. "
+        "Se todos os dados do pedido já estiverem confirmados pelo cliente, crie o pedido em create_order agora; "
+        "caso falte alguma confirmação (como pagamento, endereço ou um 'ok'), pergunte brevemente."
+    )
+
+    ai_result = await ai_service.generate_whatsapp_reply(
+        company_name=company.name,
+        company_rules=full_context,
+        user_message=continuation_instruction,
+        history=history_msgs,
+        customer_name=conv.customer_name or "",
+    )
+
+    reply_text = ai_result.get("reply") or ""
+    created_order_out = None
+    order_data = ai_result.get("create_order")
+    if company.is_open is not False and isinstance(order_data, dict) and order_data.get("items_text"):
+        new_order = Order(
+            company_id=company.id,
+            customer_name=str(order_data.get("customer_name") or conv.customer_name or "Cliente WhatsApp")[:100],
+            customer_phone=conv.customer_phone,
+            source="whatsapp",
+            delivery_type=str(order_data.get("delivery_type") or "Entrega")[:30],
+            address=str(order_data.get("address") or "")[:250],
+            payment_method=str(order_data.get("payment_method") or "Pix")[:40],
+            items_text=str(order_data.get("items_text")),
+            total_display=str(order_data.get("total_display") or "")[:40],
+            status="novo",
+        )
+        db.add(new_order)
+        await db.flush()
+        created_order_out = {
+            "id": new_order.id,
+            "customer_name": new_order.customer_name,
+            "customer_phone": new_order.customer_phone,
+            "delivery_type": new_order.delivery_type,
+            "address": new_order.address,
+            "payment_method": new_order.payment_method,
+            "items_text": new_order.items_text,
+            "total_display": new_order.total_display,
+            "status": new_order.status,
+            "source": new_order.source,
+        }
+        if f"#{new_order.id}" not in reply_text:
+            reply_text = f"{reply_text}\n\n🧾 *Número do pedido:* #{new_order.id}"
+
+    delivery_res = {"sent": False}
+    if reply_text:
+        _remember_ai_text(company.id, conv.customer_phone, reply_text)
+        delivery_res = await whatsapp_service.send_text(company, conv.customer_phone, reply_text)
+        db.add(
+            WhatsAppMessage(
+                conversation_id=conv.id,
+                sender="assistant",
+                message_type="text",
+                text=reply_text,
+            )
+        )
+
+    conv.updated_at = _utcnow()
+    await db.commit()
+    return {
+        "resumed": True,
+        "conversation_id": conv.id,
+        "is_ai_paused": False,
+        "reply": reply_text,
+        "created_order": created_order_out,
+        "delivery": delivery_res,
+    }
+
+
 @router.post("/companies/{slug}/whatsapp/conversations/{conversation_id}/reply")
 async def send_manual_human_reply(
     slug: str,

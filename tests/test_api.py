@@ -1059,3 +1059,65 @@ async def test_dynamic_delivery_time_estimate_and_default_fallback():
         assert resolve_delivery_time(fake_auto, open_orders_count=12) == "90 a 120 min"
         ctx = build_company_context(fake_auto, effective_delivery_time="40 a 60 min")
         assert "40 a 60 min" in ctx
+
+
+@pytest.mark.asyncio
+async def test_resume_and_continue_ai_and_manual_order():
+    from app.services.ai_service import ai_service
+
+    original_client = ai_service.client
+    ai_service.client = None
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            login = await client.post(
+                "/api/auth/login",
+                data={"username": "donoa@test.com", "password": "dono123"},
+            )
+            token = login.json()["access_token"]
+
+            # 1. Pedido manual pelo balcão/dono funciona mesmo com vários envios seguidos
+            man = await client.post(
+                "/api/companies/loja-a/orders/manual",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "customer_name": "Cliente Balcão",
+                    "customer_phone": "65999990000",
+                    "source": "balcao",
+                    "delivery_type": "Entrega",
+                    "address": "Motel Exemplo, Quarto 5",
+                    "payment_method": "Pix",
+                    "items_text": "• 1x Picanha Completo\n• Taxa entrega: R$ 15,00",
+                    "total_display": "R$ 85,00",
+                },
+            )
+            assert man.status_code == 201
+            assert man.json()["status"] == "novo"
+            assert man.json()["source"] == "balcao"
+
+            # 2. Cria conversa pausada após intervenção humana e chama resume-and-continue
+            sim = await client.post(
+                "/api/companies/loja-a/whatsapp/simulate",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "customer_phone": "5565988881111",
+                    "customer_name": "Lucas",
+                    "message": "Quero 1 picanha no Motel X",
+                },
+            )
+            conv_id = sim.json()["conversation_id"]
+            await client.post(
+                f"/api/companies/loja-a/whatsapp/conversations/{conv_id}/reply",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"text": "Pro Motel X a taxa de entrega é R$ 15,00!"},
+            )
+            resumed = await client.post(
+                f"/api/companies/loja-a/whatsapp/conversations/{conv_id}/resume-and-continue",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert resumed.status_code == 200
+            assert resumed.json()["resumed"] is True
+            assert resumed.json()["is_ai_paused"] is False
+            assert len(resumed.json()["reply"]) > 5
+    finally:
+        ai_service.client = original_client

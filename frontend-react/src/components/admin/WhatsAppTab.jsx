@@ -390,7 +390,7 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
 
   async function handleTogglePause(conv) {
     const res = await fetch(
-      `${API_BASE_URL}/companies/${selectedSlug}/whatsapp/conversations/${conv.id}/pause`,
+      `${API_BASE_URL}/companies/${encodeURIComponent(selectedSlug)}/whatsapp/conversations/${conv.id}/pause`,
       {
         method: "POST",
         headers: getAuthHeaders(),
@@ -399,6 +399,31 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
     );
     if (res.ok) {
       await loadConversations(conv.id);
+    }
+  }
+
+  async function handleResumeAndContinue(conv) {
+    if (sending) return;
+    setSending(true);
+    setLastOrderCreated(null);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/companies/${encodeURIComponent(selectedSlug)}/whatsapp/conversations/${conv.id}/resume-and-continue`,
+        {
+          method: "POST",
+          headers: getAuthHeaders(),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (data.created_order) setLastOrderCreated(data.created_order);
+        await loadConversations(conv.id);
+        await loadMessages(conv.id);
+      } else {
+        alert(data.detail || "Não foi possível retomar e continuar o pedido.");
+      }
+    } finally {
+      setSending(false);
     }
   }
 
@@ -816,26 +841,48 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
               <p className="text-[11px] text-emerald-100 font-mono">{activeConv?.customer_phone || simPhone}</p>
             </div>
             {activeConv && (
-              <button
-                onClick={() => handleTogglePause(activeConv)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
-                  activeConv.is_ai_paused
-                    ? "bg-emerald-500 hover:bg-emerald-400 text-white"
-                    : "bg-amber-400 hover:bg-amber-300 text-slate-900"
-                }`}
-              >
+              <div className="flex flex-wrap items-center gap-2">
                 {activeConv.is_ai_paused ? (
                   <>
-                    <PlayCircle className="w-4 h-4" /> Retomar IA
+                    <button
+                      type="button"
+                      disabled={sending}
+                      onClick={() => handleResumeAndContinue(activeConv)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow cursor-pointer disabled:opacity-60"
+                      title="Despausa a IA agora e faz ela ler o que o humano respondeu para continuar/fechar o pedido automaticamente"
+                    >
+                      <PlayCircle className="w-4 h-4" /> {sending ? "Retomando..." : "Retomar IA e Continuar Pedido"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sending}
+                      onClick={() => handleTogglePause(activeConv)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                      title="Apenas despausa a IA sem enviar mensagem agora (pronta para o próximo pedido)"
+                    >
+                      <PlayCircle className="w-4 h-4" /> Só Retomar IA
+                    </button>
                   </>
                 ) : (
-                  <>
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePause(activeConv)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition bg-amber-400 hover:bg-amber-300 text-slate-900 cursor-pointer"
+                  >
                     <PauseCircle className="w-4 h-4" /> Pausar IA (Assumir Humano)
-                  </>
+                  </button>
                 )}
-              </button>
+              </div>
             )}
           </div>
+
+          {activeConv?.is_ai_paused && (
+            <div className="bg-amber-50 border-b border-amber-200 px-5 py-2 text-[11px] text-amber-900 font-semibold flex flex-wrap items-center justify-between gap-2">
+              <span>
+                ⏸️ IA pausada após interferência humana. Use <strong>"Retomar IA e Continuar Pedido"</strong> pra IA ler sua resposta e fechar o pedido, ou <strong>"Só Retomar IA"</strong> pra deixar pronta pro próximo pedido!
+              </span>
+            </div>
+          )}
 
           {lastOrderCreated && (
             <div className="bg-emerald-50 border-b border-emerald-200 px-5 py-2.5 text-xs text-emerald-900 font-semibold">
