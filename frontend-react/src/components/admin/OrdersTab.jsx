@@ -5,6 +5,35 @@ import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 import { parsePrice, formatBRL } from "../CartDrawer";
 
 const MAPS_URL_REGEX = /https?:\/\/(?:www\.)?(?:google\.com\/maps|maps\.google\.com)\S+/i;
+const BR_UF_CODES = "AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RO|RR|SC|SP|SE|TO";
+const CITY_UF_REGEX = new RegExp(
+  `(?:^|[,;\\-–|])\\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\\s'.]{1,40}?)\\s*[-–/,]\\s*(${BR_UF_CODES})\\b`,
+  "gi"
+);
+const HAS_UF_REGEX = new RegExp(`[-–/,\\s](${BR_UF_CODES})\\b`, "i");
+
+function normalizeSearchText(text) {
+  return String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function extractCityStateHint(companyAddress) {
+  const raw = String(companyAddress || "").trim();
+  if (!raw) return "";
+  let lastMatch = null;
+  CITY_UF_REGEX.lastIndex = 0;
+  let m;
+  while ((m = CITY_UF_REGEX.exec(raw)) !== null) {
+    lastMatch = m;
+  }
+  if (!lastMatch) return "";
+  const city = lastMatch[1].trim();
+  const uf = lastMatch[2].toUpperCase();
+  if (!city || /^\d+$/.test(city)) return "";
+  return `${city} - ${uf}`;
+}
 
 const PRINT_PRESETS = {
   normal: { label: "Normal", base: 14, items: 15, title: 19, total: 18, qr: 140 },
@@ -20,7 +49,7 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;");
 }
 
-function extractReceiptLocation(order) {
+function extractReceiptLocation(order, companyAddress = "") {
   const rawAddress = String(order.address || "").trim();
   const isPickup = String(order.delivery_type || "").toLowerCase().includes("retirada");
   if (!rawAddress) {
@@ -40,9 +69,19 @@ function extractReceiptLocation(order) {
     return { cleanAddress: cleanAddress || rawAddress, mapsUrl: exactUrl, hasExactGps: true };
   }
   if (!isPickup && cleanAddress) {
+    const cityHint = extractCityStateHint(companyAddress);
+    let searchQuery = cleanAddress;
+    if (cityHint) {
+      const cityName = cityHint.split(" - ")[0];
+      const normAddr = normalizeSearchText(cleanAddress);
+      const normCity = normalizeSearchText(cityName);
+      if (!normAddr.includes(normCity) && !HAS_UF_REGEX.test(cleanAddress)) {
+        searchQuery = `${cleanAddress}, ${cityHint}`;
+      }
+    }
     return {
       cleanAddress,
-      mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanAddress)}`,
+      mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(searchQuery)}`,
       hasExactGps: false,
     };
   }
@@ -86,7 +125,7 @@ async function printThermalReceipt(order, companyName, options = {}) {
   const win = window.open("", "_blank", "width=400,height=740");
   if (!win) return alert("Permita pop-ups para imprimir a comanda.");
 
-  const { cleanAddress, mapsUrl, hasExactGps } = extractReceiptLocation(order);
+  const { cleanAddress, mapsUrl, hasExactGps } = extractReceiptLocation(order, options.companyAddress || "");
   let qrDataUrl = "";
   if (mapsUrl) {
     try {
@@ -248,6 +287,7 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
   const [savingTime, setSavingTime] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [companyServices, setCompanyServices] = useState([]);
+  const [companyAddress, setCompanyAddress] = useState("");
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [manualSaving, setManualSaving] = useState(false);
   const [quickServiceKey, setQuickServiceKey] = useState("");
@@ -264,8 +304,9 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
   });
   const lastOrderIdRef = useRef(null);
 
-  const currentCompanyName =
-    companies.find((c) => c.slug === selectedSlug)?.name || selectedSlug || "Empresa";
+  const selectedCompanyObj = companies.find((c) => c.slug === selectedSlug);
+  const currentCompanyName = selectedCompanyObj?.name || selectedSlug || "Empresa";
+  const currentCompanyAddress = companyAddress || selectedCompanyObj?.address || "";
 
   const prefsRef = useRef({
     alertsEnabled,
@@ -273,6 +314,7 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
     paperWidth,
     printFontSize,
     companyName: currentCompanyName,
+    companyAddress: currentCompanyAddress,
   });
   prefsRef.current = {
     alertsEnabled,
@@ -280,6 +322,7 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
     paperWidth,
     printFontSize,
     companyName: currentCompanyName,
+    companyAddress: currentCompanyAddress,
   };
 
   function toggleAutoPrint() {
@@ -316,6 +359,7 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
           setIsStoreOpen(data.is_open !== false);
           setDeliveryTimeMode(data.delivery_time_estimate || "");
           setCompanyServices(Array.isArray(data.services) ? data.services : []);
+          setCompanyAddress(data.address || "");
         }
       })
       .catch(() => {});
@@ -370,14 +414,20 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
     if (list.length > 0) {
       const newest = list[0];
       if (checkAlert && lastOrderIdRef.current !== null && newest.id > lastOrderIdRef.current) {
-        const { alertsEnabled: alertOn, autoPrint: printOn, paperWidth: pw, printFontSize: fs, companyName: cname } =
-          prefsRef.current;
+        const {
+          alertsEnabled: alertOn,
+          autoPrint: printOn,
+          paperWidth: pw,
+          printFontSize: fs,
+          companyName: cname,
+          companyAddress: caddr,
+        } = prefsRef.current;
         if (alertOn) {
           playBeep();
           showDesktopNotification(newest);
         }
         if (printOn) {
-          printThermalReceipt(newest, cname, { paperWidth: pw, fontSize: fs });
+          printThermalReceipt(newest, cname, { paperWidth: pw, fontSize: fs, companyAddress: caddr });
         }
       }
       lastOrderIdRef.current = newest.id;
@@ -499,7 +549,11 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
       });
       await fetchOrders(false);
       if (manualPrintNow || autoPrint) {
-        printThermalReceipt(data, currentCompanyName, { paperWidth, fontSize: printFontSize });
+        printThermalReceipt(data, currentCompanyName, {
+          paperWidth,
+          fontSize: printFontSize,
+          companyAddress: currentCompanyAddress,
+        });
       }
     } finally {
       setManualSaving(false);
@@ -702,7 +756,7 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
                   created_at: new Date().toISOString(),
                 },
                 currentCompanyName,
-                { paperWidth, fontSize: printFontSize }
+                { paperWidth, fontSize: printFontSize, companyAddress: currentCompanyAddress }
               )
             }
             className="px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold flex items-center gap-1.5 cursor-pointer"
@@ -772,16 +826,16 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-xs text-slate-500">📍 {o.address}</p>
                     {(() => {
-                      const match = o.address.match(/https?:\/\/(?:www\.)?(?:google\.com\/maps|maps\.google\.com)\S+/i);
-                      if (!match) return null;
+                      const loc = extractReceiptLocation(o, currentCompanyAddress);
+                      if (!loc.mapsUrl) return null;
                       return (
                         <a
-                          href={match[0]}
+                          href={loc.mapsUrl}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold"
                         >
-                          <MapPin className="w-3 h-3" /> Abrir GPS no Maps
+                          <MapPin className="w-3 h-3" /> {loc.hasExactGps ? "Abrir GPS no Maps" : "Abrir Rota no Maps"}
                         </a>
                       );
                     })()}
@@ -794,7 +848,13 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
 
               <div className="flex flex-wrap md:flex-col gap-2 shrink-0">
                 <button
-                  onClick={() => printThermalReceipt(o, currentCompanyName, { paperWidth, fontSize: printFontSize })}
+                  onClick={() =>
+                    printThermalReceipt(o, currentCompanyName, {
+                      paperWidth,
+                      fontSize: printFontSize,
+                      companyAddress: currentCompanyAddress,
+                    })
+                  }
                   className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Printer className="w-4 h-4" /> Imprimir Comanda

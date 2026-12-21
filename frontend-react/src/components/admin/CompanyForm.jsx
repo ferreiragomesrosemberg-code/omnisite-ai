@@ -455,10 +455,14 @@ export default function CompanyForm({
           <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Endereço</label>
           <input
             type="text"
+            placeholder="Ex: Av. Marechal Rondon, 88 - Bela Vista, Pontes e Lacerda - MT"
             value={form.address}
             onChange={(e) => setForm({ ...form, address: e.target.value })}
             className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
           />
+          <p className="text-[11px] text-slate-500 mt-1">
+            💡 Incluir <strong>Cidade - UF</strong> ajuda o QR Code dos motoboys a abrir sempre na cidade certa quando o cliente digita o endereço sem enviar GPS.
+          </p>
         </div>
         <div>
           <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Como Receber Pedidos pelo Site?</label>
