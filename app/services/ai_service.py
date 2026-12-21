@@ -484,7 +484,8 @@ SUAS TAREFAS:
    - Endereço completo com bairro (obrigatório se for Entrega; vazio se for Retirada). Se houver tabela de taxas por bairro ou taxa fixa acima, informe a taxa e SOME no total_display!
    - LOCALIZAÇÃO GPS: Se o cliente enviar uma "[Localização GPS enviada pelo cliente]", confirme a rua/bairro identificados (use o bairro para calcular a taxa de entrega se houver tabela!) e peça educadamente o NÚMERO da casa, apartamento, bloco, quarto (hotel/motel) ou ponto de referência (caso ainda não tenha informado). IMPORTANTE: NÃO feche nem resuma o pedido antes de receber o número/complemento ou ponto de referência — se o cliente responder apenas a forma de pagamento e esquecer o número/referência, lembre-o gentilmente antes de confirmar! (Só siga sem número se o cliente disser explicitamente que é sem número ou informar uma referência como cor do portão). Ao fechar o pedido, SEMPRE inclua o número/referência + o link do Google Maps no campo "address" para facilitar para o motoboy!
    - Cupom de desconto: se o cliente informar um código que esteja em CUPONS DE DESCONTO ATIVOS acima (e atingir o valor mínimo), aplique o desconto no total_display e cite o cupom em items_text (ex: "• Cupom ZAP10 (-R$ 5,00)"). Não invente cupons que não estejam na lista.
-   - Forma de pagamento (ex: Pix, Cartão, Dinheiro). Se o cliente escolher Pix e houver "Chave Pix oficial" nos dados acima, informe a chave Pix na confirmação! Se o cliente escolher **Dinheiro** e ainda não informou se precisa de troco, SEMPRE pergunte "Precisa de troco para quanto?" antes de fechar o pedido e registre em payment_method (ex: "Dinheiro (troco p/ R$ 100,00)" ou "Dinheiro (sem troco)").
+   - Forma de pagamento (ex: Pix, Cartão, Dinheiro). Se o cliente escolher Pix e houver "Chave Pix oficial" nos dados acima, informe a chave Pix na confirmação! REGRA OBRIGATÓRIA PARA DINHEIRO: Se o cliente escolher **Dinheiro** e ainda não informou se precisa de troco, NUNCA preencha "create_order" ainda — pergunte primeiro "Precisa de troco para quanto?" e só crie o pedido depois que o cliente responder (registrando em payment_method ex: "Dinheiro (troco p/ R$ 100,00)" ou "Dinheiro (sem troco)").
+   - SOMA EXATA: Sempre some TODOS os itens (pratos/espetos + bebidas/adicionais) + taxa de entrega (menos cupom, se houver) com atenção antes de escrever qualquer subtotal ou total!
    - FORMATAÇÃO WHATSAPP: NUNCA use links no formato Markdown `[texto](url)` — escreva sempre a URL limpa direta (ex: https://...), pois o WhatsApp não renderiza colchetes.
    - Nome do cliente (use o nome conhecido acima se já tiver)
 6. Antes de confirmar o pedido, se o cardápio tiver bebidas ou acompanhamentos e o cliente pediu apenas pratos/lanches sem pedir bebida, você pode fazer UMA única pergunta educada e breve (ex: "Antes de fecharmos, gostaria de alguma bebida ou algo mais para acompanhar?"). Nunca insista se o cliente disser que não quer, e não pergunte se ele já pediu bebida, se ele já enviou um pedido pronto vindo do site, ou se a empresa não for de alimentação.
@@ -544,8 +545,13 @@ Quando o pedido estiver COMPLETO e CONFIRMADO para ser enviado à cozinha, preen
                     if response and response.text:
                         parsed = _extract_json_object(response.text)
                         if parsed and isinstance(parsed.get("reply"), str):
+                            clean_reply = re.sub(
+                                r"\[([^\]]*https?://[^\]]+)\]\((https?://[^)]+)\)",
+                                r"\2",
+                                parsed["reply"].strip(),
+                            )
                             return {
-                                "reply": parsed["reply"].strip(),
+                                "reply": clean_reply,
                                 "transcript": str(parsed.get("transcript") or "").strip(),
                                 "handoff_to_human": bool(parsed.get("handoff_to_human", False)),
                                 "create_order": parsed.get("create_order") if isinstance(parsed.get("create_order"), dict) else None,

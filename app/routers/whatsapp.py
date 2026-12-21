@@ -274,8 +274,31 @@ async def process_incoming_whatsapp_event(
     reply_text = ai_result.get("reply") or ""
     created_order_out = None
 
-    # 6. Se a IA confirmou um pedido completo e a loja estiver ABERTA, cria na tabela Order automaticamente!
+    # 6. Trava em código: se pagamento for Dinheiro e ainda não foi perguntado nem informado o troco,
+    # pergunta "Precisa de troco para quanto?" antes de enviar à cozinha!
     order_data = ai_result.get("create_order")
+    if company.is_open is not False and isinstance(order_data, dict) and order_data.get("items_text"):
+        pay_low = str(order_data.get("payment_method") or "").lower()
+        user_low = (message_text or transcript or "").lower()
+        asked_change_recently = any(
+            m.sender == "assistant" and "troco" in (m.text or "").lower()
+            for m in previous_messages[-4:]
+        )
+        has_change_info = any(
+            kw in pay_low or kw in user_low
+            for kw in ("troco", "exato", "certinho", "certo", "trocado", "nota", "sem troco", "não precis", "nao precis")
+        )
+        if "dinheiro" in pay_low and not asked_change_recently and not has_change_info:
+            order_data = None
+            total_hint = str(ai_result["create_order"].get("total_display") or "").strip()
+            total_part = f" (Total: *{total_hint}*)" if total_hint else ""
+            reply_text = (
+                f"Perfeito, pagamento em *Dinheiro*{total_part}! 💵\n\n"
+                "Antes de enviar para o preparo, *precisa de troco para quanto?* "
+                "(Se não precisar, é só responder *não* ou *sem troco*!)"
+            )
+
+    # 6b. Se a IA confirmou um pedido completo e a loja estiver ABERTA, cria na tabela Order automaticamente!
     if company.is_open is not False and isinstance(order_data, dict) and order_data.get("items_text"):
         new_order = Order(
             company_id=company.id,

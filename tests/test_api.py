@@ -1258,3 +1258,60 @@ async def test_vip_customer_memory_from_last_order():
         assert "Roberto VIP" in ctx
         assert "Picanha Completo" in ctx
         assert "Av. Brasil, 500" in ctx
+
+
+@pytest.mark.asyncio
+async def test_cash_order_requires_change_question_before_creating(monkeypatch):
+    from app.services.ai_service import ai_service
+
+    async def fake_generate_whatsapp_reply(**kwargs):
+        return {
+            "reply": "Pedido confirmado!",
+            "transcript": "",
+            "handoff_to_human": False,
+            "create_order": {
+                "customer_name": "Cliente Dinheiro",
+                "delivery_type": "Entrega",
+                "address": "Rua A, 562",
+                "payment_method": "Dinheiro",
+                "items_text": "• 1x Filé Mignon Completo (R$ 43,00)",
+                "total_display": "R$ 51,00",
+            },
+        }
+
+    monkeypatch.setattr(ai_service, "generate_whatsapp_reply", fake_generate_whatsapp_reply)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        login = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        token = login.json()["access_token"]
+
+        # 1. Cliente diz "562, dinheiro" sem falar troco -> trava em código intercepta e pergunta troco!
+        r1 = await client.post(
+            "/api/companies/loja-a/whatsapp/simulate",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "customer_phone": "5565997776666",
+                "customer_name": "Cliente Dinheiro",
+                "message": "562, dinheiro",
+            },
+        )
+        assert r1.status_code == 200
+        assert r1.json()["created_order"] is None
+        assert "troco" in r1.json()["reply"].lower()
+
+        # 2. Cliente responde "para 100" -> agora libera e cria o pedido!
+        r2 = await client.post(
+            "/api/companies/loja-a/whatsapp/simulate",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "customer_phone": "5565997776666",
+                "customer_name": "Cliente Dinheiro",
+                "message": "troco para 100",
+            },
+        )
+        assert r2.status_code == 200
+        assert r2.json()["created_order"] is not None
