@@ -29,7 +29,9 @@
 
 /* Superfícies suaves coloridas viram tons translúcidos elegantes no escuro */
 .theme-dark .bg-amber-50,
-.theme-dark .bg-amber-100 {
+.theme-dark .bg-amber-100,
+.theme-dark .bg-orange-50,
+.theme-dark .bg-orange-100 {
   background-color: rgba(245, 158, 11, 0.14) !important;
 }
 .theme-dark .bg-emerald-50,
@@ -96,28 +98,34 @@
   color: #94a3b8 !important;
 }
 
+.theme-dark .text-amber-950,
 .theme-dark .text-amber-900,
 .theme-dark .text-amber-800,
 .theme-dark .text-amber-700,
+.theme-dark .text-orange-950,
 .theme-dark .text-orange-900,
 .theme-dark .text-orange-800 {
-  color: #fde68a !important;
+  color: #fef3c7 !important;
 }
+.theme-dark .text-emerald-950,
 .theme-dark .text-emerald-900,
 .theme-dark .text-emerald-800,
 .theme-dark .text-emerald-700 {
   color: #6ee7b7 !important;
 }
+.theme-dark .text-blue-950,
 .theme-dark .text-blue-900,
 .theme-dark .text-blue-800,
 .theme-dark .text-blue-700 {
   color: #93c5fd !important;
 }
+.theme-dark .text-rose-950,
 .theme-dark .text-rose-900,
 .theme-dark .text-rose-800,
 .theme-dark .text-rose-700 {
   color: #fda4af !important;
 }
+.theme-dark .text-purple-950,
 .theme-dark .text-purple-900,
 .theme-dark .text-purple-800,
 .theme-dark .text-purple-700 {
