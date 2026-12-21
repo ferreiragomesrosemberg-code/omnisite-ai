@@ -227,7 +227,27 @@ export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = 
                     : "bg-white border border-slate-200 p-3 rounded-xl rounded-tl-none text-slate-700 max-w-[85%] shadow-sm whitespace-pre-line"
                 }
               >
-                <div>{msg.text}</div>
+                <div>
+                  {String(msg.text || "")
+                    .split(/(https?:\/\/[^\s]+)/g)
+                    .map((part, pIdx) =>
+                      /^https?:\/\//i.test(part) ? (
+                        <a
+                          key={pIdx}
+                          href={part.replace(/[),.;!?]+$/, "")}
+                          target="_blank"
+                          rel="noreferrer"
+                          className={`underline font-semibold break-all ${
+                            msg.sender === "user" ? "text-white" : "text-blue-600 hover:text-blue-800"
+                          }`}
+                        >
+                          {part}
+                        </a>
+                      ) : (
+                        <span key={pIdx}>{part}</span>
+                      )
+                    )}
+                </div>
                 {msg.sender === "bot" && (
                   <div className="mt-2 pt-1.5 border-t border-slate-100 flex justify-end">
                     <button

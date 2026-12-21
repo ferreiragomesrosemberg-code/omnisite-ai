@@ -923,7 +923,27 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
                           ? "Atendente Humano (Dono)"
                           : "Atendente IA"}
                       </p>
-                      <div>{m.text}</div>
+                      <div>
+                        {String(m.text || "")
+                          .split(/(https?:\/\/[^\s]+)/g)
+                          .map((part, idx) =>
+                            /^https?:\/\//i.test(part) ? (
+                              <a
+                                key={idx}
+                                href={part.replace(/[),.;!?]+$/, "")}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={`underline font-semibold break-all ${
+                                  isHuman ? "text-white" : "text-blue-700 hover:text-blue-900"
+                                }`}
+                              >
+                                {part}
+                              </a>
+                            ) : (
+                              <span key={idx}>{part}</span>
+                            )
+                          )}
+                      </div>
                       {!isUser && (
                         <div className="mt-1.5 flex justify-end">
                           <button
