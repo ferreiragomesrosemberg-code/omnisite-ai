@@ -51,6 +51,12 @@ async def create_order(
     if not company:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
 
+    if company.is_subscription_blocked:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Esta loja está temporariamente pausada para pedidos online.",
+        )
+
     if company.is_open is False:
         msg = (company.closed_message or "").strip() or (
             f"Estamos fechados para pedidos no momento."

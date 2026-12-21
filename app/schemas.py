@@ -82,6 +82,10 @@ class CompanySchema(BaseModel):
     delivery_time_estimate: str = ""
     delivery_time_default: str = ""
     effective_delivery_time: str = ""
+    subscription_status: str = "active"
+    subscription_expires_at: Optional[datetime] = None
+    is_subscription_blocked: bool = False
+    subscription_days_left: Optional[int] = None
     has_active_coupons: bool = False
     promotions: List[PromotionSchema] = []
     services: List[ServiceSchema] = []
@@ -331,3 +335,7 @@ class LeadOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class SubscriptionActionRequest(BaseModel):
+    action: str  # trial_15, add_30, set_unlimited, suspend

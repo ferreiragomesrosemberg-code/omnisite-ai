@@ -253,14 +253,20 @@ export default function Storefront() {
               </div>
             )}
 
-            {company.is_open === false && (
-              <div className="bg-rose-600 text-white px-4 py-3 text-center text-xs sm:text-sm font-bold shadow-xs">
-                🔴 Fechado no momento —{" "}
-                {(company.closed_message || "").trim() ||
-                  (company.hours
-                    ? `Nosso horário: ${company.hours}`
-                    : "Voltamos em breve para receber novos pedidos!")}
+            {company.is_subscription_blocked ? (
+              <div className="bg-slate-900 text-amber-300 px-4 py-3 text-center text-xs sm:text-sm font-bold shadow-xs">
+                ⏸️ Esta loja está temporariamente pausada para pedidos online. Entre em contato diretamente pelo telefone da loja.
               </div>
+            ) : (
+              company.is_open === false && (
+                <div className="bg-rose-600 text-white px-4 py-3 text-center text-xs sm:text-sm font-bold shadow-xs">
+                  🔴 Fechado no momento —{" "}
+                  {(company.closed_message || "").trim() ||
+                    (company.hours
+                      ? `Nosso horário: ${company.hours}`
+                      : "Voltamos em breve para receber novos pedidos!")}
+                </div>
+              )
             )}
 
             <section className="max-w-6xl mx-auto px-4 py-12 text-center">

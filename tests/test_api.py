@@ -1121,3 +1121,89 @@ async def test_resume_and_continue_ai_and_manual_order():
             assert len(resumed.json()["reply"]) > 5
     finally:
         ai_service.client = original_client
+
+
+@pytest.mark.asyncio
+async def test_subscription_trial_suspend_and_renew():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        login_owner = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        owner_token = login_owner.json()["access_token"]
+
+        login_admin = await client.post(
+            "/api/auth/login",
+            data={"username": "admin@test.com", "password": "admin123"},
+        )
+        admin_token = login_admin.json()["access_token"]
+
+        # 1. Dono da loja NÃO pode alterar sua própria assinatura -> 403
+        forb = await client.post(
+            "/api/companies/loja-a/subscription",
+            headers={"Authorization": f"Bearer {owner_token}"},
+            json={"action": "set_unlimited"},
+        )
+        assert forb.status_code == 403
+
+        # 2. Super-Admin ativa Teste Grátis de 15 dias
+        trial = await client.post(
+            "/api/companies/loja-a/subscription",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"action": "trial_15"},
+        )
+        assert trial.status_code == 200
+        assert trial.json()["subscription_status"] == "trial"
+        assert trial.json()["subscription_days_left"] == 15
+        assert trial.json()["is_subscription_blocked"] is False
+
+        # 3. Super-Admin suspende -> bloqueia pedidos online (403) e pausa chat/WhatsApp IA
+        susp = await client.post(
+            "/api/companies/loja-a/subscription",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"action": "suspend"},
+        )
+        assert susp.status_code == 200
+        assert susp.json()["is_subscription_blocked"] is True
+
+        blocked_order = await client.post(
+            "/api/companies/loja-a/orders",
+            json={
+                "customer_name": "Teste Bloqueado",
+                "delivery_type": "Retirada",
+                "address": "",
+                "payment_method": "Pix",
+                "items_text": "1x Item",
+                "total_display": "R$ 10,00",
+            },
+        )
+        assert blocked_order.status_code == 403
+
+        blocked_chat = await client.post(
+            "/api/companies/loja-a/chat",
+            json={"message": "Oi, tem espeto?", "history": []},
+        )
+        assert blocked_chat.status_code == 200
+        assert "pausado" in blocked_chat.json()["reply"].lower()
+
+        # 4. Super-Admin renova +30 dias pagos -> libera tudo imediatamente
+        renew = await client.post(
+            "/api/companies/loja-a/subscription",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"action": "add_30"},
+        )
+        assert renew.status_code == 200
+        assert renew.json()["subscription_status"] == "active"
+        assert renew.json()["is_subscription_blocked"] is False
+        assert renew.json()["subscription_days_left"] >= 29
+
+        # 5. Volta para cortesia ilimitada ao final do teste
+        unlim = await client.post(
+            "/api/companies/loja-a/subscription",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"action": "set_unlimited"},
+        )
+        assert unlim.status_code == 200
+        assert unlim.json()["subscription_expires_at"] is None
+        assert unlim.json()["is_subscription_blocked"] is False

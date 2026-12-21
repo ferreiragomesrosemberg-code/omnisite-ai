@@ -56,6 +56,11 @@ async def chat_with_company_ai(
             detail=f"Empresa '{slug}' não encontrada."
         )
 
+    if company.is_subscription_blocked:
+        return ChatResponse(
+            reply="O atendimento virtual desta loja está temporariamente pausado. Por favor, entre em contato diretamente pelo telefone da loja."
+        )
+
     # 2. Monta o catálogo, promoções, mais vendidos e prazo de entrega atual direto do banco
     top_items = await fetch_top_selling_items(db, company.id, limit=5)
     open_orders = await count_open_orders(db, company.id)

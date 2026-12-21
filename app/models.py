@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 import json
+import math
 from sqlalchemy import Column, Integer, String, Text, ForeignKey, Boolean, DateTime
 from sqlalchemy.orm import relationship
 from app.database import Base
@@ -40,6 +41,10 @@ class Company(Base):
     delivery_time_estimate = Column(String(40), default="")  # "", "auto", "20 a 40 min", ...
     delivery_time_default = Column(String(60), default="")   # ex: "20 a 120 min" (usado quando controle de fluxo está desativado)
     effective_delivery_time: str = ""
+
+    # Controle de Assinatura / Trial 15 dias (gerenciado somente pelo Super-Admin)
+    subscription_status = Column(String(20), default="active")  # trial, active, suspended
+    subscription_expires_at = Column(DateTime(timezone=True), nullable=True)
     coupons_json = Column(Text, default="[]")
     promotions_json = Column(Text, default="[]")
     ai_prompt_context = Column(Text, default="")
@@ -103,6 +108,30 @@ class Company(Base):
             return data if isinstance(data, list) else []
         except (TypeError, ValueError):
             return []
+
+    @property
+    def is_subscription_blocked(self) -> bool:
+        status_val = (self.subscription_status or "active").strip().lower()
+        if status_val == "suspended":
+            return True
+        if self.subscription_expires_at is not None:
+            exp = self.subscription_expires_at
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            return exp < datetime.now(timezone.utc)
+        return False
+
+    @property
+    def subscription_days_left(self):
+        if self.subscription_expires_at is None:
+            return None
+        exp = self.subscription_expires_at
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        delta_secs = (exp - datetime.now(timezone.utc)).total_seconds()
+        if delta_secs <= 0:
+            return 0
+        return max(1, math.ceil(delta_secs / 86400))
 
 class Service(Base):
     __tablename__ = "services"

@@ -25,6 +25,8 @@ async def migrate_columns(conn):
             ("delivery_zones_json", "TEXT DEFAULT '[]'"),
             ("delivery_time_estimate", "VARCHAR(40) DEFAULT ''"),
             ("delivery_time_default", "VARCHAR(60) DEFAULT ''"),
+            ("subscription_status", "VARCHAR(20) DEFAULT 'active'"),
+            ("subscription_expires_at", "TIMESTAMP NULL"),
             ("coupons_json", "TEXT DEFAULT '[]'"),
             ("promotions_json", "TEXT DEFAULT '[]'"),
             ("instagram_url", "VARCHAR(300) DEFAULT ''"),

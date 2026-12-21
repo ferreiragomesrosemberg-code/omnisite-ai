@@ -68,6 +68,8 @@ export default function Admin() {
   const [editingSlug, setEditingSlug] = useState(null);
   const [form, setForm] = useState(EMPTY_COMPANY);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
+  const [ownerSubscription, setOwnerSubscription] = useState(null);
+  const [subUpdatingSlug, setSubUpdatingSlug] = useState("");
 
   useEffect(() => {
     if (!auth.token) return;
@@ -101,6 +103,12 @@ export default function Admin() {
     if (!res.ok) return alert("Erro ao carregar dados da empresa.");
     const c = await res.json();
     setEditingSlug(c.slug);
+    setOwnerSubscription({
+      status: c.subscription_status || "active",
+      expiresAt: c.subscription_expires_at || null,
+      isBlocked: Boolean(c.is_subscription_blocked),
+      daysLeft: c.subscription_days_left ?? null,
+    });
     setFeedback({ type: "", text: "" });
     setForm({
       name: c.name || "",
@@ -265,6 +273,30 @@ export default function Admin() {
     }
   }
 
+  async function handleSubscriptionAction(company, action) {
+    if (action === "suspend") {
+      if (!confirm(`Suspender temporariamente "${company.name}"? A IA e os pedidos online serão pausados sem apagar o cardápio.`)) {
+        return;
+      }
+    }
+    setSubUpdatingSlug(company.slug);
+    try {
+      const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(company.slug)}/subscription`, {
+        method: "POST",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ action }),
+      });
+      if (res.ok) {
+        await loadCompanies();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.detail || "Não foi possível atualizar a assinatura.");
+      }
+    } finally {
+      setSubUpdatingSlug("");
+    }
+  }
+
   if (!auth.token) {
     return <LoginForm onLoginSuccess={setAuth} />;
   }
@@ -381,6 +413,43 @@ export default function Admin() {
 
       {/* Conteúdo */}
       <main className={`flex-1 p-6 md:p-10 max-w-5xl overflow-y-auto ${adminDark ? "theme-dark" : ""}`}>
+        {/* Banner de Assinatura / Teste Grátis para o Dono da Empresa */}
+        {auth.role !== "admin" && ownerSubscription && (ownerSubscription.isBlocked || ownerSubscription.status === "trial" || (ownerSubscription.daysLeft !== null && ownerSubscription.daysLeft <= 3)) && (
+          <div
+            className={`mb-6 rounded-2xl border px-5 py-3.5 text-xs sm:text-sm font-semibold flex flex-wrap items-center justify-between gap-2 ${
+              ownerSubscription.isBlocked
+                ? "bg-rose-50 border-rose-300 text-rose-800"
+                : ownerSubscription.daysLeft !== null && ownerSubscription.daysLeft <= 3
+                ? "bg-amber-50 border-amber-300 text-amber-800"
+                : "bg-blue-50 border-blue-200 text-blue-800"
+            }`}
+          >
+            {ownerSubscription.isBlocked ? (
+              <span>
+                🔒 <strong>Assinatura vencida ou suspensa:</strong> sua IA no WhatsApp e pedidos online foram pausados (seus dados continuam 100% salvos!). Renove via Pix (R$ 100,00/mês) com a CiberCosmos IA para reativar na hora.
+              </span>
+            ) : ownerSubscription.daysLeft !== null && ownerSubscription.daysLeft <= 3 ? (
+              <span>
+                ⚠️ <strong>Atenção:</strong> sua assinatura vence em{" "}
+                <strong>{ownerSubscription.daysLeft} dia(s)</strong>
+                {ownerSubscription.expiresAt
+                  ? ` (${new Date(ownerSubscription.expiresAt).toLocaleDateString("pt-BR")})`
+                  : ""}
+                . Renove via Pix (R$ 100,00/mês) para não interromper a IA no WhatsApp!
+              </span>
+            ) : (
+              <span>
+                ⏳ <strong>Período de Teste Grátis (15 dias):</strong> restam{" "}
+                <strong>{ownerSubscription.daysLeft} dia(s)</strong>
+                {ownerSubscription.expiresAt
+                  ? ` (válido até ${new Date(ownerSubscription.expiresAt).toLocaleDateString("pt-BR")})`
+                  : ""}
+                .
+              </span>
+            )}
+          </div>
+        )}
+
         {activeTab === "companies" && (
           <div className="space-y-8">
             {auth.role === "admin" && (
@@ -388,48 +457,125 @@ export default function Admin() {
                 <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
                   <div>
                     <h2 className="text-xl font-extrabold text-slate-900">Empresas Cadastradas</h2>
-                    <p className="text-xs text-slate-500">Gerencie todas as empresas da plataforma.</p>
+                    <p className="text-xs text-slate-500">
+                      Gerencie empresas, períodos de teste de 15 dias e assinaturas mensais (R$ 100,00/mês).
+                    </p>
                   </div>
                   <button
                     onClick={prepareNewCompany}
-                    className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold px-4 py-2 rounded-xl shadow transition flex items-center gap-2"
+                    className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold px-4 py-2 rounded-xl shadow transition flex items-center gap-2 cursor-pointer"
                   >
                     <Plus className="w-4 h-4" /> Nova Empresa
                   </button>
                 </div>
 
                 <div className="divide-y divide-slate-200">
-                  {companies.map((c) => (
-                    <div key={c.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="font-bold text-slate-900">{c.name}</p>
-                        <p className="text-xs text-slate-500">
-                          Slug: <code>{c.slug}</code> • Aba: {c.section_title || "Serviços"}
-                        </p>
+                  {companies.map((c) => {
+                    const expStr = c.subscription_expires_at
+                      ? new Date(c.subscription_expires_at).toLocaleDateString("pt-BR")
+                      : "";
+                    const subBadge = c.is_subscription_blocked
+                      ? {
+                          cls: "bg-rose-100 text-rose-800 border-rose-200",
+                          text:
+                            c.subscription_status === "suspended"
+                              ? "🔒 Suspenso"
+                              : `🔒 Vencido${expStr ? ` (${expStr})` : ""}`,
+                        }
+                      : c.subscription_status === "trial"
+                      ? {
+                          cls: "bg-blue-100 text-blue-800 border-blue-200",
+                          text: `⏳ Teste Grátis • ${c.subscription_days_left ?? 0}d${expStr ? ` (até ${expStr})` : ""}`,
+                        }
+                      : c.subscription_expires_at
+                      ? {
+                          cls: "bg-emerald-100 text-emerald-800 border-emerald-200",
+                          text: `✅ Ativo • ${c.subscription_days_left ?? 0}d (até ${expStr})`,
+                        }
+                      : {
+                          cls: "bg-emerald-100 text-emerald-800 border-emerald-200",
+                          text: "✅ Ativo (Cortesia / Ilimitado)",
+                        };
+                    const isUpdating = subUpdatingSlug === c.slug;
+
+                    return (
+                      <div key={c.id} className="py-4 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-bold text-slate-900">{c.name}</p>
+                              <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${subBadge.cls}`}>
+                                {subBadge.text}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              Slug: <code>{c.slug}</code> • Aba: {c.section_title || "Serviços"}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              to={`/loja/${c.slug}`}
+                              target="_blank"
+                              className="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold"
+                            >
+                              Ver Site
+                            </Link>
+                            <button
+                              onClick={() => loadCompanyIntoForm(c.slug)}
+                              className="text-xs px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 font-semibold cursor-pointer"
+                            >
+                              Editar
+                            </button>
+                            <button
+                              onClick={() => handleDeleteCompany(c.slug)}
+                              className="text-xs px-3 py-1.5 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 font-semibold cursor-pointer"
+                            >
+                              Excluir
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Controles rápidos de Assinatura (1 clique) */}
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="font-bold text-slate-400 uppercase mr-1">Assinatura:</span>
+                          <button
+                            type="button"
+                            disabled={isUpdating}
+                            onClick={() => handleSubscriptionAction(c, "trial_15")}
+                            className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            +15d Teste Grátis
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isUpdating}
+                            onClick={() => handleSubscriptionAction(c, "add_30")}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            +30d Pago (Pix)
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isUpdating}
+                            onClick={() => handleSubscriptionAction(c, "set_unlimited")}
+                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            Cortesia (s/ vencimento)
+                          </button>
+                          {c.subscription_status !== "suspended" && (
+                            <button
+                              type="button"
+                              disabled={isUpdating}
+                              onClick={() => handleSubscriptionAction(c, "suspend")}
+                              className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              Suspender
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Link
-                          to={`/loja/${c.slug}`}
-                          target="_blank"
-                          className="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold"
-                        >
-                          Ver Site
-                        </Link>
-                        <button
-                          onClick={() => loadCompanyIntoForm(c.slug)}
-                          className="text-xs px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 font-semibold"
-                        >
-                          Editar
-                        </button>
-                        <button
-                          onClick={() => handleDeleteCompany(c.slug)}
-                          className="text-xs px-3 py-1.5 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 font-semibold"
-                        >
-                          Excluir
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}

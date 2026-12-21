@@ -211,7 +211,18 @@ async def process_incoming_whatsapp_event(
     conv.updated_at = _utcnow()
     await db.flush()
 
-    # 3. Se WhatsApp IA estiver desligado na empresa (em webhooks reais), só registra a mensagem
+    # 3. Se a assinatura da loja estiver vencida/suspensa ou WhatsApp IA desligado, só registra a mensagem sem gastar IA
+    if enforce_enabled and company.is_subscription_blocked:
+        await db.commit()
+        return {
+            "handled": True,
+            "subscription_blocked": True,
+            "conversation_id": conv.id,
+            "reply": "",
+            "created_order": None,
+            "ai_paused": _is_paused(conv),
+        }
+
     if enforce_enabled and not company.whatsapp_enabled:
         await db.commit()
         return {

@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import json
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +14,7 @@ from app.schemas import (
     CompanyUpdate,
     CouponValidateRequest,
     CouponValidateResponse,
+    SubscriptionActionRequest,
 )
 from app.routers.auth import get_current_user, require_admin
 from app.services.ai_service import ai_service, count_open_orders, resolve_delivery_time
@@ -340,6 +342,53 @@ async def delete_company(
 
     await db.delete(company)
     await db.commit()
+
+
+@router.post("/{slug}/subscription", response_model=CompanySchema)
+async def manage_company_subscription(
+    slug: str,
+    payload: SubscriptionActionRequest,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    """Gerencia teste grátis de 15 dias, renovação +30 dias, cortesia ou suspensão (somente Super-Admin)."""
+    result = await db.execute(select(Company).where(Company.slug == slug))
+    company = result.scalar_one_or_none()
+    if not company:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
+
+    action = (payload.action or "").strip().lower()
+    now = datetime.now(timezone.utc)
+
+    if action == "trial_15":
+        company.subscription_status = "trial"
+        company.subscription_expires_at = now + timedelta(days=15)
+    elif action == "add_30":
+        base = now
+        if company.subscription_expires_at is not None:
+            exp = company.subscription_expires_at
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            if exp > now:
+                base = exp
+        company.subscription_status = "active"
+        company.subscription_expires_at = base + timedelta(days=30)
+    elif action == "set_unlimited":
+        company.subscription_status = "active"
+        company.subscription_expires_at = None
+    elif action == "suspend":
+        company.subscription_status = "suspended"
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ação inválida. Use: trial_15, add_30, set_unlimited ou suspend.",
+        )
+
+    await db.commit()
+    await db.refresh(company)
+    open_orders = await count_open_orders(db, company.id)
+    company.effective_delivery_time = resolve_delivery_time(company, open_orders)
+    return company
 
 
 @router.post("/{slug}/coupons/validate", response_model=CouponValidateResponse)
