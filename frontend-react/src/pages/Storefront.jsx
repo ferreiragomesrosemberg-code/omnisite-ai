@@ -311,6 +311,11 @@ export default function Storefront() {
                     />
                     {company.is_open === false ? "Fechado agora" : "Aberto agora"}
                   </span>
+                  {company.is_open !== false && company.effective_delivery_time && (
+                    <p className="mt-1.5 text-[11px] font-bold text-amber-700">
+                      ⏱️ Entrega: {company.effective_delivery_time}
+                    </p>
+                  )}
                 </div>
                 <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-sm">
                   <Phone className="w-5 h-5 text-slate-400 mx-auto mb-2" />

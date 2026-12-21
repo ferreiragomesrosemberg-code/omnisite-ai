@@ -582,6 +582,44 @@ export default function CompanyForm({
           </div>
         </div>
 
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
+              ⏱️ Prazo Padrão de Entrega (Mínimo a Máximo)
+            </label>
+            <input
+              type="text"
+              placeholder="Ex: 20 a 120 min (deixe vazio se não faz entrega)"
+              value={form.delivery_time_default || ""}
+              onChange={(e) => setForm({ ...form, delivery_time_default: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              Informado pela IA quando o controle de movimento em tempo real (em Pedidos ao Vivo) estiver desativado.
+            </p>
+          </div>
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
+              🚦 Controle de Movimento / Prazo em Tempo Real
+            </label>
+            <select
+              value={form.delivery_time_estimate || ""}
+              onChange={(e) => setForm({ ...form, delivery_time_estimate: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
+            >
+              <option value="">Desativado (IA informa prazo mínimo a máximo)</option>
+              <option value="auto">⚡ Automático (estima pela fila de pedidos)</option>
+              <option value="20 a 40 min">🟢 Tranquilo — 20 a 40 min</option>
+              <option value="40 a 60 min">🟡 Moderado — 40 a 60 min</option>
+              <option value="60 a 90 min">🟠 Movimento Alto — 60 a 90 min</option>
+              <option value="90 a 120 min">🔴 Pico / Lotado — 90 a 120 min</option>
+            </select>
+            <p className="text-[11px] text-slate-500 mt-1">
+              O balconista também pode trocar isso em 1 clique na aba Pedidos ao Vivo durante a noite.
+            </p>
+          </div>
+        </div>
+
         {form.delivery_fee_mode === "fixed" && (
           <div className="max-w-sm">
             <label className="block text-xs font-bold uppercase text-slate-600 mb-2">

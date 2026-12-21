@@ -79,6 +79,9 @@ class CompanySchema(BaseModel):
     delivery_fee_mode: str = "none"
     delivery_fee_fixed: str = ""
     delivery_zones: List[DeliveryZoneSchema] = []
+    delivery_time_estimate: str = ""
+    delivery_time_default: str = ""
+    effective_delivery_time: str = ""
     has_active_coupons: bool = False
     promotions: List[PromotionSchema] = []
     services: List[ServiceSchema] = []
@@ -137,6 +140,8 @@ class CompanyCreate(BaseModel):
     delivery_fee_mode: str = "none"
     delivery_fee_fixed: str = ""
     delivery_zones: List[DeliveryZoneSchema] = []
+    delivery_time_estimate: str = ""
+    delivery_time_default: str = ""
     coupons: List[CouponSchema] = []
     promotions: List[PromotionSchema] = []
     ai_prompt_context: str = ""
@@ -167,6 +172,8 @@ class CompanyUpdate(BaseModel):
     delivery_fee_mode: Optional[str] = None
     delivery_fee_fixed: Optional[str] = None
     delivery_zones: Optional[List[DeliveryZoneSchema]] = None
+    delivery_time_estimate: Optional[str] = None
+    delivery_time_default: Optional[str] = None
     coupons: Optional[List[CouponSchema]] = None
     promotions: Optional[List[PromotionSchema]] = None
     ai_prompt_context: Optional[str] = None

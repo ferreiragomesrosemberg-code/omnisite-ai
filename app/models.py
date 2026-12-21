@@ -37,6 +37,9 @@ class Company(Base):
     delivery_fee_mode = Column(String(20), default="none")  # none, fixed, neighborhood
     delivery_fee_fixed = Column(String(40), default="")
     delivery_zones_json = Column(Text, default="[]")
+    delivery_time_estimate = Column(String(40), default="")  # "", "auto", "20 a 40 min", ...
+    delivery_time_default = Column(String(60), default="")   # ex: "20 a 120 min" (usado quando controle de fluxo está desativado)
+    effective_delivery_time: str = ""
     coupons_json = Column(Text, default="[]")
     promotions_json = Column(Text, default="[]")
     ai_prompt_context = Column(Text, default="")

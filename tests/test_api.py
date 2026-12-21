@@ -1013,3 +1013,49 @@ async def test_leads_capture_and_admin_only_access():
         assert chat_res.status_code == 200
         assert isinstance(chat_res.json().get("reply"), str)
         assert len(chat_res.json()["reply"]) > 10
+
+
+@pytest.mark.asyncio
+async def test_dynamic_delivery_time_estimate_and_default_fallback():
+    from app.services.ai_service import build_company_context, resolve_delivery_time
+    from types import SimpleNamespace
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        login = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        token = login.json()["access_token"]
+
+        # 1. Controle de movimento DESATIVADO -> usa o prazo padrão mínimo a máximo ("20 a 120 min")
+        r1 = await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"delivery_time_estimate": "", "delivery_time_default": "20 a 120 min"},
+        )
+        assert r1.status_code == 200
+        assert r1.json()["effective_delivery_time"] == "20 a 120 min"
+
+        # 2. Balconista seleciona faixa em 1 clique -> prevalece o tempo atual ("60 a 90 min")
+        r2 = await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"delivery_time_estimate": "60 a 90 min"},
+        )
+        assert r2.status_code == 200
+        assert r2.json()["effective_delivery_time"] == "60 a 90 min"
+
+        # 3. Modo automático pela fila calcula faixas corretamente + contexto da IA recebe o prazo
+        fake_auto = SimpleNamespace(
+            name="Espetos", tagline="", is_open=True, closed_message="",
+            hours="17h-00h", phone="", address="", section_title="Cardápio",
+            menu_note="", ai_prompt_context="", services=[],
+            delivery_time_estimate="auto", delivery_time_default="20 a 120 min",
+        )
+        assert resolve_delivery_time(fake_auto, open_orders_count=1) == "20 a 40 min"
+        assert resolve_delivery_time(fake_auto, open_orders_count=4) == "40 a 60 min"
+        assert resolve_delivery_time(fake_auto, open_orders_count=8) == "60 a 90 min"
+        assert resolve_delivery_time(fake_auto, open_orders_count=12) == "90 a 120 min"
+        ctx = build_company_context(fake_auto, effective_delivery_time="40 a 60 min")
+        assert "40 a 60 min" in ctx

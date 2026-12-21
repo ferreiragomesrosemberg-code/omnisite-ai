@@ -15,7 +15,7 @@ from app.schemas import (
     CouponValidateResponse,
 )
 from app.routers.auth import get_current_user, require_admin
-from app.services.ai_service import ai_service
+from app.services.ai_service import ai_service, count_open_orders, resolve_delivery_time
 
 router = APIRouter(prefix="/companies", tags=["Empresas Multi-tenant"])
 
@@ -139,6 +139,8 @@ async def get_company(slug: str, db: AsyncSession = Depends(get_db)):
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Empresa com identificador '{slug}' não foi encontrada."
         )
+    open_orders = await count_open_orders(db, company.id)
+    company.effective_delivery_time = resolve_delivery_time(company, open_orders)
     return company
 
 @router.get("/{slug}/admin", response_model=CompanyAdminSchema)
@@ -156,6 +158,8 @@ async def get_company_for_admin(
     if current_user.role != "admin" and current_user.company_id != company.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso negado.")
 
+    open_orders = await count_open_orders(db, company.id)
+    company.effective_delivery_time = resolve_delivery_time(company, open_orders)
     return company
 
 @router.post("/", response_model=CompanySchema, status_code=status.HTTP_201_CREATED)
@@ -198,6 +202,8 @@ async def create_company(
         delivery_fee_mode=payload.delivery_fee_mode,
         delivery_fee_fixed=payload.delivery_fee_fixed,
         delivery_zones_json=_serialize_delivery_zones(payload.delivery_zones),
+        delivery_time_estimate=(payload.delivery_time_estimate or "").strip()[:40],
+        delivery_time_default=(payload.delivery_time_default or "").strip()[:60],
         coupons_json=_serialize_coupons(payload.coupons),
         promotions_json=_serialize_promotions(payload.promotions),
         ai_prompt_context=payload.ai_prompt_context
@@ -288,6 +294,10 @@ async def update_company(
         company.delivery_fee_fixed = payload.delivery_fee_fixed
     if payload.delivery_zones is not None:
         company.delivery_zones_json = _serialize_delivery_zones(payload.delivery_zones)
+    if payload.delivery_time_estimate is not None:
+        company.delivery_time_estimate = payload.delivery_time_estimate.strip()[:40]
+    if payload.delivery_time_default is not None:
+        company.delivery_time_default = payload.delivery_time_default.strip()[:60]
     if payload.coupons is not None:
         company.coupons_json = _serialize_coupons(payload.coupons)
     if payload.promotions is not None:
@@ -312,6 +322,8 @@ async def update_company(
 
     await db.commit()
     await db.refresh(company)
+    open_orders = await count_open_orders(db, company.id)
+    company.effective_delivery_time = resolve_delivery_time(company, open_orders)
     return company
 
 @router.delete("/{slug}", status_code=status.HTTP_204_NO_CONTENT)

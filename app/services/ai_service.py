@@ -40,10 +40,51 @@ async def fetch_top_selling_items(db, company_id: int, limit: int = 5) -> list[s
         return []
 
 
+async def count_open_orders(db, company_id: int) -> int:
+    """Conta quantos pedidos estão ativos na fila (aguardando_pix, novo, em_preparo)."""
+    try:
+        from sqlalchemy import select
+        from app.models import Order
+
+        res = await db.execute(
+            select(Order.id).where(
+                Order.company_id == company_id,
+                Order.status.in_(["aguardando_pix", "novo", "em_preparo"]),
+            )
+        )
+        return len(res.fetchall())
+    except Exception:
+        return 0
+
+
+def resolve_delivery_time(company, open_orders_count: int = 0) -> str:
+    """
+    Resolve o prazo de entrega atual da loja:
+    - Se o controle de fluxo estiver ativo em 'auto': estima pela fila de pedidos abertos.
+    - Se o balconista selecionou uma faixa (ex: '40 a 60 min'): usa a faixa exata escolhida.
+    - Se o controle de fluxo estiver desativado (''): usa o prazo padrão min–max (delivery_time_default),
+      ex: '20 a 120 min (conforme o movimento)'.
+    """
+    mode = (getattr(company, "delivery_time_estimate", "") or "").strip()
+    if mode.lower() == "auto":
+        if open_orders_count <= 2:
+            return "20 a 40 min"
+        if open_orders_count <= 5:
+            return "40 a 60 min"
+        if open_orders_count <= 9:
+            return "60 a 90 min"
+        return "90 a 120 min"
+    if mode and mode.lower() != "off":
+        return mode
+    default_range = (getattr(company, "delivery_time_default", "") or "").strip()
+    return default_range
+
+
 def build_company_context(
     company,
     cart_summary: str = "",
     top_items: list[str] | None = None,
+    effective_delivery_time: str = "",
 ) -> str:
     """Monta o catálogo e os dados oficiais direto do banco para a IA nunca desatualizar."""
     if company.services:
@@ -155,6 +196,16 @@ def build_company_context(
     pix_key = (getattr(company, "pix_key", "") or "").strip()
     pix_line = f"\n- Chave Pix oficial: {pix_key}" if pix_key else ""
 
+    resolved_time = (effective_delivery_time or "").strip() or resolve_delivery_time(company)
+    mode_raw = (getattr(company, "delivery_time_estimate", "") or "").strip()
+    if resolved_time:
+        if mode_raw and mode_raw.lower() != "off":
+            time_line = f"\n- Prazo estimado de entrega AGORA (fluxo atual informado pelo balcão): {resolved_time} (sempre informe esse prazo quando o cliente perguntar o tempo ou ao confirmar um pedido de entrega!)"
+        else:
+            time_line = f"\n- Prazo estimado de entrega padrão (mínimo a máximo conforme o movimento): {resolved_time} (informe essa faixa mínima e máxima quando o cliente perguntar o tempo ou ao confirmar um pedido de entrega!)"
+    else:
+        time_line = ""
+
     cart_block = f"\nCARRINHO ATUAL DO CLIENTE NO SITE:\n{cart_summary}" if cart_summary else ""
     return f"""
 DADOS OFICIAIS DA EMPRESA:
@@ -163,7 +214,7 @@ DADOS OFICIAIS DA EMPRESA:
 - Status atual: {status_str}
 - Horário de Funcionamento: {company.hours or 'Não informado'}
 - Telefone / WhatsApp: {company.phone or 'Não informado'}
-- Endereço: {company.address or 'Não informado'}{pix_line}
+- Endereço: {company.address or 'Não informado'}{pix_line}{time_line}
 
 {company.section_title or 'PRODUTOS E SERVIÇOS'} DISPONÍVEIS:
 {itens_texto}

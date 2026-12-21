@@ -36,6 +36,8 @@ const EMPTY_COMPANY = {
   delivery_fee_mode: "none",
   delivery_fee_fixed: "",
   delivery_zones: [],
+  delivery_time_estimate: "",
+  delivery_time_default: "",
   coupons: [],
   promotions: [],
   ai_prompt_context: "",
@@ -131,6 +133,8 @@ export default function Admin() {
             fee: z.fee || "",
           }))
         : [],
+      delivery_time_estimate: c.delivery_time_estimate || "",
+      delivery_time_default: c.delivery_time_default || "",
       coupons: Array.isArray(c.coupons)
         ? c.coupons.map((cp) => ({
             code: cp.code || "",

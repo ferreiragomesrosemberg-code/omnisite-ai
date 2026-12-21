@@ -244,6 +244,8 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
   const [printFontSize, setPrintFontSize] = useState(() => localStorage.getItem("omnisite_print_size") || "large");
   const [isStoreOpen, setIsStoreOpen] = useState(true);
   const [togglingOpen, setTogglingOpen] = useState(false);
+  const [deliveryTimeMode, setDeliveryTimeMode] = useState("");
+  const [savingTime, setSavingTime] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const lastOrderIdRef = useRef(null);
 
@@ -295,10 +297,32 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
     fetch(`${API_BASE_URL}/companies/${encodeURIComponent(selectedSlug)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data) setIsStoreOpen(data.is_open !== false);
+        if (data) {
+          setIsStoreOpen(data.is_open !== false);
+          setDeliveryTimeMode(data.delivery_time_estimate || "");
+        }
       })
       .catch(() => {});
   }, [selectedSlug]);
+
+  async function updateDeliveryTimeMode(nextMode) {
+    if (!selectedSlug || savingTime) return;
+    setDeliveryTimeMode(nextMode);
+    setSavingTime(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(selectedSlug)}`, {
+        method: "PUT",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ delivery_time_estimate: nextMode }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setDeliveryTimeMode(updated.delivery_time_estimate || "");
+      }
+    } finally {
+      setSavingTime(false);
+    }
+  }
 
   async function toggleStoreOpen() {
     if (!selectedSlug || togglingOpen) return;
@@ -479,6 +503,25 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
             <Power className="w-4 h-4" />
             {isStoreOpen ? "Loja ABERTA" : "Loja FECHADA"}
           </button>
+
+          <select
+            value={deliveryTimeMode}
+            disabled={savingTime}
+            onChange={(e) => updateDeliveryTimeMode(e.target.value)}
+            className={`px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer outline-none ${
+              deliveryTimeMode
+                ? "bg-amber-50 border-amber-300 text-amber-800"
+                : "bg-slate-50 border-slate-300 text-slate-600"
+            }`}
+            title="Define o prazo estimado de entrega em tempo real para o Site e a IA do WhatsApp (ou Desativado para informar o prazo padrão min–máx)"
+          >
+            <option value="">⏱️ Prazo: Desativado (padrão min–máx)</option>
+            <option value="auto">⚡ Prazo: Automático (pela fila)</option>
+            <option value="20 a 40 min">🟢 Prazo: 20 a 40 min</option>
+            <option value="40 a 60 min">🟡 Prazo: 40 a 60 min</option>
+            <option value="60 a 90 min">🟠 Prazo: 60 a 90 min</option>
+            <option value="90 a 120 min">🔴 Prazo: 90 a 120 min</option>
+          </select>
 
           <button
             onClick={toggleAlerts}
