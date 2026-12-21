@@ -58,6 +58,43 @@ async def count_open_orders(db, company_id: int) -> int:
         return 0
 
 
+async def fetch_customer_last_order(db, company_id: int, customer_phone: str) -> Optional[dict[str, Any]]:
+    """Busca o último pedido não-cancelado deste cliente (telefone) na empresa para Memória VIP."""
+    digits = re.sub(r"\D", "", customer_phone or "")
+    if len(digits) < 8:
+        return None
+    tail = digits[-10:]
+    try:
+        from sqlalchemy import select, desc
+        from app.models import Order
+
+        res = await db.execute(
+            select(Order)
+            .where(Order.company_id == company_id, Order.status != "cancelado")
+            .order_by(desc(Order.id))
+            .limit(80)
+        )
+        for order in res.scalars().all():
+            o_digits = re.sub(r"\D", "", order.customer_phone or "")
+            if o_digits and (o_digits == digits or o_digits.endswith(tail)):
+                created_str = ""
+                if order.created_at:
+                    created_str = order.created_at.strftime("%d/%m/%Y")
+                return {
+                    "id": order.id,
+                    "customer_name": order.customer_name or "",
+                    "delivery_type": order.delivery_type or "Entrega",
+                    "address": order.address or "",
+                    "payment_method": order.payment_method or "",
+                    "items_text": (order.items_text or "").strip(),
+                    "total_display": order.total_display or "",
+                    "date_str": created_str,
+                }
+        return None
+    except Exception:
+        return None
+
+
 def resolve_delivery_time(company, open_orders_count: int = 0) -> str:
     """
     Resolve o prazo de entrega atual da loja:
@@ -86,6 +123,7 @@ def build_company_context(
     cart_summary: str = "",
     top_items: list[str] | None = None,
     effective_delivery_time: str = "",
+    customer_last_order: Optional[dict[str, Any]] = None,
 ) -> str:
     """Monta o catálogo e os dados oficiais direto do banco para a IA nunca desatualizar."""
     if company.services:
@@ -219,6 +257,22 @@ def build_company_context(
     else:
         time_line = ""
 
+    if customer_last_order:
+        items_one_line = " | ".join(
+            ln.strip() for ln in (customer_last_order.get("items_text") or "").splitlines() if ln.strip()
+        )
+        vip_block = (
+            "\nMEMÓRIA VIP DESTE CLIENTE (ÚLTIMO PEDIDO ANTERIOR NA LOJA):\n"
+            f"- Nome salvo: {customer_last_order.get('customer_name') or 'Não informado'}\n"
+            f"- Data do último pedido: {customer_last_order.get('date_str') or 'Recente'}\n"
+            f"- Últimos itens: {items_one_line or 'Não informado'}\n"
+            f"- Último tipo: {customer_last_order.get('delivery_type') or 'Entrega'}\n"
+            f"- Último endereço salvo: {customer_last_order.get('address') or 'Retirada / Não informado'}\n"
+            f"- Última forma de pagamento: {customer_last_order.get('payment_method') or 'Não informado'}\n"
+        )
+    else:
+        vip_block = ""
+
     cart_block = f"\nCARRINHO ATUAL DO CLIENTE NO SITE:\n{cart_summary}" if cart_summary else ""
     return f"""
 DADOS OFICIAIS DA EMPRESA:
@@ -231,7 +285,7 @@ DADOS OFICIAIS DA EMPRESA:
 
 {company.section_title or 'PRODUTOS E SERVIÇOS'} DISPONÍVEIS:
 {itens_texto}
-{menu_note_block}{promos_block}{top_block}{delivery_block}{coupons_block}
+{menu_note_block}{promos_block}{top_block}{delivery_block}{coupons_block}{vip_block}
 REGRAS E PERSONALIDADE DEFINIDAS PELO DONO:
 {company.ai_prompt_context or 'Atenda com cordialidade e objetividade.'}{cart_block}
 """.strip()
@@ -437,7 +491,10 @@ SUAS TAREFAS:
 8. Quando o cliente estiver em dúvida ou pedir recomendação ("o que você sugere?", "o que sai mais?", "tem promoção?"), sugira os ITENS MAIS VENDIDOS acima (ou destaques do cardápio) e aproveite para oferecer as PROMOÇÕES / COMBOS ATIVOS (ex: "Também temos a promoção da semana...").
 9. Se o cliente reclamar de problema em pedido, pedir para falar com atendente/dono/humano, ou mandar assunto que NÃO seja atendimento da loja (ex: fornecedor, assunto pessoal), responda educadamente que vai chamar um atendente humano e defina "handoff_to_human": true.
 10. Se já houver histórico, NÃO repita "Olá, seja bem-vindo!". Continue naturalmente.
-11. Se receber um ÁUDIO, ouça com atenção, transcreva brevemente em "transcript" e responda normalmente ao pedido/dúvida do áudio.
+11. MEMÓRIA VIP (CLIENTE RECORRENTE): Se houver o bloco "MEMÓRIA VIP DESTE CLIENTE" acima e o cliente estiver iniciando um NOVO pedido (ex: saudação nova ou novo pedido em outro momento):
+    - Cumprimente pelo nome salvo com simpatia e pergunte de forma leve se quer repetir o último pedido (citando os itens brevemente) ou escolher algo diferente hoje! (Se ele acabou de confirmar esse mesmo pedido há poucos minutos na conversa atual, não ofereça repetir.)
+    - Na hora do endereço e da forma de pagamento de um novo pedido, NÃO faça o cliente digitar tudo de novo! Pergunte apenas se o endereço continua sendo o último endereço salvo (inclusive mantendo o link GPS se houver!) e se a forma de pagamento continua a mesma — ou se prefere alterar algum deles. Se ele confirmar que é o mesmo, use os dados salvos normalmente em create_order!
+12. Se receber um ÁUDIO, ouça com atenção, transcreva brevemente em "transcript" e responda normalmente ao pedido/dúvida do áudio.
 
 RESPONDA EXCLUSIVAMENTE EM JSON VÁLIDO (sem texto fora do JSON) neste formato exato:
 {{

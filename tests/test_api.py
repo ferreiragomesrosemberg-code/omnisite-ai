@@ -1207,3 +1207,54 @@ async def test_subscription_trial_suspend_and_renew():
         assert unlim.status_code == 200
         assert unlim.json()["subscription_expires_at"] is None
         assert unlim.json()["is_subscription_blocked"] is False
+
+
+@pytest.mark.asyncio
+async def test_vip_customer_memory_from_last_order():
+    from app.services.ai_service import build_company_context, fetch_customer_last_order
+    from types import SimpleNamespace
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        login = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        token = login.json()["access_token"]
+
+        # Cria um pedido anterior para o cliente VIP 65991234567
+        man = await client.post(
+            "/api/companies/loja-a/orders/manual",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "customer_name": "Roberto VIP",
+                "customer_phone": "(65) 99123-4567",
+                "source": "whatsapp",
+                "delivery_type": "Entrega",
+                "address": "Av. Brasil, 500 - Centro | GPS: https://maps.google.com/?q=-15.6,-56.0",
+                "payment_method": "Cartão",
+                "items_text": "• 1x Picanha Completo\n• 1x Suco de Laranja",
+                "total_display": "R$ 99,00",
+            },
+        )
+        assert man.status_code == 201
+        company_id = man.json()["company_id"]
+
+    # Mesmo buscando com DDI 55 (como vem da Evolution API), encontra o último pedido!
+    async with TestSessionLocal() as session:
+        last_ord = await fetch_customer_last_order(session, company_id, "5565991234567")
+        assert last_ord is not None
+        assert last_ord["customer_name"] == "Roberto VIP"
+        assert "Av. Brasil, 500" in last_ord["address"]
+        assert last_ord["payment_method"] == "Cartão"
+
+        fake_co = SimpleNamespace(
+            slug="loja-a", name="Espetos", tagline="", is_open=True, closed_message="",
+            hours="18h-22h40", phone="", address="", section_title="Cardápio",
+            menu_note="", ai_prompt_context="", services=[],
+        )
+        ctx = build_company_context(fake_co, customer_last_order=last_ord)
+        assert "MEMÓRIA VIP DESTE CLIENTE" in ctx
+        assert "Roberto VIP" in ctx
+        assert "Picanha Completo" in ctx
+        assert "Av. Brasil, 500" in ctx

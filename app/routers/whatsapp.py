@@ -23,6 +23,7 @@ from app.services.ai_service import (
     ai_service,
     build_company_context,
     count_open_orders,
+    fetch_customer_last_order,
     fetch_top_selling_items,
     resolve_delivery_time,
 )
@@ -245,21 +246,23 @@ async def process_incoming_whatsapp_event(
             "created_order": None,
         }
 
-    # 5. Chama a IA multimodal (texto e/ou áudio) com o cardápio, promoções, mais vendidos e prazo de entrega atual
+    # 5. Chama a IA multimodal (texto e/ou áudio) com o cardápio, promoções, mais vendidos, prazo e memória VIP do cliente
     top_items = await fetch_top_selling_items(db, company.id, limit=5)
     open_orders = await count_open_orders(db, company.id)
     effective_time = resolve_delivery_time(company, open_orders)
+    last_order = await fetch_customer_last_order(db, company.id, clean_phone)
     full_context = build_company_context(
         company,
         top_items=top_items,
         effective_delivery_time=effective_time,
+        customer_last_order=last_order,
     )
     ai_result = await ai_service.generate_whatsapp_reply(
         company_name=company.name,
         company_rules=full_context,
         user_message=message_text.strip(),
         history=previous_messages,
-        customer_name=conv.customer_name or customer_name,
+        customer_name=conv.customer_name or customer_name or (last_order.get("customer_name") if last_order else ""),
         audio_bytes=audio_bytes,
         audio_mime_type=audio_mime_type,
     )
@@ -604,10 +607,12 @@ async def resume_ai_and_continue_order(
     top_items = await fetch_top_selling_items(db, company.id, limit=5)
     open_orders = await count_open_orders(db, company.id)
     effective_time = resolve_delivery_time(company, open_orders)
+    last_order = await fetch_customer_last_order(db, company.id, conv.customer_phone)
     full_context = build_company_context(
         company,
         top_items=top_items,
         effective_delivery_time=effective_time,
+        customer_last_order=last_order,
     )
 
     continuation_instruction = (
