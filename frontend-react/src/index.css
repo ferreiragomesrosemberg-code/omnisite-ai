@@ -96,22 +96,29 @@
   color: #94a3b8 !important;
 }
 
+.theme-dark .text-amber-900,
 .theme-dark .text-amber-800,
-.theme-dark .text-amber-700 {
-  color: #fcd34d !important;
+.theme-dark .text-amber-700,
+.theme-dark .text-orange-900,
+.theme-dark .text-orange-800 {
+  color: #fde68a !important;
 }
+.theme-dark .text-emerald-900,
 .theme-dark .text-emerald-800,
 .theme-dark .text-emerald-700 {
   color: #6ee7b7 !important;
 }
+.theme-dark .text-blue-900,
 .theme-dark .text-blue-800,
 .theme-dark .text-blue-700 {
   color: #93c5fd !important;
 }
+.theme-dark .text-rose-900,
 .theme-dark .text-rose-800,
 .theme-dark .text-rose-700 {
   color: #fda4af !important;
 }
+.theme-dark .text-purple-900,
 .theme-dark .text-purple-800,
 .theme-dark .text-purple-700 {
   color: #d8b4fe !important;
