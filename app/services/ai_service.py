@@ -3,6 +3,7 @@ import json
 import os
 import re
 from typing import Any, Optional
+from urllib.parse import quote
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -196,6 +197,18 @@ def build_company_context(
     pix_key = (getattr(company, "pix_key", "") or "").strip()
     pix_line = f"\n- Chave Pix oficial: {pix_key}" if pix_key else ""
 
+    slug_val = (getattr(company, "slug", "") or "").strip()
+    base_url = (
+        os.getenv("PUBLIC_BASE_URL")
+        or os.getenv("RENDER_EXTERNAL_URL")
+        or "https://omnisite-ai.onrender.com"
+    ).strip().rstrip("/")
+    storefront_line = (
+        f"\n- Link da Vitrine / Cardápio Online: {base_url}/loja/{quote(slug_val, safe='')}"
+        if slug_val
+        else ""
+    )
+
     resolved_time = (effective_delivery_time or "").strip() or resolve_delivery_time(company)
     mode_raw = (getattr(company, "delivery_time_estimate", "") or "").strip()
     if resolved_time:
@@ -214,7 +227,7 @@ DADOS OFICIAIS DA EMPRESA:
 - Status atual: {status_str}
 - Horário de Funcionamento: {company.hours or 'Não informado'}
 - Telefone / WhatsApp: {company.phone or 'Não informado'}
-- Endereço: {company.address or 'Não informado'}{pix_line}{time_line}
+- Endereço: {company.address or 'Não informado'}{storefront_line}{pix_line}{time_line}
 
 {company.section_title or 'PRODUTOS E SERVIÇOS'} DISPONÍVEIS:
 {itens_texto}
@@ -404,6 +417,8 @@ NOME CONHECIDO DO CLIENTE: {customer_name or 'Não informado ainda'}
 
 SUAS TAREFAS:
 1. Responder dúvidas sobre cardápio, preços, horários e entrega usando SOMENTE os dados oficiais acima.
+   - LINK DA VITRINE / CARDÁPIO ONLINE: Sempre que o cliente pedir o cardápio ou perguntar "o que tem pra pedir?", "como vejo os produtos/preços?" ou similar, ENVIE o "Link da Vitrine / Cardápio Online" informado nos dados acima (clicável!) junto com um breve resumo das categorias, convidando-o a olhar lá e mandar o pedido por aqui mesmo (em texto ou áudio)!
+   - TOLERÂNCIA A ERROS DE DIGITAÇÃO: Entenda naturalmente erros comuns de digitação e abreviações no WhatsApp (ex: "catao"/"carto" = Cartão, "dinero" = Dinheiro, "pixx" = Pix, "picania" = Picanha, "coka" = Coca-Cola, "entreg" = Entrega) sem travar a conversa pedindo para o cliente repetir algo óbvio!
 2. SE O STATUS ATUAL DA LOJA FOR "FECHADA NO MOMENTO": NÃO aceite nem crie pedidos ("create_order": null). Informe educadamente que a loja está fechada agora, passe o aviso oficial / horário de funcionamento e convide o cliente a voltar no horário de abertura.
 3. Nunca aceitar pedidos de itens marcados como [ESGOTADO NO MOMENTO] — avise educadamente e sugira alternativas disponíveis.
 4. NUNCA ADIVINHE (REGRA ANTI-CHUTE E SINÔNIMOS):
