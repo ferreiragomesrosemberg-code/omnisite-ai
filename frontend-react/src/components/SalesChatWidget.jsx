@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, MessageCircle, Send, Sparkles, Square, Volume2, X, ArrowDownRight } from "lucide-react";
+import { Bot, MessageCircle, Send, Sparkles, Square, Volume2, X, ArrowDownRight, Mic, MicOff } from "lucide-react";
 import { API_BASE_URL } from "../services/api";
 
 const QUICK_QUESTIONS = [
@@ -20,8 +20,10 @@ export default function SalesChatWidget() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [speakingIdx, setSpeakingIdx] = useState(null);
+  const [listening, setListening] = useState(false);
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
+  const recognitionRef = useRef(null);
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
@@ -29,8 +31,74 @@ export default function SalesChatWidget() {
   }, [messages, isOpen]);
 
   useEffect(() => {
-    return () => stopAudio();
+    return () => {
+      stopAudio();
+      stopListening();
+    };
   }, []);
+
+  function stopListening() {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignora erro se já parado
+      }
+      recognitionRef.current = null;
+    }
+    setListening(false);
+  }
+
+  function handleToggleMic() {
+    if (listening) {
+      stopListening();
+      return;
+    }
+    stopAudio();
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      alert("Seu navegador não suporta ditado por voz. Use Chrome, Edge ou Safari, ou digite sua dúvida.");
+      return;
+    }
+    try {
+      const rec = new SpeechRec();
+      rec.lang = "pt-BR";
+      rec.interimResults = true;
+      rec.continuous = false;
+      let finalTranscript = "";
+
+      rec.onstart = () => setListening(true);
+      rec.onresult = (event) => {
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const t = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscript += t;
+          } else {
+            interim += t;
+          }
+        }
+        setInput((finalTranscript || interim).trim());
+      };
+      rec.onerror = () => {
+        setListening(false);
+        recognitionRef.current = null;
+      };
+      rec.onend = () => {
+        setListening(false);
+        recognitionRef.current = null;
+        if (finalTranscript.trim()) {
+          sendMessage(finalTranscript.trim());
+          setInput("");
+        }
+      };
+
+      recognitionRef.current = rec;
+      rec.start();
+    } catch {
+      setListening(false);
+    }
+  }
 
   function stopAudio() {
     if (audioRef.current) {
@@ -254,14 +322,29 @@ export default function SalesChatWidget() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                stopListening();
                 sendMessage();
               }}
               className="flex items-center gap-2"
             >
+              <button
+                type="button"
+                onClick={handleToggleMic}
+                disabled={loading}
+                className={`p-2.5 rounded-xl font-bold transition cursor-pointer ${
+                  listening
+                    ? "bg-rose-600 text-white animate-pulse"
+                    : "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                }`}
+                title={listening ? "Parar microfone" : "Falar dúvida por voz"}
+                aria-label="Falar pelo microfone"
+              >
+                {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              </button>
               <input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Pergunte sobre preços, WhatsApp, clínicas..."
+                placeholder={listening ? "🎙️ Pode falar agora..." : "Pergunte ou clique no microfone..."}
                 className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-xs sm:text-sm text-white"
               />
               <button

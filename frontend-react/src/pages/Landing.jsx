@@ -741,21 +741,95 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="border-t border-slate-800/80 py-8 bg-slate-950">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-          <div className="flex items-center gap-2">
-            <strong className="text-slate-300">CiberCosmos IA</strong>
-            <span>• Plataforma de Delivery Próprio & IA no WhatsApp</span>
+      {/* Footer Profissional */}
+      <footer className="border-t border-slate-800/80 pt-12 pb-8 bg-slate-950">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 text-xs text-slate-400">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-400 via-teal-500 to-cyan-600 flex items-center justify-center">
+                  <svg viewBox="0 0 24 24" className="w-4 h-4 text-slate-950" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />
+                    <ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-24 12 12)" />
+                    <circle cx="19.2" cy="8.8" r="1.4" fill="currentColor" stroke="none" />
+                  </svg>
+                </div>
+                <div>
+                  <strong className="text-white text-sm block leading-none">CiberCosmos IA</strong>
+                  <span className="text-[10px] uppercase tracking-widest text-emerald-400 font-semibold">
+                    Tecnologia & IA para Comércio Local
+                  </span>
+                </div>
+              </div>
+              <p className="leading-relaxed text-slate-500">
+                Site próprio, atendimento inteligente 24h no WhatsApp por texto, áudio e voz, comanda térmica com QR
+                Code GPS e privacidade financeira total.
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              <p className="text-white font-extrabold uppercase tracking-wider text-[11px]">Navegação</p>
+              <ul className="space-y-1.5">
+                <li>
+                  <a href="#calculadora" className="hover:text-emerald-400 transition">
+                    Simulador de Economia vs Apps
+                  </a>
+                </li>
+                <li>
+                  <a href="#recursos" className="hover:text-emerald-400 transition">
+                    Recursos & Diferenciais
+                  </a>
+                </li>
+                <li>
+                  <a href="#segmentos" className="hover:text-emerald-400 transition">
+                    Bares, Clínicas, Salões & Lojas
+                  </a>
+                </li>
+                <li>
+                  <Link to={demoPath} target="_blank" className="hover:text-emerald-400 transition">
+                    Ver Loja Modelo ao Vivo
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/admin" className="hover:text-emerald-400 transition">
+                    Área do Cliente (Painel Admin)
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-2.5">
+              <p className="text-white font-extrabold uppercase tracking-wider text-[11px]">
+                Segurança & Legal (LGPD)
+              </p>
+              <ul className="space-y-1.5">
+                <li>
+                  <Link to="/termos" className="hover:text-emerald-400 transition">
+                    Termos de Uso
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/privacidade" className="hover:text-emerald-400 transition">
+                    Política de Privacidade (LGPD)
+                  </Link>
+                </li>
+                <li>
+                  <a href="#seguranca" className="hover:text-emerald-400 transition">
+                    Garantia de Privacidade do Caixa
+                  </a>
+                </li>
+                <li>
+                  <a href="#teste-gratis" className="text-emerald-400 font-bold hover:text-emerald-300 transition">
+                    Solicitar 15 Dias Grátis →
+                  </a>
+                </li>
+              </ul>
+            </div>
           </div>
-          <div className="flex items-center gap-4">
-            <Link to={demoPath} target="_blank" className="hover:text-slate-300 transition">
-              Loja Modelo
-            </Link>
-            <Link to="/admin" className="hover:text-slate-300 transition">
-              Painel Administrativo
-            </Link>
-            <span>© {new Date().getFullYear()} CiberCosmos IA</span>
+
+          <div className="pt-6 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-500">
+            <span>© {new Date().getFullYear()} CiberCosmos IA. Todos os direitos reservados.</span>
+            <span>0% comissão • R$ 100,00 fixos/mês • 15 dias grátis</span>
           </div>
         </div>
       </footer>

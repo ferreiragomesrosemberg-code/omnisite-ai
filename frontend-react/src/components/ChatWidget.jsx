@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Bot, Send, X, Headphones, Volume2, Square, Loader2 } from "lucide-react";
+import { Bot, Send, X, Headphones, Volume2, Square, Loader2, Mic, MicOff } from "lucide-react";
 import { API_BASE_URL, sendChatMessage } from "../services/api";
 
 export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = {}, cartSummary = "" }) {
@@ -9,9 +9,11 @@ export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = 
   const [messages, setMessages] = useState([]);
   const [speakingIdx, setSpeakingIdx] = useState(null);
   const [loadingAudioIdx, setLoadingAudioIdx] = useState(null);
+  const [listening, setListening] = useState(false);
   const bottomRef = useRef(null);
   const audioRef = useRef(null);
   const audioCacheRef = useRef({});
+  const recognitionRef = useRef(null);
 
   function stopSpeaking() {
     if (audioRef.current) {
@@ -81,7 +83,10 @@ export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = 
   }, [slug, companyName]);
 
   useEffect(() => {
-    if (!isOpen) stopSpeaking();
+    if (!isOpen) {
+      stopSpeaking();
+      stopListening();
+    }
   }, [isOpen]);
 
   // Rola o chat automaticamente para a última mensagem
@@ -89,9 +94,20 @@ export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = 
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isOpen]);
 
-  async function handleSend(e) {
-    e.preventDefault();
-    const text = input.trim();
+  function stopListening() {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignora erro se já estiver parado
+      }
+      recognitionRef.current = null;
+    }
+    setListening(false);
+  }
+
+  async function submitText(rawText) {
+    const text = (rawText ?? input).trim();
     if (!text || !slug || isLoading) return;
 
     const recentHistory = messages.slice(-8);
@@ -109,6 +125,62 @@ export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = 
       ]);
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  async function handleSend(e) {
+    e.preventDefault();
+    stopListening();
+    await submitText();
+  }
+
+  function handleToggleMic() {
+    if (listening) {
+      stopListening();
+      return;
+    }
+    stopSpeaking();
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      alert("Seu navegador não suporta ditado por microfone. Use Chrome, Edge ou Safari, ou digite sua pergunta.");
+      return;
+    }
+    try {
+      const rec = new SpeechRec();
+      rec.lang = "pt-BR";
+      rec.interimResults = true;
+      rec.continuous = false;
+      let finalTranscript = "";
+
+      rec.onstart = () => setListening(true);
+      rec.onresult = (event) => {
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const t = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscript += t;
+          } else {
+            interim += t;
+          }
+        }
+        setInput((finalTranscript || interim).trim());
+      };
+      rec.onerror = () => {
+        setListening(false);
+        recognitionRef.current = null;
+      };
+      rec.onend = () => {
+        setListening(false);
+        recognitionRef.current = null;
+        if (finalTranscript.trim()) {
+          submitText(finalTranscript.trim());
+        }
+      };
+
+      recognitionRef.current = rec;
+      rec.start();
+    } catch {
+      setListening(false);
     }
   }
 
@@ -195,11 +267,25 @@ export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = 
           </div>
 
           <form onSubmit={handleSend} className="p-3 bg-white border-t border-slate-200 flex gap-2">
+            <button
+              type="button"
+              onClick={handleToggleMic}
+              disabled={isLoading}
+              className={`px-3 py-2 rounded-lg text-sm font-semibold transition cursor-pointer flex items-center justify-center ${
+                listening
+                  ? "bg-rose-600 text-white animate-pulse"
+                  : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+              }`}
+              title={listening ? "Parar microfone" : "Falar pergunta por voz"}
+              aria-label="Falar pelo microfone"
+            >
+              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Pergunte sobre preços, horários..."
+              placeholder={listening ? "🎙️ Pode falar agora..." : "Pergunte ou clique no microfone..."}
               required
               className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-slate-400 outline-none"
             />
@@ -207,7 +293,7 @@ export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = 
               type="submit"
               disabled={isLoading}
               style={themeBgStyle}
-              className={`${themeBg} text-white px-4 py-2 rounded-lg text-sm font-semibold hover:opacity-90 transition disabled:opacity-50`}
+              className={`${themeBg} text-white px-4 py-2 rounded-lg text-sm font-semibold hover:opacity-90 transition disabled:opacity-50 cursor-pointer`}
             >
               <Send className="w-4 h-4" />
             </button>

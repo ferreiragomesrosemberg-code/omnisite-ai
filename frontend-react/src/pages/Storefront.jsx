@@ -575,8 +575,27 @@ export default function Storefront() {
         </>
       )}
 
-      <footer className="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500">
-        {company?.name || "OmniSite AI"} • Atendimento com Inteligência Artificial
+      <footer className="bg-white border-t border-slate-200 py-6 px-4 text-xs text-slate-500">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="text-center sm:text-left">
+            <strong className="text-slate-700">{company?.name || "CiberCosmos IA"}</strong>
+            {company?.address ? ` • ${company.address}` : ""}
+            {company?.hours ? ` • ${company.hours}` : ""}
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 text-[11px]">
+            <Link to="/termos" className="hover:text-slate-800 underline underline-offset-2">
+              Termos de Uso
+            </Link>
+            <span>•</span>
+            <Link to="/privacidade" className="hover:text-slate-800 underline underline-offset-2">
+              Privacidade (LGPD)
+            </Link>
+            <span>•</span>
+            <Link to="/" className="font-bold text-emerald-600 hover:underline">
+              Tecnologia CiberCosmos IA
+            </Link>
+          </div>
+        </div>
       </footer>
     </div>
   );
