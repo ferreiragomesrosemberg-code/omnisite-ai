@@ -15,6 +15,7 @@ export default function CompanyForm({
   const [importFeedback, setImportFeedback] = useState({ type: "", text: "" });
   const [selectedAdminCategory, setSelectedAdminCategory] = useState("Todos");
   const [itemSearch, setItemSearch] = useState("");
+  const [editingCategoryIdx, setEditingCategoryIdx] = useState(null);
 
   async function handleImportMenuPhoto(e) {
     const file = e.target.files?.[0];
@@ -1592,7 +1593,9 @@ export default function CompanyForm({
             : "Todos";
 
           const query = itemSearch.trim().toLowerCase();
-          const filtered = indexed.filter(({ srv }) => {
+          const filtered = indexed.filter(({ srv, idx }) => {
+            // Mantém o item visível enquanto o usuário está digitando a categoria dele para nunca perder o foco!
+            if (editingCategoryIdx === idx) return true;
             const cat = (srv.category || "").trim();
             const catOk =
               activeTab === "Todos"
@@ -1609,26 +1612,40 @@ export default function CompanyForm({
             );
           });
 
-          const sections =
-            activeTab === "Todos" && !query && catNames.length > 0
-              ? [
-                  ...catNames.map((name) => ({
-                    title: name,
-                    entries: filtered.filter(({ srv }) => (srv.category || "").trim() === name),
-                  })),
-                  ...(hasUncategorized
-                    ? [
-                        {
-                          title: "Sem categoria",
-                          entries: filtered.filter(({ srv }) => !(srv.category || "").trim()),
-                        },
-                      ]
-                    : []),
-                ].filter((sec) => sec.entries.length > 0)
-              : [{ title: null, entries: filtered }];
+          // Mantém um único array plano com key={idx} estável para o React NUNCA desmontar o input ao digitar a categoria!
+          const flatItems = (() => {
+            if (activeTab === "Todos" && !query && catNames.length > 0 && editingCategoryIdx === null) {
+              const ordered = [];
+              for (const name of catNames) {
+                const group = filtered.filter(({ srv }) => (srv.category || "").trim() === name);
+                group.forEach((entry, gIdx) => {
+                  ordered.push({
+                    ...entry,
+                    headerTitle: gIdx === 0 ? name : null,
+                    headerCount: group.length,
+                  });
+                });
+              }
+              const uncatGroup = filtered.filter(({ srv }) => !(srv.category || "").trim());
+              uncatGroup.forEach((entry, gIdx) => {
+                ordered.push({
+                  ...entry,
+                  headerTitle: gIdx === 0 ? "Sem categoria" : null,
+                  headerCount: uncatGroup.length,
+                });
+              });
+              return ordered;
+            }
+            return filtered.map((entry) => ({ ...entry, headerTitle: null, headerCount: 0 }));
+          })();
 
           return (
             <>
+              <datalist id="admin-categories-list">
+                {catNames.map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
               {(catNames.length > 0 || form.services.length > 5) && (
                 <div className="mb-5 space-y-3 bg-white p-3.5 rounded-xl border border-slate-200">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1663,25 +1680,22 @@ export default function CompanyForm({
                 </div>
               )}
 
-              <div className="space-y-6">
-                {sections.map((sec, sIdx) => (
-                  <div key={sec.title || `admin-sec-${sIdx}`} className="space-y-3">
-                    {sec.title && (
-                      <div className="flex items-center gap-2 pt-1">
-                        <span className="w-1.5 h-5 rounded-full bg-blue-600" />
-                        <h4 className="text-sm font-extrabold text-slate-800">{sec.title}</h4>
-                        <span className="text-xs font-semibold text-slate-400">
-                          ({sec.entries.length} {sec.entries.length === 1 ? "item" : "itens"})
-                        </span>
-                        <div className="flex-1 h-px bg-slate-200" />
-                      </div>
-                    )}
-
-                    <div className="space-y-4">
-                      {sec.entries.map(({ srv, idx }) => {
-                        const opts = srv.options || [];
-                        return (
-                          <div key={idx} className="p-4 bg-white rounded-xl border border-slate-200 space-y-3">
+              <div className="space-y-4">
+                {flatItems.map(({ srv, idx, headerTitle, headerCount }) => {
+                  const opts = srv.options || [];
+                  return (
+                    <div key={idx} className="space-y-3">
+                      {headerTitle && (
+                        <div className="flex items-center gap-2 pt-2">
+                          <span className="w-1.5 h-5 rounded-full bg-blue-600" />
+                          <h4 className="text-sm font-extrabold text-slate-800">{headerTitle}</h4>
+                          <span className="text-xs font-semibold text-slate-400">
+                            ({headerCount} {headerCount === 1 ? "item" : "itens"})
+                          </span>
+                          <div className="flex-1 h-px bg-slate-200" />
+                        </div>
+                      )}
+                      <div className="p-4 bg-white rounded-xl border border-slate-200 space-y-3">
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                   <input
                     type="text"
@@ -1693,8 +1707,11 @@ export default function CompanyForm({
                   />
                   <input
                     type="text"
+                    list="admin-categories-list"
                     placeholder="Categoria (ex: Espetos)"
                     value={srv.category || ""}
+                    onFocus={() => setEditingCategoryIdx(idx)}
+                    onBlur={() => setEditingCategoryIdx((curr) => (curr === idx ? null : curr))}
                     onChange={(e) => updateService(idx, "category", e.target.value)}
                     className="px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
                   />
@@ -1832,12 +1849,10 @@ export default function CompanyForm({
                     {srv.is_available === false ? "⏸️ Pausado (Esgotado)" : "✅ Disponível na Vitrine"}
                   </button>
                 </div>
-              </div>
-                        );
-                      })}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
                 {filtered.length === 0 && (
                   <p className="text-center text-xs text-slate-400 py-6">
                     Nenhum item encontrado com esse filtro.
