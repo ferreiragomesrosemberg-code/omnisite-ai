@@ -1501,6 +1501,7 @@ async def test_clinic_mode_team_appointments_slot_conflict_and_whatsapp_booking(
             "/api/companies/clinica-teste/appointments",
             json={
                 "patient_name": "João Duplicado",
+                "patient_phone": "65999990002",
                 "service_title": "Consulta Clínico Geral",
                 "professional_name": "Dr. Rafael Mendes",
                 "appointment_date": "2027-01-06",
@@ -1509,11 +1510,26 @@ async def test_clinic_mode_team_appointments_slot_conflict_and_whatsapp_booking(
         )
         assert b_conflict.status_code == 409
 
+        # 4b. Agendamento público sem telefone válido com DDD -> 400 Bad Request!
+        b_no_phone = await client.post(
+            "/api/companies/clinica-teste/appointments",
+            json={
+                "patient_name": "Sem Telefone",
+                "patient_phone": "123",
+                "service_title": "Consulta Clínico Geral",
+                "professional_name": "Dr. Rafael Mendes",
+                "appointment_date": "2027-01-06",
+                "appointment_time": "10:30",
+            },
+        )
+        assert b_no_phone.status_code == 400
+
         # 5. Mesmo horário com OUTRA especialista (Dra. Camila) -> permitido (201)!
         b_other_doc = await client.post(
             "/api/companies/clinica-teste/appointments",
             json={
                 "patient_name": "Ana Souza",
+                "patient_phone": "65999990003",
                 "service_title": "Consulta Ginecologia",
                 "professional_name": "Dra. Camila Santana",
                 "appointment_date": "2027-01-06",

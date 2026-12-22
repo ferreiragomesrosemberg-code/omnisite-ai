@@ -177,6 +177,11 @@ export default function BookingDrawer({
       setErrorMsg("Escolha um horário livre acima para continuar.");
       return;
     }
+    const cleanPhoneDigits = patientPhone.replace(/\D/g, "");
+    if (cleanPhoneDigits.length < 10) {
+      setErrorMsg("Informe um número de WhatsApp/telefone válido com DDD (mínimo 10 dígitos) para confirmação.");
+      return;
+    }
     setSubmitting(true);
     setErrorMsg("");
     try {
@@ -483,14 +488,20 @@ export default function BookingDrawer({
                   onChange={(e) => setPatientName(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
                 />
-                <input
-                  type="tel"
-                  required
-                  placeholder="WhatsApp com DDD (ex: 65 99999-9999) *"
-                  value={patientPhone}
-                  onChange={(e) => setPatientPhone(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
-                />
+                <div>
+                  <input
+                    type="tel"
+                    required
+                    minLength={10}
+                    placeholder="WhatsApp / Telefone com DDD (obrigatório p/ confirmação) *"
+                    value={patientPhone}
+                    onChange={(e) => setPatientPhone(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    📲 Usado pela recepção para confirmar seu horário e enviar lembrete no WhatsApp.
+                  </p>
+                </div>
                 <textarea
                   rows={2}
                   maxLength={250}

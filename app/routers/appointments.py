@@ -328,6 +328,7 @@ async def _create_appointment_internal(
     company: Company,
     payload: AppointmentCreate,
     enforce_subscription: bool = True,
+    require_phone: bool = False,
 ) -> Appointment:
     if enforce_subscription and company.is_subscription_blocked:
         raise HTTPException(
@@ -336,6 +337,8 @@ async def _create_appointment_internal(
         )
 
     patient_name = (payload.patient_name or "").strip()
+    patient_phone_raw = (payload.patient_phone or "").strip()
+    phone_digits = re.sub(r"\D", "", patient_phone_raw)
     service_title = (payload.service_title or "").strip()
     date_str = (payload.appointment_date or "").strip()
     time_str = (payload.appointment_time or "").strip()
@@ -344,6 +347,11 @@ async def _create_appointment_internal(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Informe o nome do paciente e o serviço/consulta desejado.",
+        )
+    if require_phone and len(phone_digits) < 10:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Informe um telefone/WhatsApp válido com DDD (mínimo 10 dígitos) para confirmação do agendamento.",
         )
     if not DATE_RE.match(date_str) or not TIME_RE.match(time_str):
         raise HTTPException(
@@ -445,7 +453,7 @@ async def create_public_appointment(
     company = res.scalar_one_or_none()
     if not company:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
-    return await _create_appointment_internal(db, company, payload, enforce_subscription=True)
+    return await _create_appointment_internal(db, company, payload, enforce_subscription=True, require_phone=True)
 
 
 @router.post("/companies/{slug}/appointments/manual", response_model=AppointmentOut, status_code=status.HTTP_201_CREATED)
