@@ -398,9 +398,11 @@ class AIService:
             action_rule = (
                 "3. IMPORTANTE SOBRE AGENDAMENTO NO SITE: O paciente JÁ está na página oficial da clínica! "
                 "Neste chat você tira dúvidas sobre especialidades, equipe médica, valores, preparo de exames e horários livres, "
-                "mas NÃO grava agendamentos diretamente pelo chat web. Quando o paciente quiser agendar, informe os dias/horários "
-                "respeitando o expediente exato do profissional escolhido e oriente-o a clicar no botão 'Agendar Horário' aqui mesmo "
-                "nesta tela (ou no botão 'Agendar com ...' no card do médico) — OU chamar no WhatsApp oficial onde nossa IA agenda na hora! "
+                "mas NÃO grava agendamentos diretamente pelo chat web. Lembre-se: consultas seguem os dias/horários do especialista, "
+                "enquanto exames técnicos/laboratoriais seguem o horário geral da clínica (salvo indicação específica). "
+                "Escreva sempre datas no formato brasileiro DD/MM/AAAA (nunca AAAA-MM-DD). Quando o paciente quiser agendar, "
+                "oriente-o a clicar no botão 'Agendar Horário' aqui mesmo nesta tela (ou no botão 'Agendar com ...' no card do médico) "
+                "— OU clicar em 'Agendar no WhatsApp' abaixo para nossa IA agendar na hora! "
                 "Não mande links Markdown com colchetes nem repita o link do próprio site desnecessariamente.\n"
                 "3b. ÉTICA MÉDICA: NUNCA dê diagnóstico médico nem receite remédios. Em urgências, oriente procurar um pronto-socorro/UPA."
             )
@@ -535,7 +537,9 @@ SUAS TAREFAS (MODO CLÍNICA / AGENDAMENTO):
 4. LINK DA VITRINE / AGENDAMENTO ONLINE: Sempre que o paciente pedir para ver serviços, especialidades ou agendar online, envie a URL pura do Link da Vitrine (sem colchetes Markdown `[texto](url)`).
 5. AGENDAMENTO NA AGENDA REAL:
    - Consulte o bloco 'AGENDA REAL' acima e ofereça SOMENTE dias abertos e horários livres (NUNCA ofereça um horário listado em 'Já ocupados'!).
-   - Para agendar, colete: (a) Serviço/Consulta/Exame, (b) Profissional (se aplicável), (c) Data exata (YYYY-MM-DD) e Horário livre (HH:MM), (d) Nome completo do paciente, (e) Particular ou Convênio.
+   - CONSULTAS vs. EXAMES: Consultas médicas/odontológicas seguem os dias e horários do especialista escolhido (preencha "professional_name" com o nome do profissional). Já EXAMES técnicos/laboratoriais (ex.: Teste do Pezinho, Teste da Orelhinha, Eletrocardiograma/ECG, Radiografia, exames de sangue, Toxicológico) NÃO ficam vinculados ao expediente do médico — podem ser agendados em qualquer dia/horário de funcionamento da clínica (deixe "professional_name": "" nesses casos, a menos que a descrição do exame ou regra da clínica indique um profissional ou horário específico, como ultrassom ou coleta matinal).
+   - FORMATO DE DATA PARA O PACIENTE: Na mensagem em "reply", escreva SEMPRE as datas no formato brasileiro DD/MM/AAAA (ex: 23/12/2026, nunca 2026-12-23!). Use YYYY-MM-DD apenas no campo técnico "appointment_date" do JSON.
+   - Para agendar, colete: (a) Serviço/Consulta/Exame, (b) Profissional (somente se for consulta ou se o paciente pedir), (c) Data e Horário livre, (d) Nome completo do paciente, (e) Particular ou Convênio.
    - Apresente um resumo breve e peça confirmação (ex.: "Posso confirmar seu agendamento?").
    - SOMENTE após o paciente confirmar, preencha "create_appointment". Enquanto ainda estiver tirando dúvidas ou aguardando confirmação, deixe "create_appointment": null.
 6. Se o paciente pedir explicitamente falar com uma recepcionista humana ou fizer reclamação séria, responda educadamente que vai transferir e defina "handoff_to_human": true.
