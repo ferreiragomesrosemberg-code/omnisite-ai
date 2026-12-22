@@ -670,8 +670,8 @@ export default function Storefront() {
                         {isClinic && !company.is_subscription_blocked && (() => {
                           const parts = String(member.name || "").trim().split(/\s+/).filter(Boolean);
                           const shortName =
-                            parts.length >= 2 && /^(dr\.?|dra\.?|prof\.?|profa\.?)$/i.test(parts[0])
-                              ? `${parts[0]} ${parts[1]}`
+                            parts.length >= 2 && /^(dr[.:]?|dra[.:]?|prof[.:]?|profa[.:]?)$/i.test(parts[0])
+                              ? `${parts[0].replace(/:$/, ".")} ${parts[1]}`
                               : parts[0] || "Profissional";
                           return (
                             <button
