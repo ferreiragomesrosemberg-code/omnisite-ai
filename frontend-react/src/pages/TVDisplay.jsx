@@ -15,6 +15,8 @@ import {
   MapPin,
   Phone,
   ShieldCheck,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { fetchCompanyBySlug } from "../services/api";
 import { formatDisplayPrice } from "../components/CartDrawer";
@@ -41,6 +43,7 @@ export default function TVDisplay() {
   const [now, setNow] = useState(() => new Date());
   const [slideIdx, setSlideIdx] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [videoMuted, setVideoMuted] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Relógio ao vivo
@@ -116,14 +119,15 @@ export default function TVDisplay() {
     return list;
   }, [company]);
 
-  // Avanço automático de slides
+  // Avanço automático de slides (quando é vídeo, aguarda o vídeo terminar inteiro via onEnded!)
+  const activeSlideType = slides[slideIdx]?.type || "welcome";
   useEffect(() => {
-    if (paused || slides.length <= 1) return;
+    if (paused || slides.length <= 1 || activeSlideType === "video") return;
     const timer = setInterval(() => {
       setSlideIdx((prev) => (prev + 1) % slides.length);
     }, SLIDE_DURATION_MS);
     return () => clearInterval(timer);
-  }, [paused, slides.length]);
+  }, [paused, slides.length, activeSlideType]);
 
   useEffect(() => {
     if (slideIdx >= slides.length && slides.length > 0) {
@@ -222,6 +226,14 @@ export default function TVDisplay() {
             </button>
             <button
               type="button"
+              onClick={() => setVideoMuted((m) => !m)}
+              className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-300 cursor-pointer"
+              title={videoMuted ? "Ativar som dos vídeos" : "Deixar TV muda"}
+            >
+              {videoMuted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+            </button>
+            <button
+              type="button"
               onClick={toggleFullscreen}
               className="p-1.5 rounded-lg hover:bg-slate-700 text-emerald-300 cursor-pointer"
               title="Tela Cheia (Fullscreen)"
@@ -283,14 +295,24 @@ export default function TVDisplay() {
         )}
 
         {currentSlide.type === "video" && (
-          <div className="w-full max-w-5xl h-full max-h-[64vh] rounded-3xl overflow-hidden border border-slate-700 shadow-2xl bg-black">
+          <div className="w-full max-w-5xl aspect-video max-h-[68vh] rounded-3xl overflow-hidden border border-slate-700 shadow-2xl bg-black flex items-center justify-center">
             <video
+              key={currentSlide.videoUrl}
               src={currentSlide.videoUrl}
               autoPlay
-              muted
-              loop
+              muted={videoMuted}
               playsInline
-              className="w-full h-full object-cover"
+              onEnded={() => {
+                if (!paused && slides.length > 1) {
+                  setSlideIdx((prev) => (prev + 1) % slides.length);
+                }
+              }}
+              onError={() => {
+                if (!paused && slides.length > 1) {
+                  setSlideIdx((prev) => (prev + 1) % slides.length);
+                }
+              }}
+              className="w-full h-full object-contain"
             />
           </div>
         )}
