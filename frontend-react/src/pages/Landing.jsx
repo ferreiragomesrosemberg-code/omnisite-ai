@@ -21,6 +21,7 @@ import {
   Stethoscope,
   Store,
   TrendingUp,
+  Tv,
   UtensilsCrossed,
   Zap,
 } from "lucide-react";
@@ -119,6 +120,7 @@ export default function Landing() {
   const [monthlySales, setMonthlySales] = useState(15000);
   const [commissionRate, setCommissionRate] = useState(12);
   const [demoSlug, setDemoSlug] = useState("espetos e compainha");
+  const [clinicDemoSlug, setClinicDemoSlug] = useState("");
 
   const [leadForm, setLeadForm] = useState({
     name: "",
@@ -135,8 +137,11 @@ export default function Landing() {
     fetch(`${API_BASE_URL}/companies`)
       .then((r) => (r.ok ? r.json() : []))
       .then((list) => {
-        if (Array.isArray(list) && list.length > 0 && list[0].slug) {
-          setDemoSlug(list[0].slug);
+        if (Array.isArray(list) && list.length > 0) {
+          const deliveryCo = list.find((c) => c.business_type !== "clinic") || list[0];
+          const clinicCo = list.find((c) => c.business_type === "clinic");
+          if (deliveryCo?.slug) setDemoSlug(deliveryCo.slug);
+          if (clinicCo?.slug) setClinicDemoSlug(clinicCo.slug);
         }
       })
       .catch(() => {});
@@ -187,6 +192,8 @@ export default function Landing() {
   }
 
   const demoPath = `/loja/${encodeURIComponent(demoSlug)}`;
+  const clinicDemoPath = clinicDemoSlug ? `/loja/${encodeURIComponent(clinicDemoSlug)}` : "";
+  const clinicTvPath = clinicDemoSlug ? `/tv/${encodeURIComponent(clinicDemoSlug)}` : "";
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-slate-950 text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-200">
@@ -283,11 +290,32 @@ export default function Landing() {
               <Link
                 to={demoPath}
                 target="_blank"
-                className="px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold text-sm sm:text-base transition flex items-center gap-2"
+                className="px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold text-sm sm:text-base transition flex items-center gap-2"
               >
-                <Store className="w-4 h-4 text-emerald-400" /> Ver Loja Modelo ao Vivo
+                <Store className="w-4 h-4 text-emerald-400" /> Delivery Modelo
               </Link>
+              {clinicDemoPath && (
+                <Link
+                  to={clinicDemoPath}
+                  target="_blank"
+                  className="px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-cyan-500/50 text-white font-bold text-sm sm:text-base transition flex items-center gap-2"
+                >
+                  <Stethoscope className="w-4 h-4 text-cyan-400" /> Clínica Modelo
+                </Link>
+              )}
             </div>
+
+            {clinicTvPath && (
+              <div className="pt-1">
+                <Link
+                  to={clinicTvPath}
+                  target="_blank"
+                  className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-slate-300 hover:text-emerald-300 transition"
+                >
+                  <Tv className="w-3.5 h-3.5 text-emerald-400" /> Ver também: Modo TV Sala de Espera ao Vivo (sem pen-drive!)
+                </Link>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-4 text-xs sm:text-sm text-slate-400 font-medium">
               <span className="flex items-center gap-1.5">
@@ -788,9 +816,23 @@ export default function Landing() {
                 </li>
                 <li>
                   <Link to={demoPath} target="_blank" className="hover:text-emerald-400 transition">
-                    Ver Loja Modelo ao Vivo
+                    Ver Delivery Modelo ao Vivo
                   </Link>
                 </li>
+                {clinicDemoPath && (
+                  <li>
+                    <Link to={clinicDemoPath} target="_blank" className="hover:text-cyan-400 transition">
+                      Ver Clínica Modelo ao Vivo
+                    </Link>
+                  </li>
+                )}
+                {clinicTvPath && (
+                  <li>
+                    <Link to={clinicTvPath} target="_blank" className="hover:text-emerald-400 transition">
+                      Ver Modo TV Sala de Espera
+                    </Link>
+                  </li>
+                )}
                 <li>
                   <Link to="/admin" className="hover:text-emerald-400 transition">
                     Área do Cliente (Painel Admin)
