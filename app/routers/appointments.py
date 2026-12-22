@@ -49,7 +49,7 @@ def _build_day_slots(company: Company, date_str: str) -> tuple[list[str], bool]:
     slot_step = max(10, min(180, int(getattr(company, "booking_slot_minutes", 30) or 30)))
     schedule = company.auto_hours_schedule or {}
 
-    if isinstance(schedule, dict) and day_key in schedule:
+    if getattr(company, "auto_hours_enabled", False) and isinstance(schedule, dict) and day_key in schedule:
         cfg = schedule[day_key] or {}
         if not cfg.get("enabled", False):
             return [], True

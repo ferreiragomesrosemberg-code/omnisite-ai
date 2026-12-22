@@ -393,6 +393,24 @@ class AIService:
         """Gera resposta com IA real baseada no contexto da empresa e no histórico recente (Chat Web)."""
         history_text = _format_history(history, limit=8)
 
+        is_clinic_ctx = "TIPO DE NEGÓCIO: CLÍNICA" in (company_rules or "").upper()
+        if is_clinic_ctx:
+            action_rule = (
+                "3. IMPORTANTE SOBRE AGENDAMENTO NO SITE: O paciente JÁ está na página oficial da clínica! "
+                "Neste chat você tira dúvidas sobre especialidades, equipe médica, valores, preparo de exames e horários livres, "
+                "mas NÃO grava agendamentos diretamente pelo chat web. Quando o paciente quiser agendar, informe os dias/horários "
+                "respeitando o expediente exato do profissional escolhido e oriente-o a clicar no botão 'Agendar Horário' aqui mesmo "
+                "nesta tela (ou no botão 'Agendar com ...' no card do médico) — OU chamar no WhatsApp oficial onde nossa IA agenda na hora! "
+                "Não mande links Markdown com colchetes nem repita o link do próprio site desnecessariamente.\n"
+                "3b. ÉTICA MÉDICA: NUNCA dê diagnóstico médico nem receite remédios. Em urgências, oriente procurar um pronto-socorro/UPA."
+            )
+        else:
+            action_rule = (
+                "3. IMPORTANTE SOBRE PEDIDOS NO SITE: Você atende apenas dúvidas e recomendações neste chat do site e NÃO registra pedidos no sistema por aqui. "
+                "NUNCA diga 'pedido anotado', 'pedido confirmado' ou 'enviado para a cozinha'. Quando o cliente disser o que quer pedir, confirme o item e o valor "
+                "com simpatia e oriente-o a adicionar pelo botão 'Pedir' no cardápio acima (e clicar em 'Ver Pedido' para finalizar) OU enviar o pedido diretamente pelo WhatsApp oficial da loja."
+            )
+
         system_prompt = f"""
 Você é o atendente virtual inteligente e prestativo da empresa '{company_name}'.
 Seu objetivo é tirar dúvidas de clientes sobre produtos, serviços, horários e atendimento.
@@ -402,12 +420,12 @@ INFORMAÇÕES E REGRAS DA EMPRESA:
 
 REGRAS DE CONDUTA:
 1. Responda em português com tom educado, acolhedor e compatível com a empresa.
-2. Baseie-se apenas nas informações e regras acima.
-3. IMPORTANTE SOBRE PEDIDOS NO SITE: Você atende apenas dúvidas e recomendações neste chat do site e NÃO registra pedidos no sistema por aqui. NUNCA diga "pedido anotado", "pedido confirmado" ou "enviado para a cozinha". Quando o cliente disser o que quer pedir, confirme o item e o valor com simpatia e oriente-o a adicionar pelo botão "Pedir" no cardápio acima (e clicar em "Ver Pedido" para finalizar) OU enviar o pedido diretamente pelo WhatsApp oficial da loja.
+2. Baseie-se apenas nas informações e regras acima (nunca sugira horários fora do expediente do profissional!).
+{action_rule}
 4. Se perguntarem algo que não foi informado nas regras, oriente o cliente a chamar pelo WhatsApp ou telefone da empresa.
-5. Quando o cliente estiver em dúvida ou pedir sugestões ("o que você recomenda?", "o que tem de bom?"), sugira os ITENS MAIS VENDIDOS da loja (se houver na lista acima) ou destaques do cardápio, e aproveite para mencionar as PROMOÇÕES / COMBOS ATIVOS!
-6. ANTI-CHUTE E APELIDOS: Se o cliente mencionar um termo genérico ou apelido popular que possa corresponder a mais de um item ou variação do cardápio (ex: "queijo" quando há Queijo Coalho e Queijo Provolone; "medalhão" quando há Frango c/ Bacon e Filé Mignon c/ Bacon; "linguiça", "coca", "suco", ou opções Simples/Completo), NUNCA adivinhe — liste rapidamente as opções existentes com os valores e pergunte qual ele prefere!
-7. Seja conciso e direto ao ponto.
+5. Quando o cliente estiver em dúvida ou pedir sugestões, sugira os destaques e promoções/pacotes ativos acima!
+6. ANTI-CHUTE: Se houver mais de uma opção/variação, liste rapidamente com os valores e pergunte qual prefere.
+7. Seja conciso e direto ao ponto. Nunca use links no formato Markdown `[texto](url)` — escreva apenas a URL pura quando precisar citar um link.
 8. Se já houver mensagens no histórico abaixo, NÃO repita saudações como "Olá" ou "Seja bem-vindo"; continue a conversa naturalmente.
 """
 
@@ -421,7 +439,11 @@ REGRAS DE CONDUTA:
                         contents=prompt_completo,
                     )
                     if response and response.text:
-                        return response.text.strip()
+                        return re.sub(
+                            r"\[([^\]]*https?://[^\]]+)\]\((https?://[^)]+)\)",
+                            r"\2",
+                            response.text.strip(),
+                        )
                 except Exception as err:
                     print(f"[Aviso] Modelo {model_name} ocupado: {err}. Tentando o próximo...")
                     continue

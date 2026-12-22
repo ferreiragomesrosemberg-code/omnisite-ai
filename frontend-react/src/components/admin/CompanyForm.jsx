@@ -493,7 +493,28 @@ export default function CompanyForm({
                 <button
                   key={bt.id}
                   type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, business_type: bt.id }))}
+                  onClick={() =>
+                    setForm((prev) => {
+                      const next = { ...prev, business_type: bt.id };
+                      // Se mudou para clínica e a grade ainda estava no padrão noturno de delivery, ajusta p/ comercial
+                      if (
+                        bt.id === "clinic" &&
+                        prev.auto_hours_schedule?.tue?.open === "18:00" &&
+                        prev.auto_hours_schedule?.tue?.close === "22:40"
+                      ) {
+                        next.auto_hours_schedule = {
+                          mon: { enabled: true, open: "08:00", close: "18:00" },
+                          tue: { enabled: true, open: "08:00", close: "18:00" },
+                          wed: { enabled: true, open: "08:00", close: "18:00" },
+                          thu: { enabled: true, open: "08:00", close: "18:00" },
+                          fri: { enabled: true, open: "08:00", close: "18:00" },
+                          sat: { enabled: true, open: "08:00", close: "12:00" },
+                          sun: { enabled: false, open: "08:00", close: "12:00" },
+                        };
+                      }
+                      return next;
+                    })
+                  }
                   className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                     selected
                       ? "bg-blue-50 border-blue-500 ring-2 ring-blue-500/20"
