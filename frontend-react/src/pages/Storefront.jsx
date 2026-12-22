@@ -667,16 +667,23 @@ export default function Storefront() {
                           )}
                         </div>
 
-                        {isClinic && !company.is_subscription_blocked && (
-                          <button
-                            type="button"
-                            onClick={() => openBookingModal("", member.name)}
-                            style={theme.bgStyle}
-                            className={`w-full py-2.5 rounded-xl ${theme.bg} hover:opacity-90 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition`}
-                          >
-                            <CalendarDays className="w-4 h-4" /> Agendar com {member.name.split(" ")[0]}
-                          </button>
-                        )}
+                        {isClinic && !company.is_subscription_blocked && (() => {
+                          const parts = String(member.name || "").trim().split(/\s+/).filter(Boolean);
+                          const shortName =
+                            parts.length >= 2 && /^(dr\.?|dra\.?|prof\.?|profa\.?)$/i.test(parts[0])
+                              ? `${parts[0]} ${parts[1]}`
+                              : parts[0] || "Profissional";
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => openBookingModal("", member.name)}
+                              style={theme.bgStyle}
+                              className={`w-full py-2.5 rounded-xl ${theme.bg} hover:opacity-90 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition`}
+                            >
+                              <CalendarDays className="w-4 h-4" /> Agendar com {shortName}
+                            </button>
+                          );
+                        })()}
                       </div>
                     );
                   })}

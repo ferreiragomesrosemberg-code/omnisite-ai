@@ -50,10 +50,56 @@ export default function BookingDrawer({
     .filter(Boolean);
   if (planOptions.length === 0) planOptions.push("Particular");
 
+  const selectedMember = activeTeam.find((m) => m.name === professionalName) || null;
+  const serviceSelectOptions = (() => {
+    const opts = [];
+    const seen = new Set();
+    const pushOpt = (value, label) => {
+      const key = String(value || "").trim().toLowerCase();
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      opts.push({ value, label: label || value });
+    };
+    if (initialServiceTitle) {
+      pushOpt(initialServiceTitle, initialServiceTitle);
+    }
+    if (selectedMember && selectedMember.specialty) {
+      const consultTitle = `Consulta — ${selectedMember.specialty}`;
+      pushOpt(consultTitle, consultTitle);
+    }
+    for (const s of services || []) {
+      if (s.is_available === false) continue;
+      if (Array.isArray(s.options) && s.options.length > 0) {
+        for (const o of s.options) {
+          if (!o?.name) continue;
+          const fullTitle = `${s.title} (${o.name})`;
+          pushOpt(fullTitle, `${fullTitle}${o.price ? ` — ${o.price}` : ""}`);
+        }
+      } else {
+        pushOpt(s.title, `${s.title}${s.price ? ` — ${s.price}` : ""}`);
+      }
+    }
+    for (const m of activeTeam) {
+      if (m.specialty) {
+        const consultTitle = `Consulta — ${m.specialty}`;
+        pushOpt(consultTitle, consultTitle);
+      }
+    }
+    return opts;
+  })();
+
   useEffect(() => {
     if (isOpen) {
-      if (initialServiceTitle) setServiceTitle(initialServiceTitle);
-      if (initialProfessional !== undefined) setProfessionalName(initialProfessional);
+      const prof = initialProfessional || "";
+      setProfessionalName(prof);
+      if (initialServiceTitle) {
+        setServiceTitle(initialServiceTitle);
+      } else if (prof) {
+        const foundProf = activeTeam.find((m) => m.name === prof);
+        setServiceTitle(foundProf?.specialty ? `Consulta — ${foundProf.specialty}` : "");
+      } else {
+        setServiceTitle("");
+      }
       setConfirmedAppt(null);
       setErrorMsg("");
     }
@@ -208,18 +254,17 @@ export default function BookingDrawer({
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5 flex items-center gap-1">
                   <Stethoscope className="w-3.5 h-3.5" /> Consulta / Exame / Serviço *
                 </label>
-                {services.length > 0 ? (
+                {serviceSelectOptions.length > 0 ? (
                   <select
                     required
                     value={serviceTitle}
                     onChange={(e) => setServiceTitle(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
                   >
-                    <option value="">Escolha o procedimento...</option>
-                    {services.map((s) => (
-                      <option key={s.id} value={s.title}>
-                        {s.title}
-                        {s.price ? ` — ${s.price}` : ""}
+                    <option value="">Escolha a consulta ou exame...</option>
+                    {serviceSelectOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
                       </option>
                     ))}
                   </select>
