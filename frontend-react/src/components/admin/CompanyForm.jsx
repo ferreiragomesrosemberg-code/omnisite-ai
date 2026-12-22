@@ -6,10 +6,13 @@ export default function CompanyForm({
   form,
   setForm,
   editingSlug,
+  role = "owner",
   token,
   feedback,
   onSubmit,
 }) {
+  const isSuperAdmin = role === "admin";
+  const isClinic = form.business_type === "clinic";
   const [importingMenu, setImportingMenu] = useState(false);
   const [importCategoryHint, setImportCategoryHint] = useState("");
   const [importFeedback, setImportFeedback] = useState({ type: "", text: "" });
@@ -458,7 +461,7 @@ export default function CompanyForm({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {!editingSlug && (
+          {isSuperAdmin && !editingSlug && (
             <button
               type="button"
               onClick={applyClinicDemoTemplate}
@@ -478,56 +481,58 @@ export default function CompanyForm({
 
       {/* Dados básicos */}
       <div className="p-6 md:p-8 border-b border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="md:col-span-2">
-          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
-            Tipo de Negócio (Adapta Site, Painel e IA automaticamente)
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {[
-              { id: "delivery", title: "🛵 Delivery / Bar / Restaurante", desc: "Cardápio, carrinho, motoboy e comanda" },
-              { id: "retail", title: "🛍️ Loja / Varejo", desc: "Vitrine de produtos, variações e Pix" },
-              { id: "clinic", title: "🏥 Clínica / Serviços c/ Agenda", desc: "Agendamento de horários, equipe e convênios" },
-            ].map((bt) => {
-              const selected = (form.business_type || "delivery") === bt.id;
-              return (
-                <button
-                  key={bt.id}
-                  type="button"
-                  onClick={() =>
-                    setForm((prev) => {
-                      const next = { ...prev, business_type: bt.id };
-                      // Se mudou para clínica e a grade ainda estava no padrão noturno de delivery, ajusta p/ comercial
-                      if (
-                        bt.id === "clinic" &&
-                        prev.auto_hours_schedule?.tue?.open === "18:00" &&
-                        prev.auto_hours_schedule?.tue?.close === "22:40"
-                      ) {
-                        next.auto_hours_schedule = {
-                          mon: { enabled: true, open: "08:00", close: "18:00" },
-                          tue: { enabled: true, open: "08:00", close: "18:00" },
-                          wed: { enabled: true, open: "08:00", close: "18:00" },
-                          thu: { enabled: true, open: "08:00", close: "18:00" },
-                          fri: { enabled: true, open: "08:00", close: "18:00" },
-                          sat: { enabled: true, open: "08:00", close: "12:00" },
-                          sun: { enabled: false, open: "08:00", close: "12:00" },
-                        };
-                      }
-                      return next;
-                    })
-                  }
-                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${
-                    selected
-                      ? "bg-blue-50 border-blue-500 ring-2 ring-blue-500/20"
-                      : "bg-white border-slate-200 hover:bg-slate-50"
-                  }`}
-                >
-                  <p className="text-xs font-extrabold text-slate-900">{bt.title}</p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">{bt.desc}</p>
-                </button>
-              );
-            })}
+        {isSuperAdmin && (
+          <div className="md:col-span-2">
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
+              Tipo de Negócio (Exclusivo Super-Admin — adapta Site, Painel e IA automaticamente)
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {[
+                { id: "delivery", title: "🛵 Delivery / Bar / Restaurante", desc: "Cardápio, carrinho, motoboy e comanda" },
+                { id: "retail", title: "🛍️ Loja / Varejo", desc: "Vitrine de produtos, variações e Pix" },
+                { id: "clinic", title: "🏥 Clínica / Serviços c/ Agenda", desc: "Agendamento de horários, equipe e convênios" },
+              ].map((bt) => {
+                const selected = (form.business_type || "delivery") === bt.id;
+                return (
+                  <button
+                    key={bt.id}
+                    type="button"
+                    onClick={() =>
+                      setForm((prev) => {
+                        const next = { ...prev, business_type: bt.id };
+                        // Se mudou para clínica e a grade ainda estava no padrão noturno de delivery, ajusta p/ comercial
+                        if (
+                          bt.id === "clinic" &&
+                          prev.auto_hours_schedule?.tue?.open === "18:00" &&
+                          prev.auto_hours_schedule?.tue?.close === "22:40"
+                        ) {
+                          next.auto_hours_schedule = {
+                            mon: { enabled: true, open: "08:00", close: "18:00" },
+                            tue: { enabled: true, open: "08:00", close: "18:00" },
+                            wed: { enabled: true, open: "08:00", close: "18:00" },
+                            thu: { enabled: true, open: "08:00", close: "18:00" },
+                            fri: { enabled: true, open: "08:00", close: "18:00" },
+                            sat: { enabled: true, open: "08:00", close: "12:00" },
+                            sun: { enabled: false, open: "08:00", close: "12:00" },
+                          };
+                        }
+                        return next;
+                      })
+                    }
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      selected
+                        ? "bg-blue-50 border-blue-500 ring-2 ring-blue-500/20"
+                        : "bg-white border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <p className="text-xs font-extrabold text-slate-900">{bt.title}</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{bt.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         {form.business_type === "clinic" && (
           <div className="md:col-span-2 p-4 rounded-xl bg-cyan-50/60 border border-cyan-200 grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -664,6 +669,121 @@ export default function CompanyForm({
           </div>
         </div>
 
+        {/* Seletor de Layout Visual da Página (livre para Dono e Super-Admin) */}
+        <div>
+          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
+            ✨ Modelo de Layout da Página (Troque em 1 clique e teste qual combina mais)
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              {
+                id: "classic",
+                name: "Clássico Central",
+                desc: "Banner no topo, título centralizado e grade em 3 colunas.",
+                preview: (
+                  <div className="h-14 rounded-lg bg-slate-100 border border-slate-200 p-1.5 flex flex-col gap-1">
+                    <div className="h-4 rounded bg-slate-300 w-full" />
+                    <div className="h-1.5 rounded bg-slate-400 w-1/2 mx-auto" />
+                    <div className="grid grid-cols-3 gap-1 flex-1">
+                      <div className="rounded bg-white border border-slate-200" />
+                      <div className="rounded bg-white border border-slate-200" />
+                      <div className="rounded bg-white border border-slate-200" />
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                id: "hero_cover",
+                name: "Capa Impacto (App)",
+                desc: "Capa cheia com texto sobreposto e cards horizontais estilo app.",
+                preview: (
+                  <div className="h-14 rounded-lg bg-slate-100 border border-slate-200 p-1.5 flex flex-col gap-1">
+                    <div className="h-6 rounded bg-slate-800 p-1 flex flex-col justify-end gap-0.5">
+                      <div className="h-1.5 rounded bg-white/90 w-2/3" />
+                      <div className="h-1 rounded bg-white/50 w-1/2" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 flex-1">
+                      <div className="rounded bg-white border border-slate-200 flex items-center justify-between px-1">
+                        <div className="h-1.5 bg-slate-300 w-1/2 rounded" />
+                        <div className="w-3 h-3 rounded bg-slate-200" />
+                      </div>
+                      <div className="rounded bg-white border border-slate-200 flex items-center justify-between px-1">
+                        <div className="h-1.5 bg-slate-300 w-1/2 rounded" />
+                        <div className="w-3 h-3 rounded bg-slate-200" />
+                      </div>
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                id: "editorial",
+                name: "Editorial / Vitrine",
+                desc: "Topo dividido (texto + foto lado a lado) e cards amplos em 2 colunas.",
+                preview: (
+                  <div className="h-14 rounded-lg bg-slate-100 border border-slate-200 p-1.5 flex flex-col gap-1">
+                    <div className="grid grid-cols-2 gap-1 h-6">
+                      <div className="flex flex-col justify-center gap-0.5">
+                        <div className="h-1.5 rounded bg-slate-500 w-4/5" />
+                        <div className="h-1 rounded bg-slate-300 w-3/5" />
+                      </div>
+                      <div className="rounded bg-slate-300" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 flex-1">
+                      <div className="rounded bg-white border border-slate-200" />
+                      <div className="rounded bg-white border border-slate-200" />
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                id: "compact_menu",
+                name: "Cardápio Rápido",
+                desc: "Topo enxuto, busca instantânea e lista rápida para pedir/agendar.",
+                preview: (
+                  <div className="h-14 rounded-lg bg-slate-100 border border-slate-200 p-1.5 flex flex-col gap-1">
+                    <div className="h-3 rounded bg-white border border-slate-300 flex items-center px-1 gap-1">
+                      <div className="w-2 h-2 rounded-full bg-slate-400" />
+                      <div className="h-1 bg-slate-300 w-1/2 rounded" />
+                    </div>
+                    <div className="h-2.5 rounded-full bg-white border border-slate-200 w-4/5 mx-auto" />
+                    <div className="grid grid-cols-2 gap-1 flex-1">
+                      <div className="rounded bg-white border border-slate-200" />
+                      <div className="rounded bg-white border border-slate-200" />
+                    </div>
+                  </div>
+                ),
+              },
+            ].map((lt) => {
+              const selected = (form.layout_style || "classic") === lt.id;
+              return (
+                <button
+                  key={lt.id}
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, layout_style: lt.id }))}
+                  className={`p-3 rounded-xl border text-left transition cursor-pointer flex flex-col gap-2 ${
+                    selected
+                      ? "bg-white border-blue-600 ring-2 ring-blue-500/25 shadow-sm"
+                      : "bg-white/80 border-slate-200 hover:bg-white hover:border-slate-300"
+                  }`}
+                >
+                  {lt.preview}
+                  <div>
+                    <div className="flex items-center justify-between gap-1">
+                      <p className="text-xs font-extrabold text-slate-900">{lt.name}</p>
+                      {selected && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[9px] font-bold">
+                          Ativo
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">{lt.desc}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div>
             <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Logo</label>
@@ -741,7 +861,7 @@ export default function CompanyForm({
             className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
           />
         </div>
-        <div className="md:col-span-2">
+        <div className={isClinic ? "md:col-span-3" : "md:col-span-2"}>
           <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Endereço</label>
           <input
             type="text"
@@ -751,21 +871,25 @@ export default function CompanyForm({
             className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
           />
           <p className="text-[11px] text-slate-500 mt-1">
-            💡 Incluir <strong>Cidade - UF</strong> ajuda o QR Code dos motoboys a abrir sempre na cidade certa quando o cliente digita o endereço sem enviar GPS.
+            {isClinic
+              ? "💡 Esse endereço aparece no site, no botão Como Chegar e nas confirmações de agendamento enviadas pela IA."
+              : "💡 Incluir Cidade - UF ajuda o QR Code dos motoboys a abrir sempre na cidade certa quando o cliente digita o endereço sem enviar GPS."}
           </p>
         </div>
-        <div>
-          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Como Receber Pedidos pelo Site?</label>
-          <select
-            value={form.order_channel}
-            onChange={(e) => setForm({ ...form, order_channel: e.target.value })}
-            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
-          >
-            <option value="whatsapp">Somente WhatsApp (Vitrine segura → fecha no Zap)</option>
-            <option value="both">Painel ao Vivo + WhatsApp</option>
-            <option value="live">Somente Painel ao Vivo / Impressora</option>
-          </select>
-        </div>
+        {!isClinic && (
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Como Receber Pedidos pelo Site?</label>
+            <select
+              value={form.order_channel}
+              onChange={(e) => setForm({ ...form, order_channel: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+            >
+              <option value="whatsapp">Somente WhatsApp (Vitrine segura → fecha no Zap)</option>
+              <option value="both">Painel ao Vivo + WhatsApp</option>
+              <option value="live">Somente Painel ao Vivo / Impressora</option>
+            </select>
+          </div>
+        )}
         <div>
           <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Instagram (URL ou @perfil)</label>
           <input
@@ -788,15 +912,18 @@ export default function CompanyForm({
         </div>
       </div>
 
-      {/* Status da Loja e Taxas de Entrega */}
+      {/* Status da Loja/Clínica e Taxas de Entrega */}
       <div className="p-6 md:p-8 border-b border-slate-200 bg-emerald-50/30 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h3 className="text-sm font-bold uppercase text-slate-700 flex items-center gap-2">
-              <Store className="w-4 h-4 text-emerald-600" /> Status da Loja & Taxas de Entrega
+              <Store className="w-4 h-4 text-emerald-600" />{" "}
+              {isClinic ? "Status da Clínica & Grade de Horários" : "Status da Loja & Taxas de Entrega"}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Controle se a loja está aceitando pedidos (no site e no WhatsApp IA) e configure o frete.
+              {isClinic
+                ? "Controle se a clínica está aberta para atendimento presencial e configure a grade automática de horários."
+                : "Controle se a loja está aceitando pedidos (no site e no WhatsApp IA) e configure o frete."}
             </p>
           </div>
           <button
@@ -808,38 +935,50 @@ export default function CompanyForm({
                 : "bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700"
             }`}
           >
-            {form.is_open === false ? "🔴 Loja FECHADA (Pausada)" : "🟢 Loja ABERTA (Recebendo Pedidos)"}
+            {isClinic
+              ? form.is_open === false
+                ? "🔴 Clínica FECHADA (Pausada)"
+                : "🟢 Clínica ABERTA (Atendendo)"
+              : form.is_open === false
+              ? "🔴 Loja FECHADA (Pausada)"
+              : "🟢 Loja ABERTA (Recebendo Pedidos)"}
           </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div>
+          <div className={isClinic ? "md:col-span-2" : ""}>
             <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
               Aviso quando estiver fechada (Opcional)
             </label>
             <input
               type="text"
-              placeholder="Ex: Estamos fechados agora! Abrimos hoje às 18h."
+              placeholder={
+                isClinic
+                  ? "Ex: Clínica fechada agora! Atendemos de Seg a Sex das 08h às 18h (você já pode agendar online)."
+                  : "Ex: Estamos fechados agora! Abrimos hoje às 18h."
+              }
               value={form.closed_message || ""}
               onChange={(e) => setForm({ ...form, closed_message: e.target.value })}
               className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-bold uppercase text-slate-600 mb-2 flex items-center gap-1.5">
-              <Truck className="w-3.5 h-3.5 text-slate-500" /> Taxa de Entrega (Opcional)
-            </label>
-            <select
-              value={form.delivery_fee_mode || "none"}
-              onChange={(e) => setForm({ ...form, delivery_fee_mode: e.target.value })}
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
-            >
-              <option value="none">Sem taxa cadastrada (ou a combinar)</option>
-              <option value="fixed">Taxa fixa única para entrega</option>
-              <option value="neighborhood">Taxa por bairro (tabela de bairros)</option>
-            </select>
-          </div>
+          {!isClinic && (
+            <div>
+              <label className="block text-xs font-bold uppercase text-slate-600 mb-2 flex items-center gap-1.5">
+                <Truck className="w-3.5 h-3.5 text-slate-500" /> Taxa de Entrega (Opcional)
+              </label>
+              <select
+                value={form.delivery_fee_mode || "none"}
+                onChange={(e) => setForm({ ...form, delivery_fee_mode: e.target.value })}
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+              >
+                <option value="none">Sem taxa cadastrada (ou a combinar)</option>
+                <option value="fixed">Taxa fixa única para entrega</option>
+                <option value="neighborhood">Taxa por bairro (tabela de bairros)</option>
+              </select>
+            </div>
+          )}
         </div>
 
         {/* Abertura e Fechamento Automático pelo Relógio (Opcional) */}
@@ -1017,9 +1156,11 @@ export default function CompanyForm({
 
         {/* Chave Pix & Proteção Anti-Trote no Site */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-emerald-200/70">
-          <div>
+          <div className={isClinic ? "md:col-span-2" : ""}>
             <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
-              Chave Pix Oficial da Loja (Opcional — aparece no site e na IA)
+              {isClinic
+                ? "Chave Pix Oficial da Clínica (Opcional — informada pela IA para consultas/exames)"
+                : "Chave Pix Oficial da Loja (Opcional — aparece no site e na IA)"}
             </label>
             <input
               type="text"
@@ -1029,133 +1170,140 @@ export default function CompanyForm({
               className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
             />
           </div>
-          <div className="flex flex-col justify-end">
-            <label className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200 cursor-pointer hover:bg-slate-50 transition">
-              <input
-                type="checkbox"
-                checked={Boolean(form.require_prepaid_pix_web)}
-                onChange={(e) => setForm({ ...form, require_prepaid_pix_web: e.target.checked })}
-                className="mt-1 w-4 h-4 accent-emerald-600"
-              />
+          {!isClinic && (
+            <div className="flex flex-col justify-end">
+              <label className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200 cursor-pointer hover:bg-slate-50 transition">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.require_prepaid_pix_web)}
+                  onChange={(e) => setForm({ ...form, require_prepaid_pix_web: e.target.checked })}
+                  className="mt-1 w-4 h-4 accent-emerald-600"
+                />
+                <div>
+                  <p className="text-xs font-extrabold text-slate-800">
+                    🛡️ Exigir Pix antecipado em pedidos diretos pelo site (Anti-trote)
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Mostra a Chave Pix no checkout e marca o pedido como "Aguardando Pix" até cair na conta.
+                  </p>
+                </div>
+              </label>
+            </div>
+          )}
+        </div>
+
+        {!isClinic && (
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
-                <p className="text-xs font-extrabold text-slate-800">
-                  🛡️ Exigir Pix antecipado em pedidos diretos pelo site (Anti-trote)
-                </p>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Mostra a Chave Pix no checkout e marca o pedido como "Aguardando Pix" até cair na conta.
+                <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
+                  ⏱️ Prazo Padrão de Entrega (Mínimo a Máximo)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: 20 a 120 min (deixe vazio se não faz entrega)"
+                  value={form.delivery_time_default || ""}
+                  onChange={(e) => setForm({ ...form, delivery_time_default: e.target.value })}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Informado pela IA quando o controle de movimento em tempo real (em Pedidos ao Vivo) estiver desativado.
                 </p>
               </div>
-            </label>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div>
-            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
-              ⏱️ Prazo Padrão de Entrega (Mínimo a Máximo)
-            </label>
-            <input
-              type="text"
-              placeholder="Ex: 20 a 120 min (deixe vazio se não faz entrega)"
-              value={form.delivery_time_default || ""}
-              onChange={(e) => setForm({ ...form, delivery_time_default: e.target.value })}
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
-            />
-            <p className="text-[11px] text-slate-500 mt-1">
-              Informado pela IA quando o controle de movimento em tempo real (em Pedidos ao Vivo) estiver desativado.
-            </p>
-          </div>
-          <div>
-            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
-              🚦 Controle de Movimento / Prazo em Tempo Real
-            </label>
-            <select
-              value={form.delivery_time_estimate || ""}
-              onChange={(e) => setForm({ ...form, delivery_time_estimate: e.target.value })}
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
-            >
-              <option value="">Desativado (IA informa prazo mínimo a máximo)</option>
-              <option value="auto">⚡ Automático (estima pela fila de pedidos)</option>
-              <option value="20 a 40 min">🟢 Tranquilo — 20 a 40 min</option>
-              <option value="40 a 60 min">🟡 Moderado — 40 a 60 min</option>
-              <option value="60 a 90 min">🟠 Movimento Alto — 60 a 90 min</option>
-              <option value="90 a 120 min">🔴 Pico / Lotado — 90 a 120 min</option>
-            </select>
-            <p className="text-[11px] text-slate-500 mt-1">
-              O balconista também pode trocar isso em 1 clique na aba Pedidos ao Vivo durante a noite.
-            </p>
-          </div>
-        </div>
-
-        {form.delivery_fee_mode === "fixed" && (
-          <div className="max-w-sm">
-            <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
-              Valor da Taxa Fixa de Entrega
-            </label>
-            <input
-              type="text"
-              placeholder="Ex: R$ 6,00"
-              value={form.delivery_fee_fixed || ""}
-              onChange={(e) => setForm({ ...form, delivery_fee_fixed: e.target.value })}
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
-            />
-          </div>
-        )}
-
-        {form.delivery_fee_mode === "neighborhood" && (
-          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase text-slate-600">
-                Bairros Atendidos e Taxa de Entrega
-              </span>
-              <button
-                type="button"
-                onClick={addDeliveryZone}
-                className="text-xs bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> Adicionar Bairro
-              </button>
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
+                  🚦 Controle de Movimento / Prazo em Tempo Real
+                </label>
+                <select
+                  value={form.delivery_time_estimate || ""}
+                  onChange={(e) => setForm({ ...form, delivery_time_estimate: e.target.value })}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
+                >
+                  <option value="">Desativado (IA informa prazo mínimo a máximo)</option>
+                  <option value="auto">⚡ Automático (estima pela fila de pedidos)</option>
+                  <option value="20 a 40 min">🟢 Tranquilo — 20 a 40 min</option>
+                  <option value="40 a 60 min">🟡 Moderado — 40 a 60 min</option>
+                  <option value="60 a 90 min">🟠 Movimento Alto — 60 a 90 min</option>
+                  <option value="90 a 120 min">🔴 Pico / Lotado — 90 a 120 min</option>
+                </select>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  O balconista também pode trocar isso em 1 clique na aba Pedidos ao Vivo durante a noite.
+                </p>
+              </div>
             </div>
 
-            {(form.delivery_zones || []).length === 0 ? (
-              <p className="text-xs text-slate-400">
-                Nenhum bairro cadastrado ainda. Clique em "Adicionar Bairro" para definir os valores (ex: Centro — R$ 5,00).
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {(form.delivery_zones || []).map((zone, zIdx) => (
-                  <div key={zIdx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                    <input
-                      type="text"
-                      placeholder="Nome do bairro (ex: Centro)"
-                      value={zone.name}
-                      onChange={(e) => updateDeliveryZone(zIdx, "name", e.target.value)}
-                      className="sm:col-span-7 px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Taxa (ex: R$ 5,00 ou Grátis)"
-                      value={zone.fee}
-                      onChange={(e) => updateDeliveryZone(zIdx, "fee", e.target.value)}
-                      className="sm:col-span-4 px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removeDeliveryZone(zIdx)}
-                      title="Remover bairro"
-                      className="sm:col-span-1 text-slate-400 hover:text-rose-600 flex items-center justify-center py-1 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
+            {form.delivery_fee_mode === "fixed" && (
+              <div className="max-w-sm">
+                <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
+                  Valor da Taxa Fixa de Entrega
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: R$ 6,00"
+                  value={form.delivery_fee_fixed || ""}
+                  onChange={(e) => setForm({ ...form, delivery_fee_fixed: e.target.value })}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
+                />
               </div>
             )}
-          </div>
+
+            {form.delivery_fee_mode === "neighborhood" && (
+              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase text-slate-600">
+                    Bairros Atendidos e Taxa de Entrega
+                  </span>
+                  <button
+                    type="button"
+                    onClick={addDeliveryZone}
+                    className="text-xs bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Adicionar Bairro
+                  </button>
+                </div>
+
+                {(form.delivery_zones || []).length === 0 ? (
+                  <p className="text-xs text-slate-400">
+                    Nenhum bairro cadastrado ainda. Clique em "Adicionar Bairro" para definir os valores (ex: Centro — R$ 5,00).
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {(form.delivery_zones || []).map((zone, zIdx) => (
+                      <div key={zIdx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                        <input
+                          type="text"
+                          placeholder="Nome do bairro (ex: Centro)"
+                          value={zone.name}
+                          onChange={(e) => updateDeliveryZone(zIdx, "name", e.target.value)}
+                          className="sm:col-span-7 px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Taxa (ex: R$ 5,00 ou Grátis)"
+                          value={zone.fee}
+                          onChange={(e) => updateDeliveryZone(zIdx, "fee", e.target.value)}
+                          className="sm:col-span-4 px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeDeliveryZone(zIdx)}
+                          title="Remover bairro"
+                          className="sm:col-span-1 text-slate-400 hover:text-rose-600 flex items-center justify-center py-1 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
       </div>
 
-      {/* Cupons de Desconto (Opcional — funciona no Site e no WhatsApp IA) */}
+      {/* Cupons de Desconto (Opcional — Delivery e Varejo) */}
+      {!isClinic && (
       <div className="p-6 md:p-8 border-b border-slate-200 bg-amber-50/30 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -1256,6 +1404,7 @@ export default function CompanyForm({
           </div>
         )}
       </div>
+      )}
 
       {/* Promoções & Combos em Destaque (Opcional — aparece em destaque no site e a IA recomenda!) */}
       <div className="p-6 md:p-8 border-b border-slate-200 bg-orange-50/40 space-y-4">

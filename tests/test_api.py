@@ -1644,3 +1644,64 @@ async def test_exam_request_photo_reader_and_whatsapp_image_simulation():
             assert "foto" in wa_img.json()["reply"].lower() or "guia" in wa_img.json()["reply"].lower()
     finally:
         ai_service.client = original_client
+
+
+@pytest.mark.asyncio
+async def test_layout_style_update_and_business_type_locked_to_admin():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        owner_login = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        owner_token = owner_login.json()["access_token"]
+
+        admin_login = await client.post(
+            "/api/auth/login",
+            data={"username": "admin@test.com", "password": "admin123"},
+        )
+        admin_token = admin_login.json()["access_token"]
+
+        # Dono pode trocar o layout visual livremente, mas NÃO pode alterar business_type
+        owner_upd = await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {owner_token}"},
+            json={
+                "layout_style": "hero_cover",
+                "business_type": "clinic",
+            },
+        )
+        assert owner_upd.status_code == 200
+        owner_body = owner_upd.json()
+        assert owner_body["layout_style"] == "hero_cover"
+        assert owner_body["business_type"] == "delivery"
+
+        # Layout inválido cai no fallback seguro "classic"
+        bad_layout = await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {owner_token}"},
+            json={"layout_style": "layout-inexistente"},
+        )
+        assert bad_layout.status_code == 200
+        assert bad_layout.json()["layout_style"] == "classic"
+
+        # Super-Admin consegue alterar business_type e escolher outro layout
+        admin_upd = await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={
+                "business_type": "retail",
+                "layout_style": "editorial",
+            },
+        )
+        assert admin_upd.status_code == 200
+        assert admin_upd.json()["business_type"] == "retail"
+        assert admin_upd.json()["layout_style"] == "editorial"
+
+        # Restaura loja-a para delivery
+        restore = await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"business_type": "delivery", "layout_style": "classic"},
+        )
+        assert restore.status_code == 200

@@ -130,6 +130,7 @@ class Company(Base):
     primary_color = Column(String(20), default="blue")
     font_family = Column(String(30), default="sans")
     theme_mode = Column(String(20), default="light")  # light, dark
+    layout_style = Column(String(30), default="classic")  # classic, hero_cover, editorial, compact_menu
     section_title = Column(String(60), default="Nossos Produtos & Serviços")
     menu_note = Column(Text, default="")
     logo_url = Column(String(300), default="")

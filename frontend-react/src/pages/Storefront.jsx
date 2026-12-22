@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Clock, Phone, MapPin, Store, Settings, Navigation, Info, Flame, Plus, Minus, ShoppingCart, Moon, Sun, CalendarDays, Users, ShieldCheck } from "lucide-react";
+import { Clock, Phone, MapPin, Store, Settings, Navigation, Info, Flame, Plus, Minus, ShoppingCart, Moon, Sun, CalendarDays, Users, ShieldCheck, Search, X } from "lucide-react";
 import { fetchCompanies, fetchCompanyBySlug } from "../services/api";
 import ServiceCard from "../components/ServiceCard";
 import ChatWidget from "../components/ChatWidget";
@@ -67,6 +67,7 @@ export default function Storefront() {
   const [company, setCompany] = useState(null);
   const [cart, setCart] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("Todos");
+  const [searchQuery, setSearchQuery] = useState("");
   const [darkOverride, setDarkOverride] = useState(null);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [bookingService, setBookingService] = useState("");
@@ -95,6 +96,7 @@ export default function Storefront() {
         setCompany(data);
         setCart([]);
         setSelectedCategory("Todos");
+        setSearchQuery("");
         setDarkOverride(null);
         document.title = `${data.name} - Site Oficial`;
       })
@@ -144,6 +146,7 @@ export default function Storefront() {
 
   const theme = getThemeStyles(company?.primary_color);
   const fontClass = FONT_MAP[company?.font_family] || "font-sans";
+  const layoutStyle = company?.layout_style || "classic";
   const sectionTitle = company?.section_title || "Nossos Produtos & Serviços";
   const youtubeUrl = getYoutubeEmbedUrl(company?.video_url);
   const instagramHref = getInstagramHref(company?.instagram_url);
@@ -156,27 +159,54 @@ export default function Storefront() {
     (p) => p && p.title && p.is_active !== false
   );
   const categories = rawCategories.length > 0 ? ["Todos", ...rawCategories] : [];
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const matchesSearch = (s) => {
+    if (!normalizedSearch) return true;
+    const optText = (s.options || []).map((o) => `${o?.name || ""} ${o?.description || ""}`).join(" ");
+    const haystack = `${s.title || ""} ${s.description || ""} ${s.category || ""} ${optText}`.toLowerCase();
+    return haystack.includes(normalizedSearch);
+  };
   const visibleServices = company?.services
-    ? selectedCategory === "Todos"
-      ? company.services
-      : company.services.filter((s) => (s.category || "").trim() === selectedCategory)
+    ? (selectedCategory === "Todos"
+        ? company.services
+        : company.services.filter((s) => (s.category || "").trim() === selectedCategory)
+      ).filter(matchesSearch)
     : [];
 
   const groupedSections = (() => {
     if (!company?.services?.length) return [];
     if (selectedCategory !== "Todos" || rawCategories.length === 0) {
-      return [{ title: null, items: visibleServices }];
+      return visibleServices.length > 0 ? [{ title: null, items: visibleServices }] : [];
     }
-    const sections = rawCategories.map((cat) => ({
-      title: cat,
-      items: company.services.filter((s) => (s.category || "").trim() === cat),
-    }));
-    const uncategorized = company.services.filter((s) => !(s.category || "").trim());
+    const sections = rawCategories
+      .map((cat) => ({
+        title: cat,
+        items: company.services.filter((s) => (s.category || "").trim() === cat && matchesSearch(s)),
+      }))
+      .filter((sec) => sec.items.length > 0);
+    const uncategorized = company.services.filter((s) => !(s.category || "").trim() && matchesSearch(s));
     if (uncategorized.length > 0) {
       sections.push({ title: "Outros", items: uncategorized });
     }
     return sections;
   })();
+
+  const cardLayoutMode =
+    layoutStyle === "hero_cover"
+      ? "horizontal"
+      : layoutStyle === "compact_menu"
+      ? "compact"
+      : layoutStyle === "editorial"
+      ? "editorial"
+      : "classic";
+  const servicesGridClass =
+    layoutStyle === "classic"
+      ? "grid md:grid-cols-3 gap-6"
+      : layoutStyle === "compact_menu"
+      ? "grid md:grid-cols-2 gap-3.5"
+      : layoutStyle === "hero_cover"
+      ? "grid md:grid-cols-2 gap-4"
+      : "grid md:grid-cols-2 gap-6";
 
   const isDarkMode = darkOverride !== null ? darkOverride : company?.theme_mode === "dark";
 
@@ -272,16 +302,6 @@ export default function Storefront() {
 
         {company && (
           <>
-            {company.banner_url && (
-              <div className="max-w-6xl mx-auto px-4 pt-6">
-                <img
-                  src={company.banner_url}
-                  alt={company.name}
-                  className="w-full h-56 md:h-80 object-cover rounded-2xl shadow-md border border-slate-200"
-                />
-              </div>
-            )}
-
             {company.is_subscription_blocked ? (
               <div className="bg-slate-900 text-amber-300 px-4 py-3 text-center text-xs sm:text-sm font-bold shadow-xs">
                 ⏸️ Esta loja está temporariamente pausada para pedidos online. Entre em contato diretamente pelo telefone da loja.
@@ -300,47 +320,456 @@ export default function Storefront() {
               )
             )}
 
-            <section className="max-w-6xl mx-auto px-4 py-8 sm:py-12 text-center">
-              <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold text-slate-900 mb-3 sm:mb-4 tracking-tight">
-                {company.name}
-              </h1>
-              <p className="text-base sm:text-lg md:text-xl text-slate-600 max-w-2xl mx-auto mb-6 sm:mb-8">
-                {company.tagline || "Soluções completas com atendimento inteligente."}
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                {isClinic && !company.is_subscription_blocked && (
-                  <button
-                    type="button"
-                    onClick={() => openBookingModal("", "")}
-                    style={theme.bgStyle}
-                    className={`inline-flex items-center gap-2 ${theme.bg} hover:opacity-90 text-white px-6 py-3 rounded-xl font-bold shadow transition cursor-pointer`}
-                  >
-                    <CalendarDays className="w-5 h-5" /> Agendar Horário Online
-                  </button>
-                )}
-                <a
-                  href="#services"
-                  style={!isClinic ? theme.bgStyle : undefined}
-                  className={
-                    isClinic
-                      ? "inline-block bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 px-6 py-3 rounded-xl font-semibold shadow-xs transition"
-                      : `inline-block ${theme.bg} hover:opacity-90 text-white px-6 py-3 rounded-xl font-medium shadow transition`
-                  }
-                >
-                  Ver {sectionTitle}
-                </a>
-              </div>
-              {isClinic && company.insurance_plans && company.insurance_plans.trim() && (
-                <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-2 px-4 py-2 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700 shadow-2xs">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span>Atendemos:</span>
-                  <strong className="text-slate-900">{company.insurance_plans}</strong>
+            {/* LAYOUT 2: CAPA IMPACTO (APP) */}
+            {layoutStyle === "hero_cover" ? (
+              <>
+                <section className="max-w-6xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6">
+                  <div className="relative rounded-3xl overflow-hidden shadow-xl border border-slate-200/30 bg-slate-950 min-h-[320px] sm:min-h-[400px] flex items-end">
+                    {company.banner_url ? (
+                      <img
+                        src={company.banner_url}
+                        alt={company.name}
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div
+                        style={theme.bgStyle}
+                        className={`absolute inset-0 ${theme.bg} opacity-85`}
+                      />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/65 to-slate-950/25" />
+
+                    <div className="relative z-10 w-full p-6 sm:p-10 text-left text-white space-y-4">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        {company.logo_url && (
+                          <img
+                            src={company.logo_url}
+                            alt="Logo"
+                            className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover border-2 border-white/30 shadow-lg"
+                          />
+                        )}
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold backdrop-blur-md ${
+                            !isStoreEffectivelyOpen
+                              ? "bg-rose-600/90 text-white"
+                              : "bg-emerald-500/90 text-white"
+                          }`}
+                        >
+                          <span className="w-2 h-2 rounded-full bg-white" />
+                          {!isStoreEffectivelyOpen ? "Fechado agora" : "Aberto agora"}
+                        </span>
+                        {isStoreEffectivelyOpen && company.effective_delivery_time && (
+                          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-black/50 backdrop-blur-md text-amber-300 text-xs font-bold border border-white/15">
+                            ⏱️ Entrega: {company.effective_delivery_time}
+                          </span>
+                        )}
+                      </div>
+
+                      <div>
+                        <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white drop-shadow-sm">
+                          {company.name}
+                        </h1>
+                        <p className="text-sm sm:text-lg text-slate-200 max-w-2xl mt-2 leading-relaxed">
+                          {company.tagline || "Soluções completas com atendimento inteligente."}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
+                        {isClinic && !company.is_subscription_blocked && (
+                          <button
+                            type="button"
+                            onClick={() => openBookingModal("", "")}
+                            style={theme.bgStyle}
+                            className={`inline-flex items-center gap-2 ${theme.bg} hover:opacity-95 text-white px-6 py-3 rounded-xl font-bold shadow-lg transition cursor-pointer`}
+                          >
+                            <CalendarDays className="w-5 h-5" /> Agendar Horário Online
+                          </button>
+                        )}
+                        <a
+                          href="#services"
+                          style={!isClinic ? theme.bgStyle : undefined}
+                          className={
+                            isClinic
+                              ? "inline-block bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/30 px-6 py-3 rounded-xl font-semibold transition"
+                              : `inline-block ${theme.bg} hover:opacity-95 text-white px-6 py-3 rounded-xl font-bold shadow-lg transition`
+                          }
+                        >
+                          Ver {sectionTitle}
+                        </a>
+                      </div>
+
+                      {isClinic && company.insurance_plans && company.insurance_plans.trim() && (
+                        <div className="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/45 backdrop-blur-md border border-white/15 text-xs text-slate-100">
+                          <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                          <span>Atendemos:</span>
+                          <strong className="text-white">{company.insurance_plans}</strong>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </section>
+
+                <section className="max-w-6xl mx-auto px-3 sm:px-4 mt-4 mb-8">
+                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-3.5 flex flex-wrap items-center justify-between gap-4 text-xs sm:text-sm">
+                    <div className="flex items-center gap-2 text-slate-700">
+                      <Clock className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span className="font-semibold">{company.hours || "Consulte horário"}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-slate-700">
+                      <Phone className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span className="font-semibold">{company.phone || "Não informado"}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-slate-700">
+                      <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span className="font-semibold">{company.address || "Atendimento online"}</span>
+                      {mapsHref && (
+                        <a
+                          href={mapsHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline ml-1"
+                        >
+                          <Navigation className="w-3.5 h-3.5" /> Mapa
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              </>
+            ) : layoutStyle === "editorial" ? (
+              /* LAYOUT 3: EDITORIAL / VITRINE (2 COLUNAS) */
+              <>
+                <section className="max-w-6xl mx-auto px-4 py-8 sm:py-12">
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+                    <div className="md:col-span-6 space-y-5 text-left">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+                            !isStoreEffectivelyOpen
+                              ? "bg-rose-50 text-rose-700"
+                              : "bg-emerald-50 text-emerald-700"
+                          }`}
+                        >
+                          <span
+                            className={`w-2 h-2 rounded-full ${
+                              !isStoreEffectivelyOpen ? "bg-rose-500" : "bg-emerald-500"
+                            }`}
+                          />
+                          {!isStoreEffectivelyOpen ? "Fechado agora" : "Aberto agora"}
+                        </span>
+                        {isStoreEffectivelyOpen && company.effective_delivery_time && (
+                          <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-800 text-xs font-bold">
+                            ⏱️ Entrega: {company.effective_delivery_time}
+                          </span>
+                        )}
+                      </div>
+
+                      <h1 className="text-3xl sm:text-5xl font-black text-slate-900 tracking-tight leading-[1.08]">
+                        {company.name}
+                      </h1>
+                      <p className="text-base sm:text-lg text-slate-600 leading-relaxed">
+                        {company.tagline || "Soluções completas com atendimento inteligente."}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
+                        {isClinic && !company.is_subscription_blocked && (
+                          <button
+                            type="button"
+                            onClick={() => openBookingModal("", "")}
+                            style={theme.bgStyle}
+                            className={`inline-flex items-center gap-2 ${theme.bg} hover:opacity-90 text-white px-6 py-3 rounded-xl font-bold shadow transition cursor-pointer`}
+                          >
+                            <CalendarDays className="w-5 h-5" /> Agendar Horário Online
+                          </button>
+                        )}
+                        <a
+                          href="#services"
+                          style={!isClinic ? theme.bgStyle : undefined}
+                          className={
+                            isClinic
+                              ? "inline-block bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 px-6 py-3 rounded-xl font-semibold shadow-xs transition"
+                              : `inline-block ${theme.bg} hover:opacity-90 text-white px-6 py-3 rounded-xl font-bold shadow transition`
+                          }
+                        >
+                          Ver {sectionTitle}
+                        </a>
+                      </div>
+
+                      {isClinic && company.insurance_plans && company.insurance_plans.trim() && (
+                        <div className="inline-flex flex-wrap items-center gap-2 px-4 py-2 rounded-2xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 shadow-2xs">
+                          <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                          <span>Atendemos:</span>
+                          <strong className="text-slate-900">{company.insurance_plans}</strong>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="md:col-span-6">
+                      {company.banner_url ? (
+                        <img
+                          src={company.banner_url}
+                          alt={company.name}
+                          className="w-full h-64 sm:h-80 md:h-[360px] object-cover rounded-3xl shadow-xl border border-slate-200"
+                        />
+                      ) : (
+                        <div
+                          style={theme.bgStyle}
+                          className={`w-full h-64 sm:h-80 rounded-3xl ${theme.bg} text-white p-8 flex flex-col items-center justify-center text-center shadow-xl gap-3`}
+                        >
+                          {company.logo_url ? (
+                            <img
+                              src={company.logo_url}
+                              alt="Logo"
+                              className="w-24 h-24 rounded-3xl object-cover border-4 border-white/25 shadow-lg"
+                            />
+                          ) : (
+                            <Store className="w-16 h-16 opacity-90" />
+                          )}
+                          <p className="text-2xl font-black tracking-tight">{company.name}</p>
+                          <p className="text-sm text-white/85 max-w-xs">{company.hours || "Atendimento digital"}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </section>
+
+                <section className="max-w-6xl mx-auto px-4 mb-10">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-xs flex items-start gap-3">
+                      <Clock className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
+                      <div>
+                        <h4 className="text-[11px] uppercase font-bold text-slate-400">Horário</h4>
+                        <p className="text-sm font-semibold text-slate-800 mt-0.5">{company.hours || "Consulte"}</p>
+                      </div>
+                    </div>
+                    <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-xs flex items-start gap-3">
+                      <Phone className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
+                      <div>
+                        <h4 className="text-[11px] uppercase font-bold text-slate-400">WhatsApp / Telefone</h4>
+                        <p className="text-sm font-semibold text-slate-800 mt-0.5">{company.phone || "Não informado"}</p>
+                      </div>
+                    </div>
+                    <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-xs flex items-start gap-3">
+                      <MapPin className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <h4 className="text-[11px] uppercase font-bold text-slate-400">Endereço</h4>
+                        <p className="text-sm font-semibold text-slate-800 mt-0.5">{company.address || "Atendimento online"}</p>
+                        {mapsHref && (
+                          <a
+                            href={mapsHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline"
+                          >
+                            <Navigation className="w-3.5 h-3.5" /> Como Chegar
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              </>
+            ) : layoutStyle === "compact_menu" ? (
+              /* LAYOUT 4: CARDÁPIO RÁPIDO (ENXUTO + BUSCA INSTANTÂNEA) */
+              <section className="max-w-5xl mx-auto px-4 pt-5 pb-2">
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  {company.banner_url && (
+                    <img
+                      src={company.banner_url}
+                      alt={company.name}
+                      className="w-full h-32 sm:h-40 object-cover border-b border-slate-200"
+                    />
+                  )}
+                  <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                      <div
+                        style={theme.bgStyle}
+                        className={`w-14 h-14 rounded-2xl ${theme.bg} text-white flex items-center justify-center shadow overflow-hidden shrink-0`}
+                      >
+                        {company.logo_url ? (
+                          <img src={company.logo_url} alt="Logo" className="w-full h-full object-cover" />
+                        ) : (
+                          <Store className="w-6 h-6" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate">
+                            {company.name}
+                          </h1>
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                              !isStoreEffectivelyOpen
+                                ? "bg-rose-50 text-rose-700"
+                                : "bg-emerald-50 text-emerald-700"
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                !isStoreEffectivelyOpen ? "bg-rose-500" : "bg-emerald-500"
+                              }`}
+                            />
+                            {!isStoreEffectivelyOpen ? "Fechado" : "Aberto"}
+                          </span>
+                        </div>
+                        {company.tagline && (
+                          <p className="text-xs sm:text-sm text-slate-600 mt-0.5 line-clamp-2">{company.tagline}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {isClinic && !company.is_subscription_blocked && (
+                      <button
+                        type="button"
+                        onClick={() => openBookingModal("", "")}
+                        style={theme.bgStyle}
+                        className={`inline-flex items-center justify-center gap-2 ${theme.bg} hover:opacity-90 text-white px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow shrink-0 transition cursor-pointer`}
+                      >
+                        <CalendarDays className="w-4 h-4" /> Agendar Horário
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="px-4 sm:px-5 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-600">
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <Clock className="w-3.5 h-3.5 text-slate-400" /> {company.hours || "Consulte"}
+                    </span>
+                    {isStoreEffectivelyOpen && company.effective_delivery_time && (
+                      <span className="font-bold text-amber-700">⏱️ {company.effective_delivery_time}</span>
+                    )}
+                    {company.phone && (
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <Phone className="w-3.5 h-3.5 text-slate-400" /> {company.phone}
+                      </span>
+                    )}
+                    {company.address && (
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <MapPin className="w-3.5 h-3.5 text-slate-400" /> {company.address}
+                        {mapsHref && (
+                          <a
+                            href={mapsHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-blue-600 font-bold hover:underline ml-1"
+                          >
+                            Mapa
+                          </a>
+                        )}
+                      </span>
+                    )}
+                    {isClinic && company.insurance_plans && company.insurance_plans.trim() && (
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                        <ShieldCheck className="w-3.5 h-3.5" /> {company.insurance_plans}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              )}
-            </section>
+              </section>
+            ) : (
+              /* LAYOUT 1: CLÁSSICO CENTRAL (PADRÃO) */
+              <>
+                {company.banner_url && (
+                  <div className="max-w-6xl mx-auto px-4 pt-6">
+                    <img
+                      src={company.banner_url}
+                      alt={company.name}
+                      className="w-full h-56 md:h-80 object-cover rounded-2xl shadow-md border border-slate-200"
+                    />
+                  </div>
+                )}
+
+                <section className="max-w-6xl mx-auto px-4 py-8 sm:py-12 text-center">
+                  <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold text-slate-900 mb-3 sm:mb-4 tracking-tight">
+                    {company.name}
+                  </h1>
+                  <p className="text-base sm:text-lg md:text-xl text-slate-600 max-w-2xl mx-auto mb-6 sm:mb-8">
+                    {company.tagline || "Soluções completas com atendimento inteligente."}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    {isClinic && !company.is_subscription_blocked && (
+                      <button
+                        type="button"
+                        onClick={() => openBookingModal("", "")}
+                        style={theme.bgStyle}
+                        className={`inline-flex items-center gap-2 ${theme.bg} hover:opacity-90 text-white px-6 py-3 rounded-xl font-bold shadow transition cursor-pointer`}
+                      >
+                        <CalendarDays className="w-5 h-5" /> Agendar Horário Online
+                      </button>
+                    )}
+                    <a
+                      href="#services"
+                      style={!isClinic ? theme.bgStyle : undefined}
+                      className={
+                        isClinic
+                          ? "inline-block bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 px-6 py-3 rounded-xl font-semibold shadow-xs transition"
+                          : `inline-block ${theme.bg} hover:opacity-90 text-white px-6 py-3 rounded-xl font-medium shadow transition`
+                      }
+                    >
+                      Ver {sectionTitle}
+                    </a>
+                  </div>
+                  {isClinic && company.insurance_plans && company.insurance_plans.trim() && (
+                    <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-2 px-4 py-2 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700 shadow-2xs">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                      <span>Atendemos:</span>
+                      <strong className="text-slate-900">{company.insurance_plans}</strong>
+                    </div>
+                  )}
+                </section>
+
+                <section className="max-w-5xl mx-auto px-4 mb-12">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+                    <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-sm">
+                      <Clock className="w-5 h-5 text-slate-400 mx-auto mb-2" />
+                      <h4 className="text-xs uppercase font-bold text-slate-400">Horário de Funcionamento</h4>
+                      <p className="text-sm font-semibold text-slate-800 mt-1">{company.hours || "Consulte"}</p>
+                      <span
+                        className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                          !isStoreEffectivelyOpen
+                            ? "bg-rose-50 text-rose-700"
+                            : "bg-emerald-50 text-emerald-700"
+                        }`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            !isStoreEffectivelyOpen ? "bg-rose-500" : "bg-emerald-500"
+                          }`}
+                        />
+                        {!isStoreEffectivelyOpen ? "Fechado agora" : "Aberto agora"}
+                      </span>
+                      {isStoreEffectivelyOpen && company.effective_delivery_time && (
+                        <p className="mt-1.5 text-[11px] font-bold text-amber-700">
+                          ⏱️ Entrega: {company.effective_delivery_time}
+                        </p>
+                      )}
+                    </div>
+                    <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-sm">
+                      <Phone className="w-5 h-5 text-slate-400 mx-auto mb-2" />
+                      <h4 className="text-xs uppercase font-bold text-slate-400">WhatsApp / Telefone</h4>
+                      <p className="text-sm font-semibold text-slate-800 mt-1">{company.phone || "Não informado"}</p>
+                    </div>
+                    <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-sm">
+                      <MapPin className="w-5 h-5 text-slate-400 mx-auto mb-2" />
+                      <h4 className="text-xs uppercase font-bold text-slate-400">Endereço</h4>
+                      <p className="text-sm font-semibold text-slate-800 mt-1">{company.address || "Atendimento online"}</p>
+                      {mapsHref && (
+                        <a
+                          href={mapsHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline"
+                        >
+                          <Navigation className="w-3.5 h-3.5" /> Como Chegar
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              </>
+            )}
 
             {company.video_url && (
-              <section className="max-w-4xl mx-auto px-4 mb-12">
+              <section className="max-w-4xl mx-auto px-4 mt-4 mb-10">
                 <div className="rounded-2xl overflow-hidden shadow-lg border border-slate-200 bg-black aspect-video">
                   {youtubeUrl ? (
                     <iframe className="w-full h-full" src={youtubeUrl} allowFullScreen title="Vídeo" />
@@ -350,55 +779,6 @@ export default function Storefront() {
                 </div>
               </section>
             )}
-
-            <section className="max-w-5xl mx-auto px-4 mb-12">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
-                <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-sm">
-                  <Clock className="w-5 h-5 text-slate-400 mx-auto mb-2" />
-                  <h4 className="text-xs uppercase font-bold text-slate-400">Horário de Funcionamento</h4>
-                  <p className="text-sm font-semibold text-slate-800 mt-1">{company.hours || "Consulte"}</p>
-                  <span
-                    className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                      !isStoreEffectivelyOpen
-                        ? "bg-rose-50 text-rose-700"
-                        : "bg-emerald-50 text-emerald-700"
-                    }`}
-                  >
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        !isStoreEffectivelyOpen ? "bg-rose-500" : "bg-emerald-500"
-                      }`}
-                    />
-                    {!isStoreEffectivelyOpen ? "Fechado agora" : "Aberto agora"}
-                  </span>
-                  {isStoreEffectivelyOpen && company.effective_delivery_time && (
-                    <p className="mt-1.5 text-[11px] font-bold text-amber-700">
-                      ⏱️ Entrega: {company.effective_delivery_time}
-                    </p>
-                  )}
-                </div>
-                <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-sm">
-                  <Phone className="w-5 h-5 text-slate-400 mx-auto mb-2" />
-                  <h4 className="text-xs uppercase font-bold text-slate-400">WhatsApp / Telefone</h4>
-                  <p className="text-sm font-semibold text-slate-800 mt-1">{company.phone || "Não informado"}</p>
-                </div>
-                <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-sm">
-                  <MapPin className="w-5 h-5 text-slate-400 mx-auto mb-2" />
-                  <h4 className="text-xs uppercase font-bold text-slate-400">Endereço</h4>
-                  <p className="text-sm font-semibold text-slate-800 mt-1">{company.address || "Atendimento online"}</p>
-                  {mapsHref && (
-                    <a
-                      href={mapsHref}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline"
-                    >
-                      <Navigation className="w-3.5 h-3.5" /> Como Chegar
-                    </a>
-                  )}
-                </div>
-              </div>
-            </section>
 
             {activePromotions.length > 0 && (
               <section className="max-w-6xl mx-auto px-4 pt-2 pb-6">
@@ -523,13 +903,40 @@ export default function Storefront() {
               </section>
             )}
 
-            <section id="services" className="max-w-6xl mx-auto px-4 py-8">
-              <div className="text-center mb-6">
+            <section id="services" className={`${layoutStyle === "compact_menu" ? "max-w-5xl py-6" : "max-w-6xl py-8"} mx-auto px-4`}>
+              <div className={`${layoutStyle === "editorial" ? "text-left mb-7" : "text-center mb-6"}`}>
                 <h2 className="text-2xl md:text-3xl font-bold text-slate-900">{sectionTitle}</h2>
                 <p className="text-slate-500 text-sm mt-1">
                   Confira nossas opções ou tire dúvidas com nossa inteligência artificial.
                 </p>
               </div>
+
+              {layoutStyle === "compact_menu" && (
+                <div className="max-w-xl mx-auto mb-5 relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={
+                      isClinic
+                        ? "Buscar exame, especialidade ou consulta..."
+                        : "Buscar no cardápio (ex: picanha, coca, combo)..."
+                    }
+                    className="w-full pl-10 pr-10 py-2.5 rounded-full bg-white border border-slate-300 text-sm outline-none shadow-2xs focus:ring-2 focus:ring-blue-500/30"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      aria-label="Limpar busca"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              )}
 
               {company.menu_note && company.menu_note.trim() && (
                 <div className="max-w-3xl mx-auto mb-6 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-950 text-xs sm:text-sm flex items-start gap-2.5 shadow-xs">
@@ -539,7 +946,7 @@ export default function Storefront() {
               )}
 
               {categories.length > 0 && (
-                <div className="flex flex-wrap justify-center gap-2 mb-8">
+                <div className={`flex flex-wrap ${layoutStyle === "editorial" ? "justify-start" : "justify-center"} gap-2 mb-8`}>
                   {categories.map((cat) => {
                     const isActive = selectedCategory === cat;
                     return (
@@ -561,49 +968,65 @@ export default function Storefront() {
                 </div>
               )}
 
-              <div className="space-y-10">
-                {groupedSections.map((section, secIdx) => (
-                  <div key={section.title || `sec-${secIdx}`}>
-                    {section.title && (
-                      <div className="flex items-center gap-3 mb-5">
-                        <span
-                          style={theme.bgStyle}
-                          className={`w-1.5 h-6 rounded-full ${theme.bg}`}
-                        />
-                        <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">
-                          {section.title}
-                        </h3>
-                        <span className="text-xs font-semibold text-slate-400">
-                          ({section.items.length} {section.items.length === 1 ? "item" : "itens"})
-                        </span>
-                        <div className="flex-1 h-px bg-slate-200/80" />
-                      </div>
-                    )}
-
-                    <div className="grid md:grid-cols-3 gap-6">
-                      {section.items.map((srv) => {
-                        const cartItem = cart.find((i) => i.id === srv.id);
-                        return (
-                          <ServiceCard
-                            key={srv.id}
-                            service={srv}
-                            badgeClass={theme.badge}
-                            themeBg={theme.bg}
-                            themeBgStyle={theme.bgStyle}
-                            themeBadgeStyle={theme.badgeStyle}
-                            qty={cartItem ? cartItem.qty : 0}
-                            cart={cart}
-                            storeClosed={!isStoreEffectivelyOpen}
-                            isClinic={isClinic}
-                            onBook={(title) => openBookingModal(title, "")}
-                            onUpdateQty={handleUpdateQty}
+              {groupedSections.length === 0 && normalizedSearch ? (
+                <div className="text-center py-10 bg-white rounded-2xl border border-slate-200">
+                  <p className="text-sm font-semibold text-slate-600">
+                    Nenhum item encontrado para "{searchQuery}".
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="mt-3 px-4 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+                  >
+                    Limpar busca
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-10">
+                  {groupedSections.map((section, secIdx) => (
+                    <div key={section.title || `sec-${secIdx}`}>
+                      {section.title && (
+                        <div className="flex items-center gap-3 mb-5">
+                          <span
+                            style={theme.bgStyle}
+                            className={`w-1.5 h-6 rounded-full ${theme.bg}`}
                           />
-                        );
-                      })}
+                          <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">
+                            {section.title}
+                          </h3>
+                          <span className="text-xs font-semibold text-slate-400">
+                            ({section.items.length} {section.items.length === 1 ? "item" : "itens"})
+                          </span>
+                          <div className="flex-1 h-px bg-slate-200/80" />
+                        </div>
+                      )}
+
+                      <div className={servicesGridClass}>
+                        {section.items.map((srv) => {
+                          const cartItem = cart.find((i) => i.id === srv.id);
+                          return (
+                            <ServiceCard
+                              key={srv.id}
+                              service={srv}
+                              badgeClass={theme.badge}
+                              themeBg={theme.bg}
+                              themeBgStyle={theme.bgStyle}
+                              themeBadgeStyle={theme.badgeStyle}
+                              qty={cartItem ? cartItem.qty : 0}
+                              cart={cart}
+                              storeClosed={!isStoreEffectivelyOpen}
+                              isClinic={isClinic}
+                              layoutMode={cardLayoutMode}
+                              onBook={(title) => openBookingModal(title, "")}
+                              onUpdateQty={handleUpdateQty}
+                            />
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </section>
 
             {/* Seção Nossa Equipe / Especialistas */}

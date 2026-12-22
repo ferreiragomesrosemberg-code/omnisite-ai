@@ -29,6 +29,7 @@ const EMPTY_COMPANY = {
   primary_color: "blue",
   font_family: "sans",
   theme_mode: "light",
+  layout_style: "classic",
   section_title: "Nossos Produtos & Serviços",
   menu_note: "",
   logo_url: "",
@@ -137,6 +138,7 @@ export default function Admin() {
       primary_color: c.primary_color || "blue",
       font_family: c.font_family || "sans",
       theme_mode: c.theme_mode || "light",
+      layout_style: c.layout_style || "classic",
       section_title: c.section_title || "Nossos Produtos & Serviços",
       menu_note: c.menu_note || "",
       logo_url: c.logo_url || "",
@@ -679,6 +681,7 @@ export default function Admin() {
               form={form}
               setForm={setForm}
               editingSlug={editingSlug}
+              role={auth.role}
               token={auth.token}
               feedback={feedback}
               onSubmit={handleSaveCompany}

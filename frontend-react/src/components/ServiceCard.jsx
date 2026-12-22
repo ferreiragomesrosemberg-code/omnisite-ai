@@ -23,6 +23,7 @@ export default function ServiceCard({
   cart = [],
   storeClosed = false,
   isClinic = false,
+  layoutMode = "classic",
   onBook = null,
   onUpdateQty,
 }) {
@@ -33,6 +34,9 @@ export default function ServiceCard({
     : [];
   const hasOptions = options.length > 0;
   const priceBadge = hasOptions ? getStartingPriceBadge(service) : formatDisplayPrice(service.price);
+  const isHorizontal = layoutMode === "horizontal" || layoutMode === "compact";
+  const isCompact = layoutMode === "compact";
+  const isEditorial = layoutMode === "editorial";
 
   function buildOptionCartItem(opt) {
     return {
@@ -50,44 +54,93 @@ export default function ServiceCard({
 
   return (
     <div
-      className={`bg-white rounded-2xl border border-slate-200 shadow-sm transition overflow-hidden flex flex-col justify-between ${
+      className={`bg-white ${
+        isEditorial ? "rounded-3xl" : "rounded-2xl"
+      } border border-slate-200 shadow-sm transition overflow-hidden flex flex-col justify-between ${
         isAvailable ? "hover:shadow-md" : "opacity-75"
       }`}
     >
-      <div>
-        <div className="relative">
-          {service.image_url && (
-            <img
-              src={service.image_url}
-              alt={service.title}
-              className={`w-full h-48 object-cover border-b border-slate-100 ${!isAvailable ? "grayscale" : ""}`}
-            />
-          )}
-          {!isAvailable && (
-            <span className="absolute top-3 right-3 px-3 py-1 rounded-full bg-rose-600 text-white text-xs font-extrabold shadow">
-              Esgotado
-            </span>
-          )}
-        </div>
-        <div className="p-6 pb-4">
-          <div className="flex items-start justify-between gap-2 mb-2">
-            <h3 className="text-lg font-bold text-slate-900">{service.title}</h3>
+      {isHorizontal ? (
+        <div className={`${isCompact ? "p-4 pb-3" : "p-5 pb-3.5"} flex items-start justify-between gap-3.5`}>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start flex-wrap gap-2 mb-1">
+              <h3 className={`${isCompact ? "text-base" : "text-lg"} font-bold text-slate-900 leading-snug`}>
+                {service.title}
+              </h3>
+              {!isAvailable && (
+                <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold">
+                  Esgotado
+                </span>
+              )}
+            </div>
+            {service.description && (
+              <p
+                className={`${
+                  isCompact ? "text-xs line-clamp-2" : "text-xs sm:text-sm line-clamp-3"
+                } text-slate-600 leading-relaxed mb-2`}
+              >
+                {service.description}
+              </p>
+            )}
             {priceBadge && (
               <span
                 style={themeBadgeStyle}
-                className={`inline-block shrink-0 px-3 py-1 rounded-full text-xs font-extrabold ${badgeClass}`}
+                className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-extrabold ${badgeClass}`}
               >
                 {priceBadge}
               </span>
             )}
           </div>
-          {service.description && (
-            <p className="text-sm text-slate-600 leading-relaxed">{service.description}</p>
+          {service.image_url && (
+            <img
+              src={service.image_url}
+              alt={service.title}
+              className={`${
+                isCompact ? "w-20 h-20 sm:w-24 sm:h-24" : "w-24 h-24 sm:w-28 sm:h-28"
+              } rounded-xl object-cover border border-slate-200 shrink-0 ${!isAvailable ? "grayscale" : ""}`}
+            />
           )}
         </div>
-      </div>
+      ) : (
+        <div>
+          <div className="relative">
+            {service.image_url && (
+              <img
+                src={service.image_url}
+                alt={service.title}
+                className={`w-full ${
+                  isEditorial ? "h-56 sm:h-64" : "h-48"
+                } object-cover border-b border-slate-100 ${!isAvailable ? "grayscale" : ""}`}
+              />
+            )}
+            {!isAvailable && (
+              <span className="absolute top-3 right-3 px-3 py-1 rounded-full bg-rose-600 text-white text-xs font-extrabold shadow">
+                Esgotado
+              </span>
+            )}
+          </div>
+          <div className={isEditorial ? "p-6 sm:p-7 pb-4" : "p-6 pb-4"}>
+            <div className="flex items-start justify-between gap-2 mb-2">
+              <h3 className={`${isEditorial ? "text-xl" : "text-lg"} font-bold text-slate-900`}>
+                {service.title}
+              </h3>
+              {priceBadge && (
+                <span
+                  style={themeBadgeStyle}
+                  className={`inline-block shrink-0 px-3 py-1 rounded-full text-xs font-extrabold ${badgeClass}`}
+                >
+                  {priceBadge}
+                </span>
+              )}
+            </div>
+            {service.description && (
+              <p className="text-sm text-slate-600 leading-relaxed">{service.description}</p>
+            )}
+          </div>
+        </div>
+      )}
 
-      <div className="px-6 pb-6">
+      <div className={isCompact ? "px-4 pb-4" : isHorizontal ? "px-5 pb-5" : isEditorial ? "px-6 sm:px-7 pb-6" : "px-6 pb-6"}>
         {hasOptions ? (
           <div className="space-y-2">
             {options.map((opt) => {

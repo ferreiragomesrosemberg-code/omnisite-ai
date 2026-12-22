@@ -75,6 +75,7 @@ class CompanySchema(BaseModel):
     primary_color: str
     font_family: str = "sans"
     theme_mode: str = "light"
+    layout_style: str = "classic"
     section_title: str = "Nossos Produtos & Serviços"
     menu_note: str = ""
     logo_url: str = ""
@@ -149,6 +150,7 @@ class CompanyCreate(BaseModel):
     primary_color: str = "blue"
     font_family: str = "sans"
     theme_mode: str = "light"
+    layout_style: str = "classic"
     section_title: str = "Nossos Produtos & Serviços"
     menu_note: str = ""
     logo_url: str = ""
@@ -188,6 +190,7 @@ class CompanyUpdate(BaseModel):
     primary_color: Optional[str] = None
     font_family: Optional[str] = None
     theme_mode: Optional[str] = None
+    layout_style: Optional[str] = None
     section_title: Optional[str] = None
     menu_note: Optional[str] = None
     logo_url: Optional[str] = None

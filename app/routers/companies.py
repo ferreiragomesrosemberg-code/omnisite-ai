@@ -116,6 +116,11 @@ def _normalize_business_type(value: str) -> str:
     return val if val in ("delivery", "retail", "clinic") else "delivery"
 
 
+def _normalize_layout_style(value: str) -> str:
+    val = (value or "classic").strip().lower()
+    return val if val in ("classic", "hero_cover", "editorial", "compact_menu") else "classic"
+
+
 def _serialize_promotions(promotions) -> str:
     cleaned = []
     for p in (promotions or []):
@@ -232,6 +237,7 @@ async def create_company(
         primary_color=payload.primary_color,
         font_family=payload.font_family,
         theme_mode="dark" if (payload.theme_mode or "").strip().lower() == "dark" else "light",
+        layout_style=_normalize_layout_style(payload.layout_style),
         section_title=payload.section_title,
         menu_note=payload.menu_note,
         logo_url=payload.logo_url,
@@ -305,7 +311,7 @@ async def update_company(
         company.name = payload.name
     if payload.tagline is not None:
         company.tagline = payload.tagline
-    if payload.business_type is not None:
+    if payload.business_type is not None and current_user.role == "admin":
         company.business_type = _normalize_business_type(payload.business_type)
     if payload.primary_color is not None:
         company.primary_color = payload.primary_color
@@ -313,6 +319,8 @@ async def update_company(
         company.font_family = payload.font_family
     if payload.theme_mode is not None:
         company.theme_mode = "dark" if payload.theme_mode.strip().lower() == "dark" else "light"
+    if payload.layout_style is not None:
+        company.layout_style = _normalize_layout_style(payload.layout_style)
     if payload.section_title is not None:
         company.section_title = payload.section_title
     if payload.menu_note is not None:
