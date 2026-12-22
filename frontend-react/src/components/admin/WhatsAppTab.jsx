@@ -19,6 +19,7 @@ import {
   MapPin,
   Volume2,
   Loader2,
+  Camera,
 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 
@@ -84,6 +85,7 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
   const [loadingTtsId, setLoadingTtsId] = useState(null);
   const ttsAudioRef = useRef(null);
   const mediaRecorderRef = useRef(null);
+  const imageInputRef = useRef(null);
 
   function stopTts() {
     if (ttsAudioRef.current) {
@@ -345,13 +347,40 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
       formData.append("customer_phone", simPhone);
       formData.append("customer_name", simName);
       const token = localStorage.getItem("omnisite_token");
-      const res = await fetch(`${API_BASE_URL}/companies/${selectedSlug}/whatsapp/simulate-audio`, {
+      const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(selectedSlug)}/whatsapp/simulate-audio`, {
         method: "POST",
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: formData,
       });
       const data = await res.json();
       if (res.ok) {
+        if (data.created_order) setLastOrderCreated(data.created_order);
+        await loadConversations(data.conversation_id);
+        if (data.conversation_id) await loadMessages(data.conversation_id);
+      }
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function uploadImageFile(file) {
+    setSending(true);
+    setLastOrderCreated(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file, file.name || "guia.jpg");
+      formData.append("caption", simInput.trim());
+      formData.append("customer_phone", simPhone);
+      formData.append("customer_name", simName);
+      const token = localStorage.getItem("omnisite_token");
+      const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(selectedSlug)}/whatsapp/simulate-image`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setSimInput("");
         if (data.created_order) setLastOrderCreated(data.created_order);
         await loadConversations(data.conversation_id);
         if (data.conversation_id) await loadMessages(data.conversation_id);
@@ -1024,6 +1053,26 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
                 title="Enviar arquivo de áudio (.ogg, .mp3, .wav)"
               >
                 <Upload className="w-3.5 h-3.5" />
+              </button>
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) uploadImageFile(f);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => imageInputRef.current?.click()}
+                disabled={sending}
+                className="px-3 py-2 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-900 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                title="Simular envio de foto (ex: pedido médico / guia do SUS) no WhatsApp"
+              >
+                <Camera className="w-3.5 h-3.5" /> Foto/Guia
               </button>
               <button
                 type="button"

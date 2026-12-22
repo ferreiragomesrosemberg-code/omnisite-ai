@@ -395,6 +395,7 @@ class Appointment(Base):
     appointment_time = Column(String(5), nullable=False)  # HH:MM
     insurance_plan = Column(String(80), default="Particular")
     notes = Column(Text, default="")
+    attachment_url = Column(String(400), default="")
     source = Column(String(20), default="web")  # web, whatsapp, manual
     status = Column(String(30), default="agendado")  # agendado, confirmado, em_atendimento, concluido, cancelado
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))

@@ -1569,3 +1569,62 @@ async def test_clinic_mode_team_appointments_slot_conflict_and_whatsapp_booking(
             headers={"Authorization": f"Bearer {admin_token}"},
         )
         assert dl.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_exam_request_photo_reader_and_whatsapp_image_simulation():
+    from app.services.ai_service import ai_service
+
+    original_client = ai_service.client
+    ai_service.client = None
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            # 1. Paciente envia foto da guia do SUS no agendamento online (público)
+            read_res = await client.post(
+                "/api/companies/clinica-teste/appointments/read-exam-photo",
+                files={"file": ("guia_sus.jpg", b"\xff\xd8\xfffakeguia", "image/jpeg")},
+            )
+            assert read_res.status_code == 200
+            body = read_res.json()
+            assert len(body["exams"]) >= 1
+            assert body["attachment_url"].startswith("/uploads/") or body["attachment_url"].startswith("https://")
+            assert "jejum" in body["fasting_note"].lower()
+
+            # 2. Agendamento salva o attachment_url da guia para a recepção conferir
+            book_res = await client.post(
+                "/api/companies/clinica-teste/appointments",
+                json={
+                    "patient_name": "José da Guia SUS",
+                    "patient_phone": "65999991111",
+                    "service_title": body["matched_service"],
+                    "appointment_date": "2027-01-07",
+                    "appointment_time": "10:30",
+                    "notes": "Exames da guia médica",
+                    "attachment_url": body["attachment_url"],
+                },
+            )
+            assert book_res.status_code == 201
+            assert book_res.json()["attachment_url"] == body["attachment_url"]
+
+            # 3. Simulador de WhatsApp recebendo foto da guia
+            login = await client.post(
+                "/api/auth/login",
+                data={"username": "admin@test.com", "password": "admin123"},
+            )
+            admin_token = login.json()["access_token"]
+            wa_img = await client.post(
+                "/api/companies/clinica-teste/whatsapp/simulate-image",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                data={
+                    "customer_phone": "5565995554444",
+                    "customer_name": "Paciente Foto",
+                    "caption": "Não sei ler o nome dos exames",
+                },
+                files={"file": ("guia_sus.jpg", b"\xff\xd8\xfffakeguia", "image/jpeg")},
+            )
+            assert wa_img.status_code == 200
+            assert wa_img.json()["handled"] is True
+            assert "foto" in wa_img.json()["reply"].lower() or "guia" in wa_img.json()["reply"].lower()
+    finally:
+        ai_service.client = original_client

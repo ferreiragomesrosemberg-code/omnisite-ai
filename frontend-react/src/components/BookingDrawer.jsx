@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { CalendarDays, X, Clock, CheckCircle2, MessageCircle, Stethoscope, User } from "lucide-react";
+import { CalendarDays, X, Clock, CheckCircle2, MessageCircle, Stethoscope, User, Camera, FileText, Loader2 } from "lucide-react";
 import { API_BASE_URL } from "../services/api";
 
 function todayISO() {
@@ -39,6 +39,9 @@ export default function BookingDrawer({
   const [patientPhone, setPatientPhone] = useState("");
   const [insurancePlan, setInsurancePlan] = useState("Particular");
   const [notes, setNotes] = useState("");
+  const [attachmentUrl, setAttachmentUrl] = useState("");
+  const [readingPhoto, setReadingPhoto] = useState(false);
+  const [examPhotoResult, setExamPhotoResult] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [confirmedAppt, setConfirmedAppt] = useState(null);
@@ -63,6 +66,10 @@ export default function BookingDrawer({
     if (initialServiceTitle) {
       pushOpt(initialServiceTitle, initialServiceTitle);
     }
+    if (serviceTitle) {
+      pushOpt(serviceTitle, serviceTitle);
+    }
+    pushOpt("Exames conforme pedido médico (guia anexa)", "📄 Exames conforme pedido médico (guia anexa)");
     if (selectedMember && selectedMember.specialty) {
       const consultTitle = `Consulta — ${selectedMember.specialty}`;
       pushOpt(consultTitle, consultTitle);
@@ -102,8 +109,43 @@ export default function BookingDrawer({
       }
       setConfirmedAppt(null);
       setErrorMsg("");
+      setAttachmentUrl("");
+      setExamPhotoResult(null);
     }
   }, [isOpen, initialServiceTitle, initialProfessional]);
+
+  async function handleReadExamPhoto(e) {
+    const file = e.target.files?.[0];
+    if (!file || !slug) return;
+    e.target.value = "";
+    setReadingPhoto(true);
+    setErrorMsg("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(slug)}/appointments/read-exam-photo`, {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(data.detail || "Não foi possível ler a foto do pedido médico.");
+        return;
+      }
+      setExamPhotoResult(data);
+      if (data.attachment_url) setAttachmentUrl(data.attachment_url);
+      if (data.matched_service) setServiceTitle(data.matched_service);
+      const examsList = Array.isArray(data.exams) ? data.exams.filter(Boolean) : [];
+      if (examsList.length > 0) {
+        const autoNote = `📄 Guia médica: ${examsList.join(", ")}`;
+        setNotes((prev) => (prev && !prev.includes("Guia médica:") ? `${autoNote} | ${prev}` : autoNote));
+      }
+    } catch {
+      setErrorMsg("Erro de conexão ao enviar a foto da guia.");
+    } finally {
+      setReadingPhoto(false);
+    }
+  }
 
   useEffect(() => {
     if (!isOpen || !slug || !dateStr) return;
@@ -150,6 +192,7 @@ export default function BookingDrawer({
           appointment_time: selectedTime,
           insurance_plan: insurancePlan,
           notes: notes.trim(),
+          attachment_url: attachmentUrl,
           source: "web",
         }),
       });
@@ -250,6 +293,70 @@ export default function BookingDrawer({
                   {errorMsg}
                 </div>
               )}
+
+              {/* Leitor de Pedido Médico / Guia do SUS por Foto (IA) */}
+              <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-extrabold text-blue-950 flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-blue-600" /> Tem pedido médico ou guia do SUS?
+                    </p>
+                    <p className="text-[11px] text-blue-800/90 leading-snug mt-0.5">
+                      Não sabe o nome dos exames? Envie a foto da receita que nossa IA lê e anexa para a recepção!
+                    </p>
+                  </div>
+                </div>
+                <label
+                  className={`w-full py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
+                    readingPhoto
+                      ? "bg-blue-300 text-white cursor-wait"
+                      : "bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-xs"
+                  }`}
+                >
+                  {readingPhoto ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Lendo pedido médico com IA...
+                    </>
+                  ) : (
+                    <>
+                      <Camera className="w-4 h-4" />
+                      {examPhotoResult ? "Trocar foto do pedido médico" : "Tirar / Enviar Foto da Guia"}
+                    </>
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={readingPhoto}
+                    className="hidden"
+                    onChange={handleReadExamPhoto}
+                  />
+                </label>
+
+                {examPhotoResult && (
+                  <div className="p-2.5 rounded-lg bg-white border border-blue-200 text-[11px] space-y-1.5">
+                    {examPhotoResult.summary && (
+                      <p className="font-semibold text-slate-800 leading-snug">{examPhotoResult.summary}</p>
+                    )}
+                    {Array.isArray(examPhotoResult.exams) && examPhotoResult.exams.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {examPhotoResult.exams.map((ex, i) => (
+                          <span
+                            key={i}
+                            className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 font-bold"
+                          >
+                            ✓ {ex}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {examPhotoResult.fasting_note && (
+                      <p className="text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 font-semibold">
+                        ⚠️ {examPhotoResult.fasting_note}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
 
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5 flex items-center gap-1">

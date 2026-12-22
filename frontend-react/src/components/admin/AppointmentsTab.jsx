@@ -342,6 +342,16 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
                     <span className="text-blue-700">{a.insurance_plan || "Particular"}</span>
                   </p>
                   {a.notes && <p className="text-xs text-slate-500 italic">📝 {a.notes}</p>}
+                  {a.attachment_url && (
+                    <a
+                      href={a.attachment_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-[11px] font-bold mt-1"
+                    >
+                      📄 Ver Foto da Guia / Pedido Médico
+                    </a>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap md:flex-col gap-2 shrink-0">

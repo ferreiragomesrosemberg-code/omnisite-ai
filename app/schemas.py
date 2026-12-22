@@ -384,6 +384,7 @@ class AppointmentCreate(BaseModel):
     appointment_time: str  # HH:MM
     insurance_plan: str = "Particular"
     notes: str = ""
+    attachment_url: str = ""
     source: str = "web"
 
 
@@ -402,6 +403,7 @@ class AppointmentOut(BaseModel):
     appointment_time: str
     insurance_plan: str = "Particular"
     notes: str = ""
+    attachment_url: str = ""
     source: str = "web"
     status: str
     created_at: datetime

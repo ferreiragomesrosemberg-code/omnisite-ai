@@ -32,6 +32,25 @@ if HAS_CLOUDINARY:
         secure=True,
     )
 
+async def save_media_bytes(content: bytes, ext: str = ".jpg", folder: str = "omnisite_ai") -> str:
+    """Salva bytes de mídia no Cloudinary (produção) ou na pasta local /uploads."""
+    safe_ext = ext.lower() if ext and ext.startswith(".") else ".jpg"
+    if HAS_CLOUDINARY:
+        result = await asyncio.to_thread(
+            cloudinary.uploader.upload,
+            content,
+            folder=folder,
+            resource_type="auto",
+        )
+        return result["secure_url"]
+
+    unique_name = f"{uuid.uuid4().hex}{safe_ext}"
+    file_path = os.path.join(UPLOAD_DIR, unique_name)
+    with open(file_path, "wb") as f:
+        f.write(content)
+    return f"/uploads/{unique_name}"
+
+
 @router.post("/")
 async def upload_media(
     file: UploadFile = File(...),
@@ -46,25 +65,11 @@ async def upload_media(
         )
 
     content = await file.read()
-
-    if HAS_CLOUDINARY:
-        try:
-            result = await asyncio.to_thread(
-                cloudinary.uploader.upload,
-                content,
-                folder="omnisite_ai",
-                resource_type="auto",
-            )
-            return {"url": result["secure_url"]}
-        except Exception as err:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Erro ao enviar mídia para o Cloudinary: {err}"
-            )
-
-    unique_name = f"{uuid.uuid4().hex}{ext}"
-    file_path = os.path.join(UPLOAD_DIR, unique_name)
-    with open(file_path, "wb") as f:
-        f.write(content)
-
-    return {"url": f"/uploads/{unique_name}"}
+    try:
+        url = await save_media_bytes(content, ext=ext, folder="omnisite_ai")
+        return {"url": url}
+    except Exception as err:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erro ao enviar mídia: {err}"
+        )

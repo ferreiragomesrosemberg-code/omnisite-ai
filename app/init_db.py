@@ -60,7 +60,10 @@ async def migrate_columns(conn):
         "orders": [
             ("customer_phone", "VARCHAR(50) DEFAULT ''"),
             ("source", "VARCHAR(20) DEFAULT 'web'"),
-        ]
+        ],
+        "appointments": [
+            ("attachment_url", "VARCHAR(400) DEFAULT ''"),
+        ],
     }
 
     if conn.dialect.name == "sqlite":

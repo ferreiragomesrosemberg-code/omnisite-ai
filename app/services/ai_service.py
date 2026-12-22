@@ -507,6 +507,8 @@ REGRAS:
         customer_name: str = "",
         audio_bytes: Optional[bytes] = None,
         audio_mime_type: str = "audio/ogg",
+        image_bytes: Optional[bytes] = None,
+        image_mime_type: str = "image/jpeg",
         business_type: str = "delivery",
     ) -> dict[str, Any]:
         """
@@ -539,6 +541,10 @@ SUAS TAREFAS (MODO CLÍNICA / AGENDAMENTO):
 6. Se o paciente pedir explicitamente falar com uma recepcionista humana ou fizer reclamação séria, responda educadamente que vai transferir e defina "handoff_to_human": true.
 7. Se já houver histórico, NÃO repita "Olá, seja bem-vindo!". Continue naturalmente.
 8. Se receber um ÁUDIO, ouça com atenção, transcreva em "transcript" e responda normalmente.
+9. Se receber uma FOTO DE PEDIDO MÉDICO / GUIA DE EXAME (ex.: guia do SUS manuscrita ou digitada):
+   - Leia com cuidado os nomes dos exames solicitados (se alguma palavra estiver ilegível, diga honestamente que a recepção confirmará pela guia original — nunca chute um exame!).
+   - Compare com os exames disponíveis na base acima (informando valores quando houver) e avise sobre preparo (ex.: jejum de 8h a 12h para glicemia/colesterol) quando pertinente.
+   - Se o paciente quiser agendar, conduza o agendamento normalmente colocando os exames lidos em "service_title" ou "notes".
 
 RESPONDA EXCLUSIVAMENTE EM JSON VÁLIDO (sem texto fora do JSON) neste formato:
 {{
@@ -639,6 +645,12 @@ Quando o pedido estiver COMPLETO e CONFIRMADO para ser enviado à cozinha, preen
                     user_message
                     or "O cliente enviou este áudio no WhatsApp. Ouça, transcreva em 'transcript' e responda ao pedido ou dúvida."
                 )
+            elif image_bytes:
+                contents.append(types.Part.from_bytes(data=image_bytes, mime_type=image_mime_type))
+                contents.append(
+                    user_message
+                    or "O cliente enviou esta foto no WhatsApp (pode ser uma guia/pedido médico de exames ou foto de produto). Leia com cuidado e responda com clareza."
+                )
             else:
                 contents.append(f"Nova mensagem do cliente no WhatsApp: {user_message}")
 
@@ -709,6 +721,20 @@ Quando o pedido estiver COMPLETO e CONFIRMADO para ser enviado à cozinha, preen
                 "transcript": "[Áudio recebido em modo demonstração]",
                 "handoff_to_human": False,
                 "create_order": None,
+                "create_appointment": None,
+            }
+
+        if image_bytes:
+            return {
+                "reply": (
+                    f"Recebi a foto do seu pedido/guia ({len(image_bytes)} bytes) na {company_name}! 📄 "
+                    "Nossa equipe e IA identificam os exames solicitados e confirmam pela guia original. "
+                    "Qual dia e horário ficam melhores para você agendar?"
+                ),
+                "transcript": "",
+                "handoff_to_human": False,
+                "create_order": None,
+                "create_appointment": None,
             }
 
         if any(phrase in msg_lower for phrase in ("confirmar pedido", "pode fechar", "fechar pedido", "quero pedir")):
@@ -859,6 +885,95 @@ RESPONDA EXCLUSIVAMENTE EM JSON VÁLIDO neste formato:
                 continue
 
         return []
+
+    async def parse_exam_request_image(
+        self,
+        image_bytes: bytes,
+        mime_type: str = "image/jpeg",
+        company_name: str = "Clínica",
+        available_services: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """
+        Lê uma foto de pedido médico / guia de exame (SUS ou particular, manuscrita ou impressa)
+        usando Gemini Vision e retorna exames identificados, dica de jejum e serviço sugerido.
+        """
+        services_list = [s for s in (available_services or []) if s]
+        services_text = "\n".join(f"- {s}" for s in services_list) if services_list else "Nenhum exame específico listado."
+
+        if not self.client:
+            return {
+                "exams": ["Hemograma Completo", "Glicemia em Jejum"],
+                "matched_service": services_list[0] if services_list else "Exames conforme pedido médico (guia anexa)",
+                "fasting_note": "Exames como Glicemia costumam exigir jejum de 8h a 12h (água liberada). Confirme na recepção.",
+                "summary": f"Identificamos no pedido: Hemograma Completo e Glicemia em Jejum. A recepção da {company_name} conferirá a guia original no atendimento!",
+            }
+
+        from google.genai import types
+
+        prompt = f"""
+Você é um assistente de recepção da clínica '{company_name}'.
+O paciente enviou a FOTO de um pedido médico / guia de exames (pode ser guia do SUS ou particular, digitada ou escrita à mão por médico).
+
+EXAMES / SERVIÇOS CADASTRADOS NA CLÍNICA:
+{services_text}
+
+INSTRUÇÕES IMPORTANTES:
+1. Leia com muito cuidado os nomes dos exames solicitados na imagem (ex: Hemograma, Glicemia, Colesterol, TSH, Urina tipo 1, Eletrocardiograma, Ultrassonografia, Raio-X, Radiografia Panorâmica, Teste do Pezinho, etc.).
+2. Se alguma parte estiver borrada ou ilegível, NÃO invente exame! Cite apenas os exames que você conseguiu identificar com segurança e avise em "summary" que a recepção conferirá a guia original.
+3. NUNCA dê diagnóstico médico nem interprete resultados.
+4. Se houver exame que corresponda a um item cadastrado na clínica acima, coloque o nome exato dele em "matched_service"; caso sejam vários exames ou exames de laboratório não listados individualmente, coloque "Exames conforme pedido médico (guia anexa)".
+5. Se identificar exames que normalmente exigem jejum (ex: Glicemia, Colesterol, Triglicerídeos, Perfil Lipídico, Ultrassom Abdominal), preencha "fasting_note" com uma orientação curta e educativa (ex: "Atenção: exames como Glicemia/Colesterol costumam exigir jejum de 8h a 12h, podendo beber água. Confirme na recepção."). Caso contrário, deixe "".
+
+Responda EXCLUSIVAMENTE em JSON válido neste formato:
+{{
+  "exams": ["Nome do exame 1", "Nome do exame 2"],
+  "matched_service": "Nome do serviço da clínica ou 'Exames conforme pedido médico (guia anexa)'",
+  "fasting_note": "",
+  "summary": "Resumo curto e acolhedor para o paciente em 1-2 frases (sempre lembrando que a recepção confere a guia original)."
+}}
+""".strip()
+
+        contents = [
+            prompt,
+            types.Part.from_bytes(data=image_bytes, mime_type=mime_type or "image/jpeg"),
+        ]
+
+        for model_name in self.models_to_try:
+            try:
+                response = await self.client.aio.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=types.GenerateContentConfig(response_mime_type="application/json"),
+                )
+                if response and response.text:
+                    parsed = _extract_json_object(response.text)
+                    if isinstance(parsed, dict):
+                        exams = [
+                            str(x).strip()
+                            for x in (parsed.get("exams") or [])
+                            if str(x).strip()
+                        ]
+                        return {
+                            "exams": exams,
+                            "matched_service": str(
+                                parsed.get("matched_service") or "Exames conforme pedido médico (guia anexa)"
+                            ).strip(),
+                            "fasting_note": str(parsed.get("fasting_note") or "").strip(),
+                            "summary": str(
+                                parsed.get("summary")
+                                or "Foto da guia anexada! Nossa recepção conferirá a guia original no atendimento."
+                            ).strip(),
+                        }
+            except Exception as err:
+                print(f"[Aviso] Modelo {model_name} falhou ao ler pedido de exame: {err}")
+                continue
+
+        return {
+            "exams": [],
+            "matched_service": "Exames conforme pedido médico (guia anexa)",
+            "fasting_note": "",
+            "summary": "Recebemos a foto da sua guia! Não foi possível ler todos os nomes automaticamente, mas ela ficou anexada e nossa recepção conferirá na hora do atendimento.",
+        }
 
 
 # Instância exportada para as rotas usarem

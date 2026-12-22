@@ -11,6 +11,7 @@ from app.database import get_db
 from app.models import Appointment, Company, Order, User, WhatsAppConversation, WhatsAppMessage
 from app.routers.appointments import _find_booked_times, build_upcoming_schedule_context
 from app.routers.auth import get_current_user
+from app.routers.upload import save_media_bytes
 from app.schemas import (
     WhatsAppConfigOut,
     WhatsAppConfigUpdate,
@@ -142,12 +143,14 @@ async def process_incoming_whatsapp_event(
     customer_phone: str,
     customer_name: str = "",
     message_text: str = "",
-    event_type: str = "text",  # text, audio, call
+    event_type: str = "text",  # text, audio, image, call, location
     audio_bytes: Optional[bytes] = None,
     audio_mime_type: str = "audio/ogg",
+    image_bytes: Optional[bytes] = None,
+    image_mime_type: str = "image/jpeg",
     enforce_enabled: bool = True,
 ) -> dict[str, Any]:
-    """Pipeline central para processar texto, áudio ou ligação recebidos no WhatsApp."""
+    """Pipeline central para processar texto, áudio, imagem (ex: guia de exame) ou ligação no WhatsApp."""
     clean_phone = normalize_phone(customer_phone)
     if not clean_phone:
         return {"handled": False, "reason": "invalid_phone"}
@@ -202,11 +205,29 @@ async def process_incoming_whatsapp_event(
     )
     previous_messages = list(hist_res.scalars().all())
 
-    initial_user_text = message_text.strip() if message_text else "🎤 [Áudio enviado pelo cliente]"
+    uploaded_image_url = ""
+    if image_bytes:
+        try:
+            ext = ".png" if "png" in (image_mime_type or "") else ".jpg"
+            uploaded_image_url = await save_media_bytes(image_bytes, ext=ext, folder="omnisite_ai/whatsapp")
+        except Exception as err:
+            print(f"[Aviso] Falha ao salvar imagem recebida no WhatsApp: {err}")
+
+    if message_text.strip():
+        initial_user_text = (
+            f"📷 [Foto enviada] {message_text.strip()}" + (f" ({uploaded_image_url})" if uploaded_image_url else "")
+            if image_bytes
+            else message_text.strip()
+        )
+    elif image_bytes:
+        initial_user_text = "📷 [Foto/Guia enviada pelo cliente]" + (f" {uploaded_image_url}" if uploaded_image_url else "")
+    else:
+        initial_user_text = "🎤 [Áudio enviado pelo cliente]"
+
     user_msg = WhatsAppMessage(
         conversation_id=conv.id,
         sender="user",
-        message_type="audio" if audio_bytes else "text",
+        message_type="audio" if audio_bytes else ("image" if image_bytes else "text"),
         text=initial_user_text,
     )
     db.add(user_msg)
@@ -269,6 +290,8 @@ async def process_incoming_whatsapp_event(
         customer_name=conv.customer_name or customer_name or (last_order.get("customer_name") if last_order else ""),
         audio_bytes=audio_bytes,
         audio_mime_type=audio_mime_type,
+        image_bytes=image_bytes,
+        image_mime_type=image_mime_type,
         business_type=getattr(company, "business_type", "delivery") or "delivery",
     )
 
@@ -348,6 +371,17 @@ async def process_incoming_whatsapp_event(
                 "Qual outro horário livre fica melhor para você?"
             )
         else:
+            # Procura se o paciente enviou alguma foto/guia recente nesta conversa para anexar automaticamente
+            recent_photo_url = uploaded_image_url
+            if not recent_photo_url:
+                import re as _re
+                for pm in reversed(previous_messages[-10:]):
+                    if pm.sender == "user" and pm.message_type == "image":
+                        u_match = _re.search(r"(https?://\S+|/uploads/\S+)", pm.text or "")
+                        if u_match:
+                            recent_photo_url = u_match.group(1).rstrip(").,")
+                            break
+
             new_appt = Appointment(
                 company_id=company.id,
                 patient_name=str(appt_data.get("patient_name") or conv.customer_name or "Paciente WhatsApp")[:120],
@@ -358,6 +392,7 @@ async def process_incoming_whatsapp_event(
                 appointment_time=a_time,
                 insurance_plan=str(appt_data.get("insurance_plan") or "Particular")[:80],
                 notes=str(appt_data.get("notes") or "")[:400],
+                attachment_url=recent_photo_url[:400],
                 source="whatsapp",
                 status="agendado",
             )
@@ -915,6 +950,40 @@ async def simulate_whatsapp_audio(
     )
 
 
+@router.post("/companies/{slug}/whatsapp/simulate-image")
+async def simulate_whatsapp_image(
+    slug: str,
+    file: UploadFile = File(...),
+    caption: str = Form(""),
+    customer_phone: str = Form("5565999990000"),
+    customer_name: str = Form("Cliente Teste"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Simula o recebimento de uma foto (ex: pedido médico / guia do SUS) no WhatsApp."""
+    company = await _get_company_or_404(db, slug)
+    _check_company_access(current_user, company)
+
+    image_bytes = await file.read()
+    if not image_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Imagem vazia.")
+    if len(image_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Imagem muito grande (máximo 10MB).")
+
+    mime_type = (file.content_type or "image/jpeg").split(";")[0].strip()
+    return await process_incoming_whatsapp_event(
+        db=db,
+        company=company,
+        customer_phone=customer_phone,
+        customer_name=customer_name,
+        message_text=caption,
+        event_type="image",
+        image_bytes=image_bytes,
+        image_mime_type=mime_type,
+        enforce_enabled=False,
+    )
+
+
 # ==============================================================================
 # WEBHOOKS PÚBLICOS (CHAMADOS PELA EVOLUTION API OU META CLOUD API)
 # ==============================================================================
@@ -1053,6 +1122,23 @@ async def evolution_webhook(
             audio_mime_type=mime_type,
             enforce_enabled=True,
         )
+
+    # Mensagem de imagem (ex: foto de pedido médico / guia de exames do SUS)
+    if "imageMessage" in message_obj:
+        img_bytes, mime_type = await whatsapp_service.download_evolution_image(company, data)
+        caption = str((message_obj.get("imageMessage") or {}).get("caption") or "").strip()
+        if img_bytes:
+            return await process_incoming_whatsapp_event(
+                db=db,
+                company=company,
+                customer_phone=remote_jid,
+                customer_name=push_name,
+                message_text=caption,
+                event_type="image",
+                image_bytes=img_bytes,
+                image_mime_type=mime_type,
+                enforce_enabled=True,
+            )
 
     if not text_body:
         return {"ignored": True, "reason": "unsupported_message_type"}

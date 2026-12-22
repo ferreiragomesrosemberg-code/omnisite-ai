@@ -1,8 +1,9 @@
 from datetime import datetime, timedelta, timezone
+import os
 import re
 import unicodedata
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import asc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,7 +17,9 @@ from app.models import (
     _parse_hhmm,
 )
 from app.routers.auth import get_current_user
+from app.routers.upload import save_media_bytes
 from app.schemas import AppointmentCreate, AppointmentOut, AppointmentStatusUpdate
+from app.services.ai_service import ai_service
 
 router = APIRouter(tags=["Agenda & Agendamentos"])
 
@@ -366,6 +369,7 @@ async def _create_appointment_internal(
         appointment_time=time_str,
         insurance_plan=(payload.insurance_plan or "Particular").strip()[:80] or "Particular",
         notes=(payload.notes or "").strip()[:400],
+        attachment_url=(payload.attachment_url or "").strip()[:400],
         source=(payload.source or "web").strip()[:20],
         status="agendado",
     )
@@ -373,6 +377,61 @@ async def _create_appointment_internal(
     await db.commit()
     await db.refresh(appt)
     return appt
+
+
+@router.post("/companies/{slug}/appointments/read-exam-photo")
+async def read_exam_request_photo(
+    slug: str,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Permite ao paciente fotografar/enviar o pedido médico ou guia do SUS no agendamento online.
+    Salva a foto para a recepção conferir e usa Gemini Vision para listar os exames automaticamente!
+    """
+    res = await db.execute(select(Company).where(Company.slug == slug))
+    company = res.scalar_one_or_none()
+    if not company:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
+    if company.is_subscription_blocked:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Esta clínica está temporariamente pausada para agendamentos online.",
+        )
+
+    content_type = (file.content_type or "image/jpeg").split(";")[0].strip().lower()
+    if not content_type.startswith("image/"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Envie uma foto válida da guia ou pedido médico (JPG, PNG ou WebP).",
+        )
+    image_bytes = await file.read()
+    if not image_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Imagem vazia.")
+    if len(image_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Foto muito grande (máx. 10 MB).")
+
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+        ext = ".png" if "png" in content_type else (".webp" if "webp" in content_type else ".jpg")
+
+    attachment_url = ""
+    try:
+        attachment_url = await save_media_bytes(image_bytes, ext=ext, folder="omnisite_ai/guias")
+    except Exception as err:
+        print(f"[Aviso] Falha ao salvar foto da guia: {err}")
+
+    available_services = [s.title for s in (company.services or []) if s.is_available is not False]
+    parsed = await ai_service.parse_exam_request_image(
+        image_bytes=image_bytes,
+        mime_type=content_type,
+        company_name=company.name,
+        available_services=available_services,
+    )
+    return {
+        **parsed,
+        "attachment_url": attachment_url,
+    }
 
 
 @router.post("/companies/{slug}/appointments", response_model=AppointmentOut, status_code=status.HTTP_201_CREATED)

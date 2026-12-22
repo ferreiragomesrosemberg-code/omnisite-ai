@@ -364,6 +364,40 @@ class WhatsAppService:
             print(f"[Aviso] Falha ao baixar áudio Evolution: {err}")
         return None, mime_type
 
+    async def download_evolution_image(self, company, data_block: dict[str, Any]) -> Tuple[Optional[bytes], str]:
+        """Obtém os bytes da imagem (ex: pedido médico/guia) recebida na Evolution API."""
+        message_obj = data_block.get("message") or {}
+        img_msg = message_obj.get("imageMessage") or {}
+        mime_type = (img_msg.get("mimetype") or "image/jpeg").split(";")[0].strip()
+
+        inline_b64 = message_obj.get("base64") or data_block.get("base64")
+        if inline_b64:
+            try:
+                raw_b64 = inline_b64.split(",")[-1]
+                return base64.b64decode(raw_b64), mime_type
+            except Exception:
+                pass
+
+        base_url, api_key, instance = self._evolution_config(company)
+        key = data_block.get("key")
+        if not base_url or not api_key or not instance or not key:
+            return None, mime_type
+
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                res = await client.post(
+                    f"{base_url}/chat/getBase64FromMediaMessage/{instance}",
+                    headers={"apikey": api_key, "Content-Type": "application/json"},
+                    json={"message": {"key": key}},
+                )
+                if res.is_success:
+                    b64 = res.json().get("base64", "")
+                    if b64:
+                        return base64.b64decode(b64.split(",")[-1]), mime_type
+        except Exception as err:
+            print(f"[Aviso] Falha ao baixar imagem Evolution: {err}")
+        return None, mime_type
+
     async def download_cloud_audio(self, company, media_id: str, default_mime: str = "audio/ogg") -> Tuple[Optional[bytes], str]:
         """Baixa áudio da Meta Cloud API usando media_id."""
         token = (company.whatsapp_access_token or "").strip()

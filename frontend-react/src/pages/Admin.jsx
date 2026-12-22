@@ -397,14 +397,16 @@ export default function Admin() {
               {auth.role === "admin" ? "Empresas" : "Minha Empresa"}
             </button>
 
-            <button
-              onClick={() => selectTab("orders")}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
-                activeTab === "orders" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
-              }`}
-            >
-              <ShoppingBag className="w-4 h-4" /> Pedidos ao Vivo
-            </button>
+            {(auth.role === "admin" || form.business_type !== "clinic") && (
+              <button
+                onClick={() => selectTab("orders")}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
+                  activeTab === "orders" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
+                }`}
+              >
+                <ShoppingBag className="w-4 h-4" /> Pedidos ao Vivo
+              </button>
+            )}
 
             {(auth.role === "admin" || form.business_type === "clinic") && (
               <button
@@ -684,14 +686,16 @@ export default function Admin() {
           </div>
         )}
 
-        {/* Mantém Pedidos ao Vivo sempre montado em segundo plano para Som e Auto-Imprimir funcionarem em qualquer aba */}
-        <div className={activeTab === "orders" ? "" : "hidden"}>
-          <OrdersTab
-            companies={companies}
-            defaultSlug={auth.companySlug || editingSlug}
-            role={auth.role}
-          />
-        </div>
+        {/* Mantém Pedidos ao Vivo sempre montado em segundo plano para Som e Auto-Imprimir (apenas quando não é dono de clínica) */}
+        {(auth.role === "admin" || form.business_type !== "clinic") && (
+          <div className={activeTab === "orders" ? "" : "hidden"}>
+            <OrdersTab
+              companies={companies}
+              defaultSlug={auth.companySlug || editingSlug}
+              role={auth.role}
+            />
+          </div>
+        )}
 
         {activeTab === "appointments" && (
           <AppointmentsTab
