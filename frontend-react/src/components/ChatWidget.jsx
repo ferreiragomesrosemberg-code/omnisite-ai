@@ -1,8 +1,16 @@
 import { useState, useEffect, useRef } from "react";
-import { Bot, Send, X, Headphones, Volume2, Square, Loader2, Mic, MicOff } from "lucide-react";
+import { Bot, Send, X, Headphones, Volume2, Square, Loader2, Mic, MicOff, MessageCircle } from "lucide-react";
 import { API_BASE_URL, sendChatMessage } from "../services/api";
 
-export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = {}, cartSummary = "" }) {
+export default function ChatWidget({
+  slug,
+  companyName,
+  phone = "",
+  isClinic = false,
+  themeBg,
+  themeBgStyle = {},
+  cartSummary = "",
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -184,6 +192,16 @@ export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = 
     }
   }
 
+  const cleanDigits = String(phone || "").replace(/\D/g, "");
+  const waNumber = cleanDigits ? (cleanDigits.startsWith("55") ? cleanDigits : `55${cleanDigits}`) : "";
+  const lastUserQuestion = [...messages].reverse().find((m) => m.sender === "user")?.text || "";
+  const waText = lastUserQuestion
+    ? `Olá! Estava no site da ${companyName} e gostaria de continuar pelo WhatsApp: ${lastUserQuestion}`
+    : isClinic
+    ? `Olá! Estava no site da ${companyName} e gostaria de agendar um horário.`
+    : `Olá! Estava no site da ${companyName} e gostaria de fazer um pedido.`;
+  const waHref = waNumber ? `https://wa.me/${waNumber}?text=${encodeURIComponent(waText)}` : "";
+
   return (
     <div className="fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-50">
       {/* Botão flutuante */}
@@ -285,6 +303,23 @@ export default function ChatWidget({ slug, companyName, themeBg, themeBgStyle = 
             )}
             <div ref={bottomRef} />
           </div>
+
+          {waHref && (
+            <div className="px-3 py-2 bg-emerald-50 border-t border-emerald-200/80 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-emerald-900 truncate">
+                {isClinic ? "Prefere agendar no Zap?" : "Prefere continuar no Zap?"}
+              </span>
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noreferrer"
+                className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold shadow-xs transition"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                {isClinic ? "Agendar no WhatsApp" : "Ir pro WhatsApp"}
+              </a>
+            </div>
+          )}
 
           <form onSubmit={handleSend} className="p-3 bg-white border-t border-slate-200 flex gap-2">
             <button

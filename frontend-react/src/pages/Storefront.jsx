@@ -749,6 +749,8 @@ export default function Storefront() {
           <ChatWidget
             slug={company.slug}
             companyName={company.name}
+            phone={company.phone || ""}
+            isClinic={isClinic}
             themeBg={theme.bg}
             themeBgStyle={theme.bgStyle}
             cartSummary={cartSummary}
