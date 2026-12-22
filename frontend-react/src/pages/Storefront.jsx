@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Clock, Phone, MapPin, Store, Settings, Navigation, Info, Flame, Plus, Minus, ShoppingCart, Moon, Sun } from "lucide-react";
+import { Clock, Phone, MapPin, Store, Settings, Navigation, Info, Flame, Plus, Minus, ShoppingCart, Moon, Sun, CalendarDays, Users, ShieldCheck } from "lucide-react";
 import { fetchCompanies, fetchCompanyBySlug } from "../services/api";
 import ServiceCard from "../components/ServiceCard";
 import ChatWidget from "../components/ChatWidget";
+import BookingDrawer from "../components/BookingDrawer";
 import CartDrawer, { parsePrice, formatBRL, formatDisplayPrice } from "../components/CartDrawer";
 
 const COLOR_MAP = {
@@ -67,6 +68,9 @@ export default function Storefront() {
   const [cart, setCart] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("Todos");
   const [darkOverride, setDarkOverride] = useState(null);
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const [bookingService, setBookingService] = useState("");
+  const [bookingProfessional, setBookingProfessional] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -129,6 +133,14 @@ export default function Storefront() {
       ? Boolean(company.effective_is_open)
       : company.is_open !== false
     : true;
+  const isClinic = company?.business_type === "clinic";
+  const activeTeamMembers = (company?.team_members || []).filter((m) => m && m.name && m.is_active !== false);
+
+  function openBookingModal(serviceTitle = "", profName = "") {
+    setBookingService(serviceTitle || "");
+    setBookingProfessional(profName || "");
+    setBookingOpen(true);
+  }
 
   const theme = getThemeStyles(company?.primary_color);
   const fontClass = FONT_MAP[company?.font_family] || "font-sans";
@@ -295,13 +307,36 @@ export default function Storefront() {
               <p className="text-base sm:text-lg md:text-xl text-slate-600 max-w-2xl mx-auto mb-6 sm:mb-8">
                 {company.tagline || "Soluções completas com atendimento inteligente."}
               </p>
-              <a
-                href="#services"
-                style={theme.bgStyle}
-                className={`inline-block ${theme.bg} hover:opacity-90 text-white px-6 py-3 rounded-xl font-medium shadow transition`}
-              >
-                Ver {sectionTitle}
-              </a>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                {isClinic && !company.is_subscription_blocked && (
+                  <button
+                    type="button"
+                    onClick={() => openBookingModal("", "")}
+                    style={theme.bgStyle}
+                    className={`inline-flex items-center gap-2 ${theme.bg} hover:opacity-90 text-white px-6 py-3 rounded-xl font-bold shadow transition cursor-pointer`}
+                  >
+                    <CalendarDays className="w-5 h-5" /> Agendar Horário Online
+                  </button>
+                )}
+                <a
+                  href="#services"
+                  style={!isClinic ? theme.bgStyle : undefined}
+                  className={
+                    isClinic
+                      ? "inline-block bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 px-6 py-3 rounded-xl font-semibold shadow-xs transition"
+                      : `inline-block ${theme.bg} hover:opacity-90 text-white px-6 py-3 rounded-xl font-medium shadow transition`
+                  }
+                >
+                  Ver {sectionTitle}
+                </a>
+              </div>
+              {isClinic && company.insurance_plans && company.insurance_plans.trim() && (
+                <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-2 px-4 py-2 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700 shadow-2xs">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                  <span>Atendemos:</span>
+                  <strong className="text-slate-900">{company.insurance_plans}</strong>
+                </div>
+              )}
             </section>
 
             {company.video_url && (
@@ -433,7 +468,16 @@ export default function Storefront() {
                         </div>
 
                         <div className="px-5 pb-5">
-                          {storeClosed ? (
+                          {isClinic ? (
+                            <button
+                              type="button"
+                              onClick={() => openBookingModal(promo.title, "")}
+                              style={theme.bgStyle}
+                              className={`inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl ${theme.bg} hover:opacity-90 text-white text-xs font-extrabold shadow transition cursor-pointer`}
+                            >
+                              <CalendarDays className="w-4 h-4" /> Agendar Pacote
+                            </button>
+                          ) : storeClosed ? (
                             <button
                               type="button"
                               disabled
@@ -550,6 +594,8 @@ export default function Storefront() {
                             qty={cartItem ? cartItem.qty : 0}
                             cart={cart}
                             storeClosed={!isStoreEffectivelyOpen}
+                            isClinic={isClinic}
+                            onBook={(title) => openBookingModal(title, "")}
                             onUpdateQty={handleUpdateQty}
                           />
                         );
@@ -559,32 +605,140 @@ export default function Storefront() {
                 ))}
               </div>
             </section>
+
+            {/* Seção Nossa Equipe / Especialistas */}
+            {activeTeamMembers.length > 0 && (
+              <section id="equipe" className="max-w-6xl mx-auto px-4 py-10">
+                <div className="text-center mb-7">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold mb-2">
+                    <Users className="w-3.5 h-3.5" /> Conheça quem cuida de você
+                  </div>
+                  <h2 className="text-2xl md:text-3xl font-bold text-slate-900">Nossa Equipe & Especialistas</h2>
+                </div>
+
+                <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-6">
+                  {activeTeamMembers.map((member, mIdx) => {
+                    const initials = String(member.name || "")
+                      .split(" ")
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((p) => p[0].toUpperCase())
+                      .join("");
+                    return (
+                      <div
+                        key={mIdx}
+                        className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col justify-between gap-4 hover:shadow-md transition"
+                      >
+                        <div className="space-y-3">
+                          <div className="flex items-center gap-3.5">
+                            {member.photo_url ? (
+                              <img
+                                src={member.photo_url}
+                                alt={member.name}
+                                className="w-16 h-16 rounded-2xl object-cover border border-slate-200 shrink-0"
+                              />
+                            ) : (
+                              <div
+                                style={theme.bgStyle}
+                                className={`w-16 h-16 rounded-2xl ${theme.bg} text-white font-black text-xl flex items-center justify-center shrink-0 shadow`}
+                              >
+                                {initials || "DR"}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <h3 className="font-extrabold text-base text-slate-900 leading-tight">{member.name}</h3>
+                              {member.specialty && (
+                                <p className="text-xs font-bold text-blue-700 mt-0.5">{member.specialty}</p>
+                              )}
+                              {member.registration && (
+                                <p className="text-[11px] font-semibold text-slate-400">{member.registration}</p>
+                              )}
+                            </div>
+                          </div>
+
+                          {member.schedule_note && (
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">
+                              <Clock className="w-3.5 h-3.5 text-slate-500" /> {member.schedule_note}
+                            </div>
+                          )}
+
+                          {member.bio && (
+                            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">{member.bio}</p>
+                          )}
+                        </div>
+
+                        {isClinic && !company.is_subscription_blocked && (
+                          <button
+                            type="button"
+                            onClick={() => openBookingModal("", member.name)}
+                            style={theme.bgStyle}
+                            className={`w-full py-2.5 rounded-xl ${theme.bg} hover:opacity-90 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition`}
+                          >
+                            <CalendarDays className="w-4 h-4" /> Agendar com {member.name.split(" ")[0]}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
           </>
         )}
       </main>
 
       {company && (
         <>
-          <CartDrawer
-            cart={cart}
-            onUpdateQty={handleUpdateQty}
-            onUpdateNote={handleUpdateNote}
-            onClear={() => setCart([])}
-            slug={company.slug}
-            companyName={company.name}
-            phone={company.phone}
-            orderChannel={company.order_channel || "both"}
-            pixKey={company.pix_key || ""}
-            requirePrepaidPix={Boolean(company.require_prepaid_pix_web)}
-            storeOpen={isStoreEffectivelyOpen}
-            closedMessage={company.closed_message || company.auto_hours_status_note || ""}
-            deliveryFeeMode={company.delivery_fee_mode || "none"}
-            deliveryFeeFixed={company.delivery_fee_fixed || ""}
-            deliveryZones={company.delivery_zones || []}
-            hasActiveCoupons={Boolean(company.has_active_coupons)}
-            themeBg={theme.bg}
-            themeBgStyle={theme.bgStyle}
-          />
+          {isClinic ? (
+            <>
+              {!company.is_subscription_blocked && (
+                <button
+                  type="button"
+                  onClick={() => openBookingModal("", "")}
+                  style={theme.bgStyle}
+                  className={`fixed bottom-4 left-3 sm:bottom-6 sm:left-6 z-50 max-w-[calc(100vw-5.75rem)] sm:max-w-none ${theme.bg} text-white px-4 py-3 sm:px-5 sm:py-3.5 rounded-full shadow-2xl flex items-center gap-2 font-bold text-xs sm:text-sm hover:scale-105 transition cursor-pointer`}
+                >
+                  <CalendarDays className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                  <span className="truncate">Agendar Horário</span>
+                </button>
+              )}
+              <BookingDrawer
+                isOpen={bookingOpen}
+                onClose={() => setBookingOpen(false)}
+                slug={company.slug}
+                companyName={company.name}
+                phone={company.phone}
+                initialServiceTitle={bookingService}
+                initialProfessional={bookingProfessional}
+                services={company.services || []}
+                teamMembers={activeTeamMembers}
+                insurancePlans={company.insurance_plans || ""}
+                themeBg={theme.bg}
+                themeBgStyle={theme.bgStyle}
+              />
+            </>
+          ) : (
+            <CartDrawer
+              cart={cart}
+              onUpdateQty={handleUpdateQty}
+              onUpdateNote={handleUpdateNote}
+              onClear={() => setCart([])}
+              slug={company.slug}
+              companyName={company.name}
+              phone={company.phone}
+              orderChannel={company.order_channel || "both"}
+              pixKey={company.pix_key || ""}
+              requirePrepaidPix={Boolean(company.require_prepaid_pix_web)}
+              storeOpen={isStoreEffectivelyOpen}
+              closedMessage={company.closed_message || company.auto_hours_status_note || ""}
+              deliveryFeeMode={company.delivery_fee_mode || "none"}
+              deliveryFeeFixed={company.delivery_fee_fixed || ""}
+              deliveryZones={company.delivery_zones || []}
+              hasActiveCoupons={Boolean(company.has_active_coupons)}
+              themeBg={theme.bg}
+              themeBgStyle={theme.bgStyle}
+            />
+          )}
           <ChatWidget
             slug={company.slug}
             companyName={company.name}

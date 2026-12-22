@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2, Copy, Layers, X, Store, Truck, Tag, Flame, Sparkles, Loader2, Search } from "lucide-react";
+import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2, Copy, Layers, X, Store, Truck, Tag, Flame, Sparkles, Loader2, Search, Stethoscope, Users } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 
 export default function CompanyForm({
@@ -248,29 +248,297 @@ export default function CompanyForm({
     }
   }
 
+  function addTeamMember(template = null) {
+    setForm((prev) => ({
+      ...prev,
+      team_members: [
+        ...(prev.team_members || []),
+        template || {
+          name: "",
+          specialty: "",
+          registration: "",
+          schedule_note: "",
+          bio: "",
+          photo_url: "",
+          is_active: true,
+        },
+      ],
+    }));
+  }
+
+  function updateTeamMember(index, field, value) {
+    setForm((prev) => {
+      const list = [...(prev.team_members || [])];
+      list[index] = { ...list[index], [field]: value };
+      return { ...prev, team_members: list };
+    });
+  }
+
+  function removeTeamMember(index) {
+    setForm((prev) => ({
+      ...prev,
+      team_members: (prev.team_members || []).filter((_, i) => i !== index),
+    }));
+  }
+
+  async function handleTeamPhotoUpload(e, index) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const url = await uploadFile(file);
+      updateTeamMember(index, "photo_url", url);
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  function applyClinicDemoTemplate() {
+    setForm((prev) => ({
+      ...prev,
+      name: prev.name || "Clínica Vida Plena",
+      slug: prev.slug || "clinica-vida-plena",
+      tagline: "Consultas, Exames, Ultrassonografia e Medicina do Trabalho com atendimento humanizado",
+      business_type: "clinic",
+      primary_color: "emerald",
+      section_title: "Especialidades & Exames",
+      hours: "Seg a Sex 07:30 às 18:00 • Sáb 08:00 às 12:00",
+      address: "Av. Municipal, 1200 - Centro, Pontes e Lacerda - MT",
+      phone: "(65) 99900-0000",
+      booking_slot_minutes: 30,
+      insurance_plans: "Particular, Cartão de Desconto Próprio, Unimed, Pax",
+      auto_hours_enabled: true,
+      auto_hours_timezone: "America/Cuiaba",
+      auto_hours_schedule: {
+        mon: { enabled: true, open: "08:00", close: "18:00" },
+        tue: { enabled: true, open: "08:00", close: "18:00" },
+        wed: { enabled: true, open: "08:00", close: "18:00" },
+        thu: { enabled: true, open: "08:00", close: "18:00" },
+        fri: { enabled: true, open: "08:00", close: "18:00" },
+        sat: { enabled: true, open: "08:00", close: "12:00" },
+        sun: { enabled: false, open: "08:00", close: "12:00" },
+      },
+      menu_note:
+        "Retorno gratuito em até 15 dias nas consultas particulares • Exames de sangue (glicemia/colesterol): jejum de 8h a 12h (água liberada) • Exame Toxicológico CNH sem necessidade de jejum.",
+      ai_prompt_context:
+        "Atenda com acolhimento e clareza. Sempre informe se o exame precisa de jejum quando perguntado. Retorno gratuito em até 15 dias. Para urgências graves, oriente ir ao pronto-socorro/UPA.",
+      promotions: [
+        {
+          badge: "Check-up Completo",
+          title: "Pacote Check-up Saúde Total",
+          description: "Consulta com Clínico Geral + Hemograma, Glicemia, Colesterol, Triglicerídeos, TSH + Eletrocardiograma (ECG).",
+          original_price: "R$ 380,00",
+          price: "R$ 269,00",
+          image_url: "",
+          is_active: true,
+        },
+      ],
+      team_members: [
+        {
+          name: "Dr. Rafael Mendes",
+          specialty: "Clínico Geral & Medicina do Trabalho",
+          registration: "CRM-MT 10452",
+          schedule_note: "Seg a Sex • 08h às 17h",
+          bio: "Mais de 12 anos cuidando de famílias, check-ups preventivos e exames ocupacionais (ASO) para empresas da região.",
+          photo_url: "",
+          is_active: true,
+        },
+        {
+          name: "Dra. Camila Santana",
+          specialty: "Ginecologia, Obstetrícia & Ultrassonografia",
+          registration: "CRM-MT 11890",
+          schedule_note: "Ter e Qui • 08h às 17h",
+          bio: "Acompanhamento pré-natal humanizado, saúde da mulher e ultrassonografia obstétrica e geral com laudo na hora.",
+          photo_url: "",
+          is_active: true,
+        },
+        {
+          name: "Dr. Henrique Costa",
+          specialty: "Cardiologia & Eletrocardiograma",
+          registration: "CRM-MT 09731",
+          schedule_note: "Qua e Sex • 08h às 16h",
+          bio: "Especialista em avaliação cardiológica, controle de pressão arterial, risco cirúrgico e atestado para atividades físicas.",
+          photo_url: "",
+          is_active: true,
+        },
+      ],
+      services: [
+        {
+          title: "Consulta Clínico Geral",
+          category: "Consultas",
+          price: "R$ 160,00",
+          options: [],
+          image_url: "",
+          description: "Avaliação completa, solicitação de exames e retorno gratuito em até 15 dias.",
+          is_available: true,
+        },
+        {
+          title: "Consulta Cardiologia + ECG",
+          category: "Consultas",
+          price: "R$ 240,00",
+          options: [
+            { name: "Somente Consulta", price: "R$ 220,00", description: "Avaliação cardiológica completa" },
+            { name: "Consulta + Eletrocardiograma", price: "R$ 260,00", description: "Com laudo no mesmo dia" },
+          ],
+          image_url: "",
+          description: "Risco cirúrgico, check-up do coração e controle de pressão arterial.",
+          is_available: true,
+        },
+        {
+          title: "Consulta Ginecologia & Pré-Natal",
+          category: "Consultas",
+          price: "R$ 220,00",
+          options: [],
+          image_url: "",
+          description: "Saúde da mulher, preventivo e acompanhamento gestacional completo.",
+          is_available: true,
+        },
+        {
+          title: "Ultrassonografia",
+          category: "Exames & Imagem",
+          price: "R$ 150,00",
+          options: [
+            { name: "Abdome Total", price: "R$ 170,00", description: "Jejum de 6h e bexiga cheia" },
+            { name: "Obstétrica / Gestante", price: "R$ 160,00", description: "Sem preparo especial" },
+            { name: "Tireoide ou Pélvica", price: "R$ 150,00", description: "Laudo entregue na hora" },
+          ],
+          image_url: "",
+          description: "Exame de imagem de alta resolução com laudo imediato.",
+          is_available: true,
+        },
+        {
+          title: "Exames Laboratoriais (Sangue / Urina)",
+          category: "Exames & Imagem",
+          price: "A partir de R$ 25,00",
+          options: [
+            { name: "Hemograma Completo", price: "R$ 28,00", description: "Coleta rápida na clínica" },
+            { name: "Pacote Sangue Básico (6 exames)", price: "R$ 95,00", description: "Jejum de 8h a 12h" },
+          ],
+          image_url: "",
+          description: "Coleta na própria clínica das 07h30 às 10h30 com resultado online.",
+          is_available: true,
+        },
+        {
+          title: "Exame Toxicológico (CNH C, D e E)",
+          category: "Medicina do Trabalho",
+          price: "R$ 145,00",
+          options: [],
+          image_url: "",
+          description: "Coleta rápida para renovação de CNH e admissão de motoristas. Não precisa jejum.",
+          is_available: true,
+        },
+        {
+          title: "ASO — Admissional / Demissional / Periódico",
+          category: "Medicina do Trabalho",
+          price: "R$ 85,00",
+          options: [
+            { name: "ASO Clínico Simples", price: "R$ 85,00", description: "Emissão rápida no mesmo dia" },
+            { name: "ASO + Audiometria", price: "R$ 135,00", description: "Para empresas e indústrias" },
+          ],
+          image_url: "",
+          description: "Atestado de Saúde Ocupacional completo para empresas e trabalhadores.",
+          is_available: true,
+        },
+      ],
+    }));
+  }
+
   // Garante que o formulário envie usando os headers já autenticados (import utilizado no pai)
   void getAuthHeaders;
 
   return (
     <form onSubmit={onSubmit} className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-      <div className="p-6 md:p-8 border-b border-slate-200 flex items-center justify-between">
+      <div className="p-6 md:p-8 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-extrabold text-slate-900">
             {editingSlug ? `Editando: ${form.name}` : "Cadastrar Nova Empresa"}
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            Personalize visual, mídias, cardápio/serviços e atendimento com IA.
+            Personalize visual, mídias, cardápio/serviços, equipe e atendimento com IA.
           </p>
         </div>
-        {editingSlug && (
-          <span className="px-3 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-full">
-            Modo Edição
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {!editingSlug && (
+            <button
+              type="button"
+              onClick={applyClinicDemoTemplate}
+              className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition"
+              title="Preenche automaticamente um modelo completo de Clínica Geral (Pontes e Lacerda) pronto para salvar e testar!"
+            >
+              <Stethoscope className="w-4 h-4" /> Carregar Modelo Clínica Geral
+            </button>
+          )}
+          {editingSlug && (
+            <span className="px-3 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-full">
+              Modo Edição
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Dados básicos */}
       <div className="p-6 md:p-8 border-b border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="md:col-span-2">
+          <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
+            Tipo de Negócio (Adapta Site, Painel e IA automaticamente)
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {[
+              { id: "delivery", title: "🛵 Delivery / Bar / Restaurante", desc: "Cardápio, carrinho, motoboy e comanda" },
+              { id: "retail", title: "🛍️ Loja / Varejo", desc: "Vitrine de produtos, variações e Pix" },
+              { id: "clinic", title: "🏥 Clínica / Serviços c/ Agenda", desc: "Agendamento de horários, equipe e convênios" },
+            ].map((bt) => {
+              const selected = (form.business_type || "delivery") === bt.id;
+              return (
+                <button
+                  key={bt.id}
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, business_type: bt.id }))}
+                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                    selected
+                      ? "bg-blue-50 border-blue-500 ring-2 ring-blue-500/20"
+                      : "bg-white border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  <p className="text-xs font-extrabold text-slate-900">{bt.title}</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{bt.desc}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {form.business_type === "clinic" && (
+          <div className="md:col-span-2 p-4 rounded-xl bg-cyan-50/60 border border-cyan-200 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-bold uppercase text-cyan-900 mb-1.5">
+                ⏱️ Duração por Horário
+              </label>
+              <select
+                value={form.booking_slot_minutes || 30}
+                onChange={(e) => setForm({ ...form, booking_slot_minutes: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-xl border border-cyan-300 bg-white text-sm font-semibold outline-none"
+              >
+                <option value={15}>15 minutos</option>
+                <option value={20}>20 minutos</option>
+                <option value={30}>30 minutos (padrão)</option>
+                <option value={45}>45 minutos</option>
+                <option value={60}>60 minutos (1 hora)</option>
+              </select>
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-bold uppercase text-cyan-900 mb-1.5">
+                💳 Convênios / Cartões Aceitos (separe por vírgula)
+              </label>
+              <input
+                type="text"
+                placeholder="Ex: Particular, Unimed, Pax, Cartão de Todos"
+                value={form.insurance_plans || ""}
+                onChange={(e) => setForm({ ...form, insurance_plans: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-cyan-300 bg-white text-sm outline-none"
+              />
+            </div>
+          </div>
+        )}
         <div>
           <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Nome Comercial</label>
           <input
@@ -1101,6 +1369,107 @@ export default function CompanyForm({
                     {promo.is_active === false ? "⏸️ Promoção Pausada" : "🔥 Promoção Ativa"}
                   </button>
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Equipe / Profissionais (Opcional — aparece no Site, na IA e no Modo TV) */}
+      <div className="p-6 md:p-8 border-b border-slate-200 bg-cyan-50/30 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold uppercase text-slate-700 flex items-center gap-2">
+              <Users className="w-4 h-4 text-cyan-600" /> Nossa Equipe / Especialistas (Opcional — Site, IA e Modo TV)
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Cadastre médicos, dentistas, barbeiros ou atendentes com foto, especialidade, dias de atendimento e breve relato.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => addTeamMember()}
+            className="text-xs bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Adicionar Profissional
+          </button>
+        </div>
+
+        {(form.team_members || []).length === 0 ? (
+          <p className="text-xs text-slate-400">
+            Nenhum profissional cadastrado. Se não preencher, esta seção não aparece no site.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {(form.team_members || []).map((member, mIdx) => (
+              <div key={mIdx} className="p-4 bg-white rounded-xl border border-cyan-200/80 space-y-3 shadow-2xs">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                  <input
+                    type="text"
+                    placeholder="Nome (ex: Dr. Rafael Mendes)"
+                    value={member.name || ""}
+                    onChange={(e) => updateTeamMember(mIdx, "name", e.target.value)}
+                    className="md:col-span-4 px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold outline-none"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Especialidade (ex: Cardiologia)"
+                    value={member.specialty || ""}
+                    onChange={(e) => updateTeamMember(mIdx, "specialty", e.target.value)}
+                    className="md:col-span-4 px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none"
+                  />
+                  <input
+                    type="text"
+                    placeholder="CRM / CRO / CRP (opcional)"
+                    value={member.registration || ""}
+                    onChange={(e) => updateTeamMember(mIdx, "registration", e.target.value)}
+                    className="md:col-span-3 px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeTeamMember(mIdx)}
+                    title="Remover profissional"
+                    className="md:col-span-1 text-slate-400 hover:text-rose-600 flex items-center justify-center py-1 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    placeholder="Dias e horários que atende (ex: Ter e Qui • 08h às 17h)"
+                    value={member.schedule_note || ""}
+                    onChange={(e) => updateTeamMember(mIdx, "schedule_note", e.target.value)}
+                    className="px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none"
+                  />
+                  <div className="flex items-center gap-2">
+                    <label className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0">
+                      <Camera className="w-3.5 h-3.5" /> Foto
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleTeamPhotoUpload(e, mIdx)}
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="URL da foto (ou use o botão Foto)"
+                      value={member.photo_url || ""}
+                      onChange={(e) => updateTeamMember(mIdx, "photo_url", e.target.value)}
+                      className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none"
+                    />
+                  </div>
+                </div>
+
+                <textarea
+                  rows="2"
+                  placeholder="Breve relato / experiência do profissional (aparece no site e na TV da sala de espera)"
+                  value={member.bio || ""}
+                  onChange={(e) => updateTeamMember(mIdx, "bio", e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none resize-none"
+                />
               </div>
             ))}
           </div>

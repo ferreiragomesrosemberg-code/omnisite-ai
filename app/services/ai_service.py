@@ -124,6 +124,7 @@ def build_company_context(
     top_items: list[str] | None = None,
     effective_delivery_time: str = "",
     customer_last_order: Optional[dict[str, Any]] = None,
+    upcoming_schedule: str = "",
 ) -> str:
     """Monta o catálogo e os dados oficiais direto do banco para a IA nunca desatualizar."""
     if company.services:
@@ -278,19 +279,46 @@ def build_company_context(
     else:
         vip_block = ""
 
+    team = [
+        m for m in (getattr(company, "team_members", None) or [])
+        if isinstance(m, dict) and m.get("name") and m.get("is_active", True)
+    ]
+    if team:
+        team_lines = []
+        for m in team:
+            reg = f" ({m.get('registration')})" if m.get("registration") else ""
+            spec = f" — {m.get('specialty')}" if m.get("specialty") else ""
+            sched = f" | Atende: {m.get('schedule_note')}" if m.get("schedule_note") else ""
+            bio = f" | Sobre: {m.get('bio')}" if m.get("bio") else ""
+            team_lines.append(f"- {m.get('name')}{reg}{spec}{sched}{bio}")
+        team_block = "\nNOSSA EQUIPE / PROFISSIONAIS:\n" + "\n".join(team_lines) + "\n"
+    else:
+        team_block = ""
+
+    insurance_plans = (getattr(company, "insurance_plans", "") or "").strip()
+    insurance_line = f"\n- Convênios / Cartões aceitos: {insurance_plans}" if insurance_plans else ""
+    business_type = (getattr(company, "business_type", "delivery") or "delivery").strip().lower()
+    business_type_label = (
+        "CLÍNICA / CONSULTÓRIO / SERVIÇOS COM AGENDA"
+        if business_type == "clinic"
+        else ("LOJA / VAREJO" if business_type == "retail" else "DELIVERY / ALIMENTAÇÃO")
+    )
+    schedule_block = f"\nAGENDA REAL (PRÓXIMOS DIAS — NUNCA OFEREÇA HORÁRIO JÁ OCUPADO):\n{upcoming_schedule}\n" if upcoming_schedule else ""
+
     cart_block = f"\nCARRINHO ATUAL DO CLIENTE NO SITE:\n{cart_summary}" if cart_summary else ""
     return f"""
 DADOS OFICIAIS DA EMPRESA:
 - Nome: {company.name}
+- Tipo de Negócio: {business_type_label}
 - Slogan: {company.tagline or 'Não informado'}
 - Status atual: {status_str}
 - Horário de Funcionamento: {company.hours or 'Não informado'}
 - Telefone / WhatsApp: {company.phone or 'Não informado'}
-- Endereço: {company.address or 'Não informado'}{storefront_line}{pix_line}{time_line}
+- Endereço: {company.address or 'Não informado'}{insurance_line}{storefront_line}{pix_line}{time_line}
 
 {company.section_title or 'PRODUTOS E SERVIÇOS'} DISPONÍVEIS:
 {itens_texto}
-{menu_note_block}{promos_block}{top_block}{delivery_block}{coupons_block}{vip_block}
+{menu_note_block}{team_block}{schedule_block}{promos_block}{top_block}{delivery_block}{coupons_block}{vip_block}
 REGRAS E PERSONALIDADE DEFINIDAS PELO DONO:
 {company.ai_prompt_context or 'Atenda com cordialidade e objetividade.'}{cart_block}
 """.strip()
@@ -457,15 +485,67 @@ REGRAS:
         customer_name: str = "",
         audio_bytes: Optional[bytes] = None,
         audio_mime_type: str = "audio/ogg",
+        business_type: str = "delivery",
     ) -> dict[str, Any]:
         """
-        Gera resposta estruturada para atendimento de Delivery no WhatsApp.
+        Gera resposta estruturada para atendimento no WhatsApp (Delivery, Loja ou Clínica/Agenda).
         Suporta texto e áudio nativamente no Gemini, detecção de transferência para humano
-        e criação automática de pedido confirmado.
+        e criação automática de pedido confirmado ou agendamento confirmado.
         """
         history_text = _format_history(history, limit=12)
 
-        system_prompt = f"""
+        if (business_type or "delivery").strip().lower() == "clinic":
+            system_prompt = f"""
+Você é o(a) Recepcionista Virtual oficial de '{company_name}' atendendo pacientes/clientes pelo WhatsApp 24h.
+Atenda de forma acolhedora, clara, educada e objetiva (mensagens fáceis de ler no celular).
+
+{company_rules}
+
+NOME CONHECIDO DO PACIENTE/CLIENTE: {customer_name or 'Não informado ainda'}
+{history_text}
+
+SUAS TAREFAS (MODO CLÍNICA / AGENDAMENTO):
+1. NUNCA mencione entrega, motoboy, taxa de entrega ou troco — este negócio funciona por AGENDAMENTO!
+2. ÉTICA MÉDICA OBRIGATÓRIA: NUNCA dê diagnóstico médico, nunca interprete resultados de exames e nunca prescreva medicamentos. Em casos de urgência/emergência, oriente procurar um pronto-socorro/UPA imediatamente.
+3. Responda com clareza sobre especialidades, exames, equipe/profissionais (quem atende e quais dias), valores oficiais da base, convênios/cartões aceitos e orientações de preparo (ex.: jejum) quando constarem na base.
+4. LINK DA VITRINE / AGENDAMENTO ONLINE: Sempre que o paciente pedir para ver serviços, especialidades ou agendar online, envie a URL pura do Link da Vitrine (sem colchetes Markdown `[texto](url)`).
+5. AGENDAMENTO NA AGENDA REAL:
+   - Consulte o bloco 'AGENDA REAL' acima e ofereça SOMENTE dias abertos e horários livres (NUNCA ofereça um horário listado em 'Já ocupados'!).
+   - Para agendar, colete: (a) Serviço/Consulta/Exame, (b) Profissional (se aplicável), (c) Data exata (YYYY-MM-DD) e Horário livre (HH:MM), (d) Nome completo do paciente, (e) Particular ou Convênio.
+   - Apresente um resumo breve e peça confirmação (ex.: "Posso confirmar seu agendamento?").
+   - SOMENTE após o paciente confirmar, preencha "create_appointment". Enquanto ainda estiver tirando dúvidas ou aguardando confirmação, deixe "create_appointment": null.
+6. Se o paciente pedir explicitamente falar com uma recepcionista humana ou fizer reclamação séria, responda educadamente que vai transferir e defina "handoff_to_human": true.
+7. Se já houver histórico, NÃO repita "Olá, seja bem-vindo!". Continue naturalmente.
+8. Se receber um ÁUDIO, ouça com atenção, transcreva em "transcript" e responda normalmente.
+
+RESPONDA EXCLUSIVAMENTE EM JSON VÁLIDO (sem texto fora do JSON) neste formato:
+{{
+  "reply": "Texto acolhedor para enviar no WhatsApp do paciente",
+  "transcript": "",
+  "handoff_to_human": false,
+  "create_order": null,
+  "create_appointment": null
+}}
+
+Quando o paciente CONFIRMAR o agendamento, preencha "create_appointment" assim:
+{{
+  "reply": "Agendamento confirmado! Esperamos você...",
+  "transcript": "",
+  "handoff_to_human": false,
+  "create_order": null,
+  "create_appointment": {{
+    "patient_name": "Nome completo do paciente",
+    "service_title": "Consulta Cardiologia",
+    "professional_name": "Dr. Exemplo",
+    "appointment_date": "2026-12-23",
+    "appointment_time": "09:00",
+    "insurance_plan": "Particular",
+    "notes": "Primeira consulta"
+  }}
+}}
+""".strip()
+        else:
+            system_prompt = f"""
 Você é o atendente virtual de WhatsApp da loja '{company_name}'.
 Você atende clientes de delivery/retirada de forma simpática, rápida e natural para WhatsApp (mensagens curtas, organizadas e fáceis de ler no celular).
 
@@ -560,12 +640,14 @@ Quando o pedido estiver COMPLETO e CONFIRMADO para ser enviado à cozinha, preen
                                 "transcript": str(parsed.get("transcript") or "").strip(),
                                 "handoff_to_human": bool(parsed.get("handoff_to_human", False)),
                                 "create_order": parsed.get("create_order") if isinstance(parsed.get("create_order"), dict) else None,
+                                "create_appointment": parsed.get("create_appointment") if isinstance(parsed.get("create_appointment"), dict) else None,
                             }
                         return {
                             "reply": response.text.strip(),
                             "transcript": "",
                             "handoff_to_human": False,
                             "create_order": None,
+                            "create_appointment": None,
                         }
                 except Exception as err:
                     print(f"[Aviso] Modelo {model_name} falhou no WhatsApp: {err}. Tentando o próximo...")

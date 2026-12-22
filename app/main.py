@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app.init_db import init_db
-from app.routers import companies, chat, auth, users, upload, orders, whatsapp, leads
+from app.routers import companies, chat, auth, users, upload, orders, whatsapp, leads, appointments
 from app.services.geo_service import reverse_geocode
 from app.services.tts_service import synthesize_speech_mp3
 
@@ -41,6 +41,7 @@ app.include_router(upload.router, prefix="/api")
 app.include_router(orders.router, prefix="/api")
 app.include_router(whatsapp.router, prefix="/api")
 app.include_router(leads.router, prefix="/api")
+app.include_router(appointments.router, prefix="/api")
 
 os.makedirs("uploads", exist_ok=True)
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")

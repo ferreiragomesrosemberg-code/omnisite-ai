@@ -91,6 +91,31 @@ def _serialize_auto_hours_schedule(schedule) -> str:
     return json.dumps(cleaned, ensure_ascii=False)
 
 
+def _serialize_team_members(members) -> str:
+    cleaned = []
+    for m in (members or []):
+        name = (m.name or "").strip()
+        if not name:
+            continue
+        cleaned.append(
+            {
+                "name": name[:100],
+                "specialty": (m.specialty or "").strip()[:100],
+                "registration": (m.registration or "").strip()[:60],
+                "schedule_note": (m.schedule_note or "").strip()[:100],
+                "bio": (m.bio or "").strip()[:400],
+                "photo_url": (m.photo_url or "").strip()[:300],
+                "is_active": bool(m.is_active),
+            }
+        )
+    return json.dumps(cleaned, ensure_ascii=False)
+
+
+def _normalize_business_type(value: str) -> str:
+    val = (value or "delivery").strip().lower()
+    return val if val in ("delivery", "retail", "clinic") else "delivery"
+
+
 def _serialize_promotions(promotions) -> str:
     cleaned = []
     for p in (promotions or []):
@@ -203,6 +228,7 @@ async def create_company(
         slug=payload.slug,
         name=payload.name,
         tagline=payload.tagline,
+        business_type=_normalize_business_type(payload.business_type),
         primary_color=payload.primary_color,
         font_family=payload.font_family,
         theme_mode="dark" if (payload.theme_mode or "").strip().lower() == "dark" else "light",
@@ -232,6 +258,9 @@ async def create_company(
         delivery_time_default=(payload.delivery_time_default or "").strip()[:60],
         coupons_json=_serialize_coupons(payload.coupons),
         promotions_json=_serialize_promotions(payload.promotions),
+        booking_slot_minutes=max(10, min(180, int(payload.booking_slot_minutes or 30))),
+        insurance_plans=(payload.insurance_plans or "").strip()[:500],
+        team_members_json=_serialize_team_members(payload.team_members),
         ai_prompt_context=payload.ai_prompt_context
     )
 
@@ -276,6 +305,8 @@ async def update_company(
         company.name = payload.name
     if payload.tagline is not None:
         company.tagline = payload.tagline
+    if payload.business_type is not None:
+        company.business_type = _normalize_business_type(payload.business_type)
     if payload.primary_color is not None:
         company.primary_color = payload.primary_color
     if payload.font_family is not None:
@@ -334,6 +365,12 @@ async def update_company(
         company.coupons_json = _serialize_coupons(payload.coupons)
     if payload.promotions is not None:
         company.promotions_json = _serialize_promotions(payload.promotions)
+    if payload.booking_slot_minutes is not None:
+        company.booking_slot_minutes = max(10, min(180, int(payload.booking_slot_minutes or 30)))
+    if payload.insurance_plans is not None:
+        company.insurance_plans = payload.insurance_plans.strip()[:500]
+    if payload.team_members is not None:
+        company.team_members_json = _serialize_team_members(payload.team_members)
     if payload.ai_prompt_context is not None:
         company.ai_prompt_context = payload.ai_prompt_context
 

@@ -8,7 +8,8 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import Company, Order, User, WhatsAppConversation, WhatsAppMessage
+from app.models import Appointment, Company, Order, User, WhatsAppConversation, WhatsAppMessage
+from app.routers.appointments import _find_booked_times, build_upcoming_schedule_context
 from app.routers.auth import get_current_user
 from app.schemas import (
     WhatsAppConfigOut,
@@ -246,16 +247,19 @@ async def process_incoming_whatsapp_event(
             "created_order": None,
         }
 
-    # 5. Chama a IA multimodal (texto e/ou áudio) com o cardápio, promoções, mais vendidos, prazo e memória VIP do cliente
-    top_items = await fetch_top_selling_items(db, company.id, limit=5)
-    open_orders = await count_open_orders(db, company.id)
-    effective_time = resolve_delivery_time(company, open_orders)
-    last_order = await fetch_customer_last_order(db, company.id, clean_phone)
+    # 5. Chama a IA multimodal (texto e/ou áudio) com o cardápio, promoções, mais vendidos, prazo, agenda (se clínica) e memória VIP
+    is_clinic = (getattr(company, "business_type", "delivery") or "delivery").strip().lower() == "clinic"
+    top_items = [] if is_clinic else await fetch_top_selling_items(db, company.id, limit=5)
+    open_orders = 0 if is_clinic else await count_open_orders(db, company.id)
+    effective_time = "" if is_clinic else resolve_delivery_time(company, open_orders)
+    last_order = None if is_clinic else await fetch_customer_last_order(db, company.id, clean_phone)
+    upcoming_schedule = await build_upcoming_schedule_context(db, company) if is_clinic else ""
     full_context = build_company_context(
         company,
         top_items=top_items,
         effective_delivery_time=effective_time,
         customer_last_order=last_order,
+        upcoming_schedule=upcoming_schedule,
     )
     ai_result = await ai_service.generate_whatsapp_reply(
         company_name=company.name,
@@ -265,6 +269,7 @@ async def process_incoming_whatsapp_event(
         customer_name=conv.customer_name or customer_name or (last_order.get("customer_name") if last_order else ""),
         audio_bytes=audio_bytes,
         audio_mime_type=audio_mime_type,
+        business_type=getattr(company, "business_type", "delivery") or "delivery",
     )
 
     transcript = ai_result.get("transcript") or ""
@@ -273,6 +278,7 @@ async def process_incoming_whatsapp_event(
 
     reply_text = ai_result.get("reply") or ""
     created_order_out = None
+    created_appointment_out = None
 
     # 6. Trava em código: se pagamento for Dinheiro e ainda não foi perguntado nem informado o troco,
     # pergunta "Precisa de troco para quanto?" antes de enviar à cozinha!
@@ -329,6 +335,48 @@ async def process_incoming_whatsapp_event(
         if f"#{new_order.id}" not in reply_text:
             reply_text = f"{reply_text}\n\n🧾 *Número do pedido:* #{new_order.id}"
 
+    # 6c. No modo Clínica/Agenda, se a IA confirmou um agendamento, valida conflito e grava em Appointment!
+    appt_data = ai_result.get("create_appointment")
+    if is_clinic and isinstance(appt_data, dict) and appt_data.get("appointment_date") and appt_data.get("appointment_time"):
+        a_date = str(appt_data.get("appointment_date") or "").strip()[:10]
+        a_time = str(appt_data.get("appointment_time") or "").strip()[:5]
+        a_prof = str(appt_data.get("professional_name") or "").strip()[:120]
+        booked = await _find_booked_times(db, company.id, a_date, a_prof)
+        if a_time in booked:
+            reply_text = (
+                f"Ops! O horário das *{a_time}* no dia *{a_date}* acabou de ser preenchido na nossa agenda. "
+                "Qual outro horário livre fica melhor para você?"
+            )
+        else:
+            new_appt = Appointment(
+                company_id=company.id,
+                patient_name=str(appt_data.get("patient_name") or conv.customer_name or "Paciente WhatsApp")[:120],
+                patient_phone=clean_phone,
+                service_title=str(appt_data.get("service_title") or "Consulta")[:150],
+                professional_name=a_prof,
+                appointment_date=a_date,
+                appointment_time=a_time,
+                insurance_plan=str(appt_data.get("insurance_plan") or "Particular")[:80],
+                notes=str(appt_data.get("notes") or "")[:400],
+                source="whatsapp",
+                status="agendado",
+            )
+            db.add(new_appt)
+            await db.flush()
+            created_appointment_out = {
+                "id": new_appt.id,
+                "patient_name": new_appt.patient_name,
+                "service_title": new_appt.service_title,
+                "professional_name": new_appt.professional_name,
+                "appointment_date": new_appt.appointment_date,
+                "appointment_time": new_appt.appointment_time,
+                "insurance_plan": new_appt.insurance_plan,
+                "status": new_appt.status,
+            }
+            date_br = "/".join(reversed(a_date.split("-"))) if "-" in a_date else a_date
+            if f"#{new_appt.id}" not in reply_text:
+                reply_text = f"{reply_text}\n\n📅 *Agendamento confirmado:* #{new_appt.id} • {date_br} às {a_time}"
+
     # 7. Se a IA detectou necessidade de atendente humano, pausa automaticamente!
     if ai_result.get("handoff_to_human"):
         pause_mins = max(1, int(company.whatsapp_pause_minutes or 30))
@@ -373,6 +421,7 @@ async def process_incoming_whatsapp_event(
         "handoff_to_human": bool(ai_result.get("handoff_to_human", False)),
         "ai_paused": _is_paused(conv),
         "created_order": created_order_out,
+        "created_appointment": created_appointment_out,
         "delivery": delivery_res,
         "audio_delivery": audio_delivery,
     }
@@ -627,24 +676,25 @@ async def resume_ai_and_continue_order(
     )
     history_msgs = list(hist_res.scalars().all())
 
-    top_items = await fetch_top_selling_items(db, company.id, limit=5)
-    open_orders = await count_open_orders(db, company.id)
-    effective_time = resolve_delivery_time(company, open_orders)
-    last_order = await fetch_customer_last_order(db, company.id, conv.customer_phone)
+    is_clinic = (getattr(company, "business_type", "delivery") or "delivery").strip().lower() == "clinic"
+    top_items = [] if is_clinic else await fetch_top_selling_items(db, company.id, limit=5)
+    open_orders = 0 if is_clinic else await count_open_orders(db, company.id)
+    effective_time = "" if is_clinic else resolve_delivery_time(company, open_orders)
+    last_order = None if is_clinic else await fetch_customer_last_order(db, company.id, conv.customer_phone)
+    upcoming_schedule = await build_upcoming_schedule_context(db, company) if is_clinic else ""
     full_context = build_company_context(
         company,
         top_items=top_items,
         effective_delivery_time=effective_time,
         customer_last_order=last_order,
+        upcoming_schedule=upcoming_schedule,
     )
 
     continuation_instruction = (
         "[INSTRUÇÃO INTERNA DO SISTEMA — NÃO REPETIR PARA O CLIENTE]: "
         "O Atendente Humano acabou de responder a dúvida do cliente no histórico acima e devolveu o atendimento para você. "
-        "Respeite exatamente o que o Atendente Humano informou ou combinou (por exemplo, taxas especiais ou observações) "
-        "e continue a conversa com o cliente de forma natural para finalizar o pedido. "
-        "Se todos os dados do pedido já estiverem confirmados pelo cliente, crie o pedido em create_order agora; "
-        "caso falte alguma confirmação (como pagamento, endereço ou um 'ok'), pergunte brevemente."
+        "Respeite exatamente o que o Atendente Humano informou ou combinou "
+        "e continue a conversa de forma natural para finalizar o atendimento."
     )
 
     ai_result = await ai_service.generate_whatsapp_reply(
@@ -653,10 +703,12 @@ async def resume_ai_and_continue_order(
         user_message=continuation_instruction,
         history=history_msgs,
         customer_name=conv.customer_name or "",
+        business_type=getattr(company, "business_type", "delivery") or "delivery",
     )
 
     reply_text = ai_result.get("reply") or ""
     created_order_out = None
+    created_appointment_out = None
     order_data = ai_result.get("create_order")
     if company.effective_is_open and isinstance(order_data, dict) and order_data.get("items_text"):
         new_order = Order(
@@ -688,6 +740,48 @@ async def resume_ai_and_continue_order(
         if f"#{new_order.id}" not in reply_text:
             reply_text = f"{reply_text}\n\n🧾 *Número do pedido:* #{new_order.id}"
 
+    # 6c. No modo Clínica/Agenda, se a IA confirmou um agendamento, valida conflito e grava em Appointment!
+    appt_data = ai_result.get("create_appointment")
+    if is_clinic and isinstance(appt_data, dict) and appt_data.get("appointment_date") and appt_data.get("appointment_time"):
+        a_date = str(appt_data.get("appointment_date") or "").strip()[:10]
+        a_time = str(appt_data.get("appointment_time") or "").strip()[:5]
+        a_prof = str(appt_data.get("professional_name") or "").strip()[:120]
+        booked = await _find_booked_times(db, company.id, a_date, a_prof)
+        if a_time in booked:
+            reply_text = (
+                f"Ops! O horário das *{a_time}* no dia *{a_date}* acabou de ser preenchido na nossa agenda. "
+                "Qual outro horário livre fica melhor para você?"
+            )
+        else:
+            new_appt = Appointment(
+                company_id=company.id,
+                patient_name=str(appt_data.get("patient_name") or conv.customer_name or "Paciente WhatsApp")[:120],
+                patient_phone=conv.customer_phone,
+                service_title=str(appt_data.get("service_title") or "Consulta")[:150],
+                professional_name=a_prof,
+                appointment_date=a_date,
+                appointment_time=a_time,
+                insurance_plan=str(appt_data.get("insurance_plan") or "Particular")[:80],
+                notes=str(appt_data.get("notes") or "")[:400],
+                source="whatsapp",
+                status="agendado",
+            )
+            db.add(new_appt)
+            await db.flush()
+            created_appointment_out = {
+                "id": new_appt.id,
+                "patient_name": new_appt.patient_name,
+                "service_title": new_appt.service_title,
+                "professional_name": new_appt.professional_name,
+                "appointment_date": new_appt.appointment_date,
+                "appointment_time": new_appt.appointment_time,
+                "insurance_plan": new_appt.insurance_plan,
+                "status": new_appt.status,
+            }
+            date_br = "/".join(reversed(a_date.split("-"))) if "-" in a_date else a_date
+            if f"#{new_appt.id}" not in reply_text:
+                reply_text = f"{reply_text}\n\n📅 *Agendamento confirmado:* #{new_appt.id} • {date_br} às {a_time}"
+
     delivery_res = {"sent": False}
     if reply_text:
         _remember_ai_text(company.id, conv.customer_phone, reply_text)
@@ -709,6 +803,7 @@ async def resume_ai_and_continue_order(
         "is_ai_paused": False,
         "reply": reply_text,
         "created_order": created_order_out,
+        "created_appointment": created_appointment_out,
         "delivery": delivery_res,
     }
 

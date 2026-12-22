@@ -1,0 +1,374 @@
+import { useState, useEffect } from "react";
+import { CalendarDays, X, Clock, CheckCircle2, MessageCircle, Stethoscope, User } from "lucide-react";
+import { API_BASE_URL } from "../services/api";
+
+function todayISO() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function formatDateBR(iso) {
+  if (!iso || !iso.includes("-")) return iso || "";
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+export default function BookingDrawer({
+  isOpen,
+  onClose,
+  slug,
+  companyName,
+  phone,
+  initialServiceTitle = "",
+  initialProfessional = "",
+  services = [],
+  teamMembers = [],
+  insurancePlans = "",
+  themeBg,
+  themeBgStyle = {},
+}) {
+  const [serviceTitle, setServiceTitle] = useState(initialServiceTitle);
+  const [professionalName, setProfessionalName] = useState(initialProfessional);
+  const [dateStr, setDateStr] = useState(todayISO());
+  const [slotsData, setSlotsData] = useState({ available_slots: [], closed_day: false, loading: false });
+  const [selectedTime, setSelectedTime] = useState("");
+  const [patientName, setPatientName] = useState("");
+  const [patientPhone, setPatientPhone] = useState("");
+  const [insurancePlan, setInsurancePlan] = useState("Particular");
+  const [notes, setNotes] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [confirmedAppt, setConfirmedAppt] = useState(null);
+
+  const activeTeam = (teamMembers || []).filter((m) => m && m.name && m.is_active !== false);
+  const planOptions = (insurancePlans || "Particular")
+    .split(/[,;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (planOptions.length === 0) planOptions.push("Particular");
+
+  useEffect(() => {
+    if (isOpen) {
+      if (initialServiceTitle) setServiceTitle(initialServiceTitle);
+      if (initialProfessional !== undefined) setProfessionalName(initialProfessional);
+      setConfirmedAppt(null);
+      setErrorMsg("");
+    }
+  }, [isOpen, initialServiceTitle, initialProfessional]);
+
+  useEffect(() => {
+    if (!isOpen || !slug || !dateStr) return;
+    setSlotsData((prev) => ({ ...prev, loading: true }));
+    setSelectedTime("");
+    const params = new URLSearchParams({ date: dateStr });
+    if (professionalName) params.set("professional", professionalName);
+
+    fetch(`${API_BASE_URL}/companies/${encodeURIComponent(slug)}/appointments/slots?${params.toString()}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) {
+          setSlotsData({
+            available_slots: Array.isArray(data.available_slots) ? data.available_slots : [],
+            closed_day: Boolean(data.closed_day),
+            loading: false,
+          });
+        } else {
+          setSlotsData({ available_slots: [], closed_day: false, loading: false });
+        }
+      })
+      .catch(() => setSlotsData({ available_slots: [], closed_day: false, loading: false }));
+  }, [isOpen, slug, dateStr, professionalName]);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (!selectedTime) {
+      setErrorMsg("Escolha um horário livre acima para continuar.");
+      return;
+    }
+    setSubmitting(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(slug)}/appointments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          patient_name: patientName.trim(),
+          patient_phone: patientPhone.replace(/\D/g, ""),
+          service_title: serviceTitle || "Consulta",
+          professional_name: professionalName,
+          appointment_date: dateStr,
+          appointment_time: selectedTime,
+          insurance_plan: insurancePlan,
+          notes: notes.trim(),
+          source: "web",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(data.detail || "Não foi possível agendar neste horário.");
+        return;
+      }
+      setConfirmedAppt(data);
+    } catch {
+      setErrorMsg("Erro de conexão. Tente novamente.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (!isOpen) return null;
+
+  const cleanStorePhone = (phone || "").replace(/\D/g, "");
+  const storeWaNumber = cleanStorePhone
+    ? cleanStorePhone.startsWith("55")
+      ? cleanStorePhone
+      : `55${cleanStorePhone}`
+    : "";
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs">
+      <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col justify-between">
+        <div style={themeBgStyle} className={`${themeBg} text-white p-5 flex items-center justify-between`}>
+          <div className="flex items-center gap-2 font-bold">
+            <CalendarDays className="w-5 h-5" />
+            <span>Agendar Horário</span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-white/80 hover:text-white cursor-pointer"
+            aria-label="Fechar agendamento"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {confirmedAppt ? (
+            <div className="space-y-4 py-4">
+              <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center space-y-2">
+                <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
+                <h3 className="text-lg font-extrabold text-emerald-900">Agendamento Confirmado!</h3>
+                <p className="text-xs font-bold text-emerald-700">Protocolo #{confirmedAppt.id}</p>
+                <div className="text-xs text-slate-700 bg-white rounded-xl p-3 border border-emerald-200/80 text-left space-y-1">
+                  <p>
+                    <strong>Paciente:</strong> {confirmedAppt.patient_name}
+                  </p>
+                  <p>
+                    <strong>Serviço:</strong> {confirmedAppt.service_title}
+                  </p>
+                  {confirmedAppt.professional_name && (
+                    <p>
+                      <strong>Profissional:</strong> {confirmedAppt.professional_name}
+                    </p>
+                  )}
+                  <p>
+                    <strong>Data e Hora:</strong> {formatDateBR(confirmedAppt.appointment_date)} às{" "}
+                    {confirmedAppt.appointment_time}
+                  </p>
+                  <p>
+                    <strong>Convênio:</strong> {confirmedAppt.insurance_plan}
+                  </p>
+                </div>
+              </div>
+
+              {storeWaNumber && (
+                <a
+                  href={`https://wa.me/${storeWaNumber}?text=${encodeURIComponent(
+                    `Olá ${companyName}! Acabei de agendar pelo site (#${confirmedAppt.id}):\n🩺 ${confirmedAppt.service_title}${confirmedAppt.professional_name ? `\n👨‍⚕️ ${confirmedAppt.professional_name}` : ""}\n📅 ${formatDateBR(confirmedAppt.appointment_date)} às ${confirmedAppt.appointment_time}\n👤 ${confirmedAppt.patient_name} (${confirmedAppt.insurance_plan})`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow"
+                >
+                  <MessageCircle className="w-4 h-4" /> Enviar Confirmação no WhatsApp
+                </a>
+              )}
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+              >
+                Voltar para a Página
+              </button>
+            </div>
+          ) : (
+            <form id="booking-form" onSubmit={handleSubmit} className="space-y-4">
+              {errorMsg && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {errorMsg}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5 flex items-center gap-1">
+                  <Stethoscope className="w-3.5 h-3.5" /> Consulta / Exame / Serviço *
+                </label>
+                {services.length > 0 ? (
+                  <select
+                    required
+                    value={serviceTitle}
+                    onChange={(e) => setServiceTitle(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+                  >
+                    <option value="">Escolha o procedimento...</option>
+                    {services.map((s) => (
+                      <option key={s.id} value={s.title}>
+                        {s.title}
+                        {s.price ? ` — ${s.price}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    required
+                    value={serviceTitle}
+                    onChange={(e) => setServiceTitle(e.target.value)}
+                    placeholder="Ex: Consulta Clínico Geral"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
+                  />
+                )}
+              </div>
+
+              {activeTeam.length > 0 && (
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5 flex items-center gap-1">
+                    <User className="w-3.5 h-3.5" /> Profissional (opcional)
+                  </label>
+                  <select
+                    value={professionalName}
+                    onChange={(e) => setProfessionalName(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+                  >
+                    <option value="">Qualquer profissional disponível</option>
+                    {activeTeam.map((m, idx) => (
+                      <option key={idx} value={m.name}>
+                        {m.name} {m.specialty ? `— ${m.specialty}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Data *</label>
+                  <input
+                    type="date"
+                    required
+                    min={todayISO()}
+                    value={dateStr}
+                    onChange={(e) => setDateStr(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Particular / Convênio</label>
+                  <select
+                    value={insurancePlan}
+                    onChange={(e) => setInsurancePlan(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+                  >
+                    {planOptions.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Grade de Horários Livres */}
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5 flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5" /> Horários Disponíveis em {formatDateBR(dateStr)} *
+                </label>
+                {slotsData.loading ? (
+                  <p className="text-xs text-slate-400 py-3">Buscando horários livres...</p>
+                ) : slotsData.closed_day ? (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+                    Não há atendimento nesta data. Escolha outro dia no calendário acima.
+                  </div>
+                ) : slotsData.available_slots.length === 0 ? (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+                    Todos os horários deste dia já estão ocupados. Selecione outra data!
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-4 gap-2 max-h-44 overflow-y-auto pr-1">
+                    {slotsData.available_slots.map((slot) => {
+                      const active = selectedTime === slot;
+                      return (
+                        <button
+                          key={slot}
+                          type="button"
+                          onClick={() => setSelectedTime(slot)}
+                          style={active ? themeBgStyle : undefined}
+                          className={`py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                            active
+                              ? `${themeBg} text-white border-transparent shadow`
+                              : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+                          }`}
+                        >
+                          {slot}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-3 pt-3 border-t border-slate-200">
+                <input
+                  type="text"
+                  required
+                  placeholder="Nome completo do paciente *"
+                  value={patientName}
+                  onChange={(e) => setPatientName(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
+                />
+                <input
+                  type="tel"
+                  required
+                  placeholder="WhatsApp com DDD (ex: 65 99999-9999) *"
+                  value={patientPhone}
+                  onChange={(e) => setPatientPhone(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
+                />
+                <textarea
+                  rows={2}
+                  maxLength={250}
+                  placeholder="Observações (opcional — ex: 1ª consulta, retorno, nome da empresa p/ ASO...)"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm outline-none resize-none"
+                />
+              </div>
+            </form>
+          )}
+        </div>
+
+        {!confirmedAppt && (
+          <div className="p-5 border-t border-slate-200 bg-slate-50">
+            <button
+              type="submit"
+              form="booking-form"
+              disabled={submitting || !selectedTime}
+              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+            >
+              <CalendarDays className="w-5 h-5" />
+              {submitting
+                ? "Confirmando..."
+                : selectedTime
+                ? `Confirmar Agendamento (${selectedTime})`
+                : "Escolha um horário acima"}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

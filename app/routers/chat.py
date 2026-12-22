@@ -61,15 +61,20 @@ async def chat_with_company_ai(
             reply="O atendimento virtual desta loja está temporariamente pausado. Por favor, entre em contato diretamente pelo telefone da loja."
         )
 
-    # 2. Monta o catálogo, promoções, mais vendidos e prazo de entrega atual direto do banco
+    # 2. Monta o catálogo, promoções, mais vendidos, agenda (se clínica) e prazo de entrega atual direto do banco
     top_items = await fetch_top_selling_items(db, company.id, limit=5)
     open_orders = await count_open_orders(db, company.id)
     effective_time = resolve_delivery_time(company, open_orders)
+    upcoming_schedule = ""
+    if getattr(company, "business_type", "delivery") == "clinic":
+        from app.routers.appointments import build_upcoming_schedule_context
+        upcoming_schedule = await build_upcoming_schedule_context(db, company)
     full_context = build_company_context(
         company,
         cart_summary=payload.cart_summary,
         top_items=top_items,
         effective_delivery_time=effective_time,
+        upcoming_schedule=upcoming_schedule,
     )
 
     # 3. Chama a IA passando o contexto completo atualizado do banco e histórico recente

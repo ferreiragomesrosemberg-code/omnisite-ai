@@ -1,4 +1,4 @@
-import { Plus, Minus, ShoppingCart } from "lucide-react";
+import { Plus, Minus, ShoppingCart, CalendarDays } from "lucide-react";
 import { parsePrice, formatBRL, formatDisplayPrice } from "./CartDrawer";
 
 function getStartingPriceBadge(service) {
@@ -22,10 +22,12 @@ export default function ServiceCard({
   qty = 0,
   cart = [],
   storeClosed = false,
+  isClinic = false,
+  onBook = null,
   onUpdateQty,
 }) {
   const isAvailable = service.is_available !== false;
-  const canOrder = isAvailable && !storeClosed;
+  const canOrder = isAvailable && (!storeClosed || isClinic);
   const options = Array.isArray(service.options)
     ? service.options.filter((o) => o && o.name && o.name.trim())
     : [];
@@ -110,7 +112,16 @@ export default function ServiceCard({
 
                   {canOrder && (
                     <div className="shrink-0">
-                      {optQty === 0 ? (
+                      {isClinic && onBook ? (
+                        <button
+                          type="button"
+                          onClick={() => onBook(`${service.title} (${opt.name})`)}
+                          style={themeBgStyle}
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg ${themeBg} hover:opacity-90 text-white text-xs font-bold transition cursor-pointer`}
+                        >
+                          <CalendarDays className="w-3.5 h-3.5" /> Agendar
+                        </button>
+                      ) : optQty === 0 ? (
                         <button
                           type="button"
                           onClick={() => onUpdateQty(cartItem, 1)}
@@ -163,6 +174,16 @@ export default function ServiceCard({
             className="w-full py-2.5 rounded-xl bg-slate-200 text-slate-500 text-xs font-bold cursor-not-allowed"
           >
             {!isAvailable ? "Indisponível no momento" : "Loja fechada no momento"}
+          </button>
+        ) : isClinic && onBook ? (
+          <button
+            type="button"
+            onClick={() => onBook(service.title)}
+            style={themeBgStyle}
+            className={`inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl ${themeBg} hover:opacity-90 text-white text-xs font-bold transition cursor-pointer`}
+          >
+            <CalendarDays className="w-4 h-4" />
+            Agendar Horário
           </button>
         ) : qty === 0 ? (
           <button

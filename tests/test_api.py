@@ -1398,3 +1398,153 @@ async def test_auto_hours_schedule_optional_and_midnight_crossover():
         assert upd2.status_code == 200
         assert upd2.json()["auto_hours_enabled"] is False
         assert upd2.json()["effective_is_open"] is True
+
+
+@pytest.mark.asyncio
+async def test_clinic_mode_team_appointments_slot_conflict_and_whatsapp_booking(monkeypatch):
+    from app.services.ai_service import ai_service
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        login = await client.post(
+            "/api/auth/login",
+            data={"username": "admin@test.com", "password": "admin123"},
+        )
+        admin_token = login.json()["access_token"]
+
+        # 1. Cria Clínica Modelo com Equipe, Convênios e Agenda de 30 min
+        create_res = await client.post(
+            "/api/companies/",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={
+                "slug": "clinica-teste",
+                "name": "Clínica Vida Plena",
+                "tagline": "Consultas e Exames",
+                "business_type": "clinic",
+                "booking_slot_minutes": 30,
+                "insurance_plans": "Particular, Unimed, Pax",
+                "team_members": [
+                    {
+                        "name": "Dr. Rafael Mendes",
+                        "specialty": "Clínico Geral",
+                        "registration": "CRM-MT 10452",
+                        "schedule_note": "Seg a Sex 08h-17h",
+                        "bio": "Experiência em saúde da família.",
+                        "is_active": True,
+                    },
+                    {
+                        "name": "Dra. Camila Santana",
+                        "specialty": "Ginecologia",
+                        "registration": "CRM-MT 11890",
+                        "is_active": True,
+                    },
+                ],
+                "services": [
+                    {"title": "Consulta Clínico Geral", "category": "Consultas", "price": "R$ 160,00"}
+                ],
+            },
+        )
+        assert create_res.status_code == 201
+        comp_data = create_res.json()
+        assert comp_data["business_type"] == "clinic"
+        assert len(comp_data["team_members"]) == 2
+        assert "Unimed" in comp_data["insurance_plans"]
+
+        # 2. Horários livres numa quarta-feira futura (2027-01-06)
+        slots_res = await client.get(
+            "/api/companies/clinica-teste/appointments/slots",
+            params={"date": "2027-01-06", "professional": "Dr. Rafael Mendes"},
+        )
+        assert slots_res.status_code == 200
+        assert slots_res.json()["closed_day"] is False
+        assert "09:00" in slots_res.json()["available_slots"]
+
+        # 3. Agendamento público às 09:00 com Dr. Rafael -> 201
+        b1 = await client.post(
+            "/api/companies/clinica-teste/appointments",
+            json={
+                "patient_name": "Maria Silva",
+                "patient_phone": "65999990001",
+                "service_title": "Consulta Clínico Geral",
+                "professional_name": "Dr. Rafael Mendes",
+                "appointment_date": "2027-01-06",
+                "appointment_time": "09:00",
+                "insurance_plan": "Unimed",
+            },
+        )
+        assert b1.status_code == 201
+        appt_id = b1.json()["id"]
+
+        # 4. Conflito no mesmo horário com o mesmo médico -> 409 Conflict!
+        b_conflict = await client.post(
+            "/api/companies/clinica-teste/appointments",
+            json={
+                "patient_name": "João Duplicado",
+                "service_title": "Consulta Clínico Geral",
+                "professional_name": "Dr. Rafael Mendes",
+                "appointment_date": "2027-01-06",
+                "appointment_time": "09:00",
+            },
+        )
+        assert b_conflict.status_code == 409
+
+        # 5. Mesmo horário com OUTRA especialista (Dra. Camila) -> permitido (201)!
+        b_other_doc = await client.post(
+            "/api/companies/clinica-teste/appointments",
+            json={
+                "patient_name": "Ana Souza",
+                "service_title": "Consulta Ginecologia",
+                "professional_name": "Dra. Camila Santana",
+                "appointment_date": "2027-01-06",
+                "appointment_time": "09:00",
+            },
+        )
+        assert b_other_doc.status_code == 201
+
+        # 6. WhatsApp IA no modo clínica cria agendamento automaticamente no horário livre 10:00
+        async def fake_clinic_ai(*args, **kwargs):
+            assert kwargs.get("business_type") == "clinic"
+            return {
+                "reply": "Agendamento confirmado para 10:00!",
+                "transcript": "",
+                "handoff_to_human": False,
+                "create_order": None,
+                "create_appointment": {
+                    "patient_name": "Carlos WhatsApp",
+                    "service_title": "Consulta Clínico Geral",
+                    "professional_name": "Dr. Rafael Mendes",
+                    "appointment_date": "2027-01-06",
+                    "appointment_time": "10:00",
+                    "insurance_plan": "Particular",
+                    "notes": "Pelo WhatsApp",
+                },
+            }
+
+        monkeypatch.setattr(ai_service, "generate_whatsapp_reply", fake_clinic_ai)
+        sim = await client.post(
+            "/api/companies/clinica-teste/whatsapp/simulate",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={
+                "customer_phone": "5565998887777",
+                "customer_name": "Carlos WhatsApp",
+                "message": "Pode confirmar às 10h com Dr. Rafael",
+            },
+        )
+        assert sim.status_code == 200
+        assert sim.json()["created_appointment"] is not None
+        assert sim.json()["created_appointment"]["appointment_time"] == "10:00"
+
+        # 7. Atualiza status e exclui agendamento
+        st = await client.put(
+            f"/api/appointments/{appt_id}/status",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"status": "confirmado"},
+        )
+        assert st.status_code == 200
+        assert st.json()["status"] == "confirmado"
+
+        dl = await client.delete(
+            f"/api/appointments/{appt_id}",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert dl.status_code == 204

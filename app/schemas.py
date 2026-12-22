@@ -32,6 +32,15 @@ class PromotionSchema(BaseModel):
     image_url: str = ""
     is_active: bool = True
 
+class TeamMemberSchema(BaseModel):
+    name: str
+    specialty: str = ""
+    registration: str = ""  # CRM, CRO, CRP, etc.
+    schedule_note: str = ""  # ex: Ter e Qui • 08h às 17h
+    bio: str = ""
+    photo_url: str = ""
+    is_active: bool = True
+
 class CouponValidateRequest(BaseModel):
     code: str
     subtotal: float = 0.0
@@ -62,6 +71,7 @@ class CompanySchema(BaseModel):
     slug: str
     name: str
     tagline: str
+    business_type: str = "delivery"
     primary_color: str
     font_family: str = "sans"
     theme_mode: str = "light"
@@ -98,6 +108,9 @@ class CompanySchema(BaseModel):
     subscription_days_left: Optional[int] = None
     has_active_coupons: bool = False
     promotions: List[PromotionSchema] = []
+    booking_slot_minutes: int = 30
+    insurance_plans: str = ""
+    team_members: List[TeamMemberSchema] = []
     services: List[ServiceSchema] = []
 
     class Config:
@@ -132,6 +145,7 @@ class CompanyCreate(BaseModel):
     slug: str
     name: str
     tagline: str = ""
+    business_type: str = "delivery"
     primary_color: str = "blue"
     font_family: str = "sans"
     theme_mode: str = "light"
@@ -161,12 +175,16 @@ class CompanyCreate(BaseModel):
     delivery_time_default: str = ""
     coupons: List[CouponSchema] = []
     promotions: List[PromotionSchema] = []
+    booking_slot_minutes: int = 30
+    insurance_plans: str = ""
+    team_members: List[TeamMemberSchema] = []
     ai_prompt_context: str = ""
     services: List[ServiceCreate] = []
 
 class CompanyUpdate(BaseModel):
     name: Optional[str] = None
     tagline: Optional[str] = None
+    business_type: Optional[str] = None
     primary_color: Optional[str] = None
     font_family: Optional[str] = None
     theme_mode: Optional[str] = None
@@ -196,6 +214,9 @@ class CompanyUpdate(BaseModel):
     delivery_time_default: Optional[str] = None
     coupons: Optional[List[CouponSchema]] = None
     promotions: Optional[List[PromotionSchema]] = None
+    booking_slot_minutes: Optional[int] = None
+    insurance_plans: Optional[str] = None
+    team_members: Optional[List[TeamMemberSchema]] = None
     ai_prompt_context: Optional[str] = None
     services: Optional[List[ServiceCreate]] = None
 
@@ -346,6 +367,42 @@ class LeadOut(BaseModel):
     city: str
     segment: str
     notes: str
+    status: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+# --- Schemas de Agendamentos / Clínica ---
+class AppointmentCreate(BaseModel):
+    patient_name: str
+    patient_phone: str = ""
+    service_title: str
+    professional_name: str = ""
+    appointment_date: str  # YYYY-MM-DD
+    appointment_time: str  # HH:MM
+    insurance_plan: str = "Particular"
+    notes: str = ""
+    source: str = "web"
+
+
+class AppointmentStatusUpdate(BaseModel):
+    status: str  # agendado, confirmado, em_atendimento, concluido, cancelado
+
+
+class AppointmentOut(BaseModel):
+    id: int
+    company_id: int
+    patient_name: str
+    patient_phone: str = ""
+    service_title: str
+    professional_name: str = ""
+    appointment_date: str
+    appointment_time: str
+    insurance_plan: str = "Particular"
+    notes: str = ""
+    source: str = "web"
     status: str
     created_at: datetime
 

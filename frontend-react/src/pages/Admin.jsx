@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus, Moon, Sun, Menu, X } from "lucide-react";
+import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus, Moon, Sun, Menu, X, CalendarDays, Tv } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../services/api";
 import LoginForm from "../components/admin/LoginForm";
 import UsersTab from "../components/admin/UsersTab";
 import CompanyForm from "../components/admin/CompanyForm";
 import OrdersTab from "../components/admin/OrdersTab";
+import AppointmentsTab from "../components/admin/AppointmentsTab";
 import WhatsAppTab from "../components/admin/WhatsAppTab";
 import ReportsTab from "../components/admin/ReportsTab";
 import LeadsTab from "../components/admin/LeadsTab";
@@ -24,6 +25,7 @@ const EMPTY_COMPANY = {
   name: "",
   slug: "",
   tagline: "",
+  business_type: "delivery",
   primary_color: "blue",
   font_family: "sans",
   theme_mode: "light",
@@ -53,6 +55,9 @@ const EMPTY_COMPANY = {
   delivery_time_default: "",
   coupons: [],
   promotions: [],
+  booking_slot_minutes: 30,
+  insurance_plans: "",
+  team_members: [],
   ai_prompt_context: "",
   services: [{ title: "", category: "", price: "", options: [], image_url: "", description: "", is_available: true }],
 };
@@ -128,6 +133,7 @@ export default function Admin() {
       name: c.name || "",
       slug: c.slug || "",
       tagline: c.tagline || "",
+      business_type: c.business_type || "delivery",
       primary_color: c.primary_color || "blue",
       font_family: c.font_family || "sans",
       theme_mode: c.theme_mode || "light",
@@ -183,6 +189,19 @@ export default function Admin() {
             is_active: p.is_active !== false,
           }))
         : [],
+      booking_slot_minutes: c.booking_slot_minutes || 30,
+      insurance_plans: c.insurance_plans || "",
+      team_members: Array.isArray(c.team_members)
+        ? c.team_members.map((m) => ({
+            name: m.name || "",
+            specialty: m.specialty || "",
+            registration: m.registration || "",
+            schedule_note: m.schedule_note || "",
+            bio: m.bio || "",
+            photo_url: m.photo_url || "",
+            is_active: m.is_active !== false,
+          }))
+        : [],
       ai_prompt_context: c.ai_prompt_context || "",
       services: c.services?.length
         ? c.services.map((s) => ({
@@ -236,6 +255,19 @@ export default function Admin() {
           price: (p.price || "").trim(),
           image_url: (p.image_url || "").trim(),
           is_active: p.is_active !== false,
+        })),
+      booking_slot_minutes: parseInt(form.booking_slot_minutes, 10) || 30,
+      insurance_plans: (form.insurance_plans || "").trim(),
+      team_members: (form.team_members || [])
+        .filter((m) => (m.name || "").trim() !== "")
+        .map((m) => ({
+          name: m.name.trim(),
+          specialty: (m.specialty || "").trim(),
+          registration: (m.registration || "").trim(),
+          schedule_note: (m.schedule_note || "").trim(),
+          bio: (m.bio || "").trim(),
+          photo_url: (m.photo_url || "").trim(),
+          is_active: m.is_active !== false,
         })),
       services: form.services
         .filter((s) => s.title.trim() !== "")
@@ -374,6 +406,17 @@ export default function Admin() {
               <ShoppingBag className="w-4 h-4" /> Pedidos ao Vivo
             </button>
 
+            {(auth.role === "admin" || form.business_type === "clinic") && (
+              <button
+                onClick={() => selectTab("appointments")}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
+                  activeTab === "appointments" ? "bg-cyan-600 text-white" : "text-slate-300 hover:bg-slate-800"
+                }`}
+              >
+                <CalendarDays className="w-4 h-4" /> Agenda / Consultas
+              </button>
+            )}
+
             <button
               onClick={() => selectTab("whatsapp")}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
@@ -422,6 +465,15 @@ export default function Admin() {
             >
               <ExternalLink className="w-4 h-4" /> Ver Site Público
             </Link>
+            {(auth.companySlug || editingSlug) && (
+              <Link
+                to={`/tv/${encodeURIComponent(auth.companySlug || editingSlug)}`}
+                target="_blank"
+                className="flex items-center gap-3 px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium text-sm transition"
+              >
+                <Tv className="w-4 h-4 text-emerald-400" /> Modo TV (Sala/Salão)
+              </Link>
+            )}
           </nav>
         </div>
 
@@ -554,6 +606,13 @@ export default function Admin() {
                             >
                               Ver Site
                             </Link>
+                            <Link
+                              to={`/tv/${encodeURIComponent(c.slug)}`}
+                              target="_blank"
+                              className="text-xs px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-emerald-300 font-semibold"
+                            >
+                              📺 TV
+                            </Link>
                             <button
                               onClick={() => loadCompanyIntoForm(c.slug)}
                               className="text-xs px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 font-semibold cursor-pointer"
@@ -633,6 +692,14 @@ export default function Admin() {
             role={auth.role}
           />
         </div>
+
+        {activeTab === "appointments" && (
+          <AppointmentsTab
+            companies={companies}
+            defaultSlug={auth.companySlug || editingSlug}
+            role={auth.role}
+          />
+        )}
 
         {activeTab === "whatsapp" && (
           <WhatsAppTab

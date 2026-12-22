@@ -124,6 +124,7 @@ class Company(Base):
     slug = Column(String(50), unique=True, index=True, nullable=False)
     name = Column(String(100), nullable=False)
     tagline = Column(String(200), default="")
+    business_type = Column(String(20), default="delivery")  # delivery, retail, clinic
 
     # Personalização Visual
     primary_color = Column(String(20), default="blue")
@@ -162,6 +163,9 @@ class Company(Base):
     subscription_expires_at = Column(DateTime(timezone=True), nullable=True)
     coupons_json = Column(Text, default="[]")
     promotions_json = Column(Text, default="[]")
+    booking_slot_minutes = Column(Integer, default=30)
+    insurance_plans = Column(Text, default="")
+    team_members_json = Column(Text, default="[]")
     ai_prompt_context = Column(Text, default="")
 
     # Integração WhatsApp Multi-tenant (por empresa)
@@ -220,6 +224,16 @@ class Company(Base):
             return []
         try:
             data = json.loads(self.promotions_json)
+            return data if isinstance(data, list) else []
+        except (TypeError, ValueError):
+            return []
+
+    @property
+    def team_members(self):
+        if not self.team_members_json:
+            return []
+        try:
+            data = json.loads(self.team_members_json)
             return data if isinstance(data, list) else []
         except (TypeError, ValueError):
             return []
@@ -365,4 +379,22 @@ class Lead(Base):
     segment = Column(String(60), default="Delivery / Alimentação")
     notes = Column(Text, default="")
     status = Column(String(30), default="novo")  # novo, em_contato, cliente, descartado
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+class Appointment(Base):
+    __tablename__ = "appointments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), index=True, nullable=False)
+    patient_name = Column(String(120), nullable=False)
+    patient_phone = Column(String(50), default="")
+    service_title = Column(String(150), nullable=False)
+    professional_name = Column(String(120), default="")
+    appointment_date = Column(String(10), index=True, nullable=False)  # YYYY-MM-DD
+    appointment_time = Column(String(5), nullable=False)  # HH:MM
+    insurance_plan = Column(String(80), default="Particular")
+    notes = Column(Text, default="")
+    source = Column(String(20), default="web")  # web, whatsapp, manual
+    status = Column(String(30), default="agendado")  # agendado, confirmado, em_atendimento, concluido, cancelado
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
