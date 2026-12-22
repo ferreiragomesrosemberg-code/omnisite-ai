@@ -350,7 +350,7 @@ export default function CartDrawer({
       )}
 
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs">
+        <div className="fixed inset-0 z-[60] flex justify-end bg-black/40 backdrop-blur-xs">
           <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col justify-between">
             <div style={themeBgStyle} className={`${themeBg} text-white p-5 flex items-center justify-between`}>
               <div className="flex items-center gap-2 font-bold">

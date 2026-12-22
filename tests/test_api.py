@@ -1436,6 +1436,7 @@ async def test_clinic_mode_team_appointments_slot_conflict_and_whatsapp_booking(
                         "name": "Dra. Camila Santana",
                         "specialty": "Ginecologia",
                         "registration": "CRM-MT 11890",
+                        "schedule_note": "Sextas e sábados das 09:00 às 17:00",
                         "is_active": True,
                     },
                 ],
@@ -1458,6 +1459,26 @@ async def test_clinic_mode_team_appointments_slot_conflict_and_whatsapp_booking(
         assert slots_res.status_code == 200
         assert slots_res.json()["closed_day"] is False
         assert "09:00" in slots_res.json()["available_slots"]
+        assert "16:30" in slots_res.json()["available_slots"]
+        assert "17:30" not in slots_res.json()["available_slots"]
+
+        # 2b. Dra. Camila só atende Sextas e Sábados das 09:00 às 17:00 -> na Quarta (2027-01-06) deve fechar e na Sexta (2027-01-08) liberar 09:00..16:30!
+        slots_camila_wed = await client.get(
+            "/api/companies/clinica-teste/appointments/slots",
+            params={"date": "2027-01-06", "professional": "Dra. Camila Santana"},
+        )
+        assert slots_camila_wed.status_code == 200
+        assert slots_camila_wed.json()["closed_day"] is True
+        assert "Dra. Camila Santana" in slots_camila_wed.json()["schedule_reason"]
+
+        slots_camila_fri = await client.get(
+            "/api/companies/clinica-teste/appointments/slots",
+            params={"date": "2027-01-08", "professional": "Dra. Camila Santana"},
+        )
+        assert slots_camila_fri.status_code == 200
+        assert slots_camila_fri.json()["closed_day"] is False
+        assert slots_camila_fri.json()["available_slots"][0] == "09:00"
+        assert slots_camila_fri.json()["available_slots"][-1] == "16:30"
 
         # 3. Agendamento público às 09:00 com Dr. Rafael -> 201
         b1 = await client.post(

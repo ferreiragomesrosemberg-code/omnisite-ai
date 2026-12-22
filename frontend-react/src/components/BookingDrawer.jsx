@@ -33,7 +33,7 @@ export default function BookingDrawer({
   const [serviceTitle, setServiceTitle] = useState(initialServiceTitle);
   const [professionalName, setProfessionalName] = useState(initialProfessional);
   const [dateStr, setDateStr] = useState(todayISO());
-  const [slotsData, setSlotsData] = useState({ available_slots: [], closed_day: false, loading: false });
+  const [slotsData, setSlotsData] = useState({ available_slots: [], closed_day: false, schedule_reason: "", loading: false });
   const [selectedTime, setSelectedTime] = useState("");
   const [patientName, setPatientName] = useState("");
   const [patientPhone, setPatientPhone] = useState("");
@@ -119,13 +119,14 @@ export default function BookingDrawer({
           setSlotsData({
             available_slots: Array.isArray(data.available_slots) ? data.available_slots : [],
             closed_day: Boolean(data.closed_day),
+            schedule_reason: data.schedule_reason || "",
             loading: false,
           });
         } else {
-          setSlotsData({ available_slots: [], closed_day: false, loading: false });
+          setSlotsData({ available_slots: [], closed_day: false, schedule_reason: "", loading: false });
         }
       })
-      .catch(() => setSlotsData({ available_slots: [], closed_day: false, loading: false }));
+      .catch(() => setSlotsData({ available_slots: [], closed_day: false, schedule_reason: "", loading: false }));
   }, [isOpen, slug, dateStr, professionalName]);
 
   async function handleSubmit(e) {
@@ -175,7 +176,7 @@ export default function BookingDrawer({
     : "";
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs">
+    <div className="fixed inset-0 z-[60] flex justify-end bg-black/50 backdrop-blur-xs">
       <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col justify-between">
         <div style={themeBgStyle} className={`${themeBg} text-white p-5 flex items-center justify-between`}>
           <div className="flex items-center gap-2 font-bold">
@@ -335,8 +336,8 @@ export default function BookingDrawer({
                 {slotsData.loading ? (
                   <p className="text-xs text-slate-400 py-3">Buscando horários livres...</p>
                 ) : slotsData.closed_day ? (
-                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
-                    Não há atendimento nesta data. Escolha outro dia no calendário acima.
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold leading-relaxed">
+                    📅 {slotsData.schedule_reason || "Não há atendimento nesta data."} Escolha outro dia no calendário acima!
                   </div>
                 ) : slotsData.available_slots.length === 0 ? (
                   <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">

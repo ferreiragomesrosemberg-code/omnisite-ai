@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import re
+import unicodedata
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import asc, select
@@ -23,6 +24,101 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TIME_RE = re.compile(r"^\d{2}:\d{2}$")
 VALID_APPOINTMENT_STATUSES = {"agendado", "confirmado", "em_atendimento", "concluido", "cancelado"}
 
+DAY_PATTERNS = [
+    (0, r"\bseg(?:unda(?:s)?(?:-feira)?)?\b"),
+    (1, r"\bter(?:ca(?:s)?(?:-feira)?)?\b"),
+    (2, r"\bqua(?:rta(?:s)?(?:-feira)?)?\b"),
+    (3, r"\bqui(?:nta(?:s)?(?:-feira)?)?\b"),
+    (4, r"\bsex(?:ta(?:s)?(?:-feira)?)?\b"),
+    (5, r"\bsab(?:ado(?:s)?)?\b"),
+    (6, r"\bdom(?:ingo(?:s)?)?\b"),
+]
+DAY_TOKEN_TO_IDX = {
+    "seg": 0,
+    "ter": 1,
+    "qua": 2,
+    "qui": 3,
+    "sex": 4,
+    "sab": 5,
+    "dom": 6,
+}
+
+
+def _strip_accents(text: str) -> str:
+    return "".join(
+        ch for ch in unicodedata.normalize("NFD", str(text or "")) if unicodedata.category(ch) != "Mn"
+    ).lower()
+
+
+def _parse_professional_schedule(note: str) -> dict:
+    """
+    Extrai dias da semana e faixa horária de textos naturais em PT-BR como:
+    - 'Sextas e sábados das 09:00 às 17:00'
+    - 'Segundas e quartas, das 8h às 12h'
+    - 'Terças e quintas das 13:00 às 18:00'
+    - 'Seg a Sex • 08h às 17h'
+    """
+    norm = _strip_accents(note)
+    if not norm.strip():
+        return {"days": None, "start_min": None, "end_min": None}
+
+    days: set[int] = set()
+    if "todos os dias" in norm or "diariamente" in norm:
+        days = {0, 1, 2, 3, 4, 5, 6}
+    else:
+        # 1. Intervalos do tipo "seg a sex", "segunda a sexta", "seg-sab", "seg ate qui"
+        range_re = re.compile(
+            r"\b(seg|ter|qua|qui|sex|sab|dom)[a-z-]*\s*(?:a|ate|-|–)\s*(seg|ter|qua|qui|sex|sab|dom)[a-z-]*\b"
+        )
+        for m in range_re.finditer(norm):
+            d1 = DAY_TOKEN_TO_IDX[m.group(1)]
+            d2 = DAY_TOKEN_TO_IDX[m.group(2)]
+            cur = d1
+            while True:
+                days.add(cur)
+                if cur == d2:
+                    break
+                cur = (cur + 1) % 7
+
+        # 2. Dias individuais ("sextas e sabados", "tercas e quintas", etc.)
+        for idx, pat in DAY_PATTERNS:
+            if re.search(pat, norm):
+                days.add(idx)
+
+    # Faixa de horário: "09:00 as 17:00", "8h as 12h", "13h30 - 18h", "8:00-12:00"
+    start_min = None
+    end_min = None
+    time_range_re = re.compile(
+        r"(\d{1,2})\s*(?:[:h]\s*(\d{2})|h)\s*(?:as|a|ate|-|–)\s*(?:as\s*)?(\d{1,2})\s*(?:[:h]\s*(\d{2})|h)?",
+        re.IGNORECASE,
+    )
+    tm = time_range_re.search(norm)
+    if tm:
+        h1, m1 = int(tm.group(1)), int(tm.group(2) or 0)
+        h2, m2 = int(tm.group(3)), int(tm.group(4) or 0)
+        if 0 <= h1 <= 23 and 0 <= m1 <= 59 and 0 <= h2 <= 23 and 0 <= m2 <= 59:
+            start_min = h1 * 60 + m1
+            end_min = h2 * 60 + m2
+
+    return {
+        "days": days if days else None,
+        "start_min": start_min,
+        "end_min": end_min,
+    }
+
+
+def _find_team_member(company: Company, professional_name: str) -> Optional[dict]:
+    prof_norm = _strip_accents(professional_name).strip()
+    if not prof_norm:
+        return None
+    for m in getattr(company, "team_members", None) or []:
+        if not isinstance(m, dict):
+            continue
+        m_name = _strip_accents(m.get("name") or "").strip()
+        if m_name and (m_name == prof_norm or prof_norm in m_name or m_name in prof_norm):
+            return m
+    return None
+
 
 def _format_hhmm(total_minutes: int) -> str:
     h = (total_minutes // 60) % 24
@@ -30,12 +126,13 @@ def _format_hhmm(total_minutes: int) -> str:
     return f"{h:02d}:{m:02d}"
 
 
-def _build_day_slots(company: Company, date_str: str) -> tuple[list[str], bool]:
+def _build_day_slots(company: Company, date_str: str, professional_name: str = "") -> tuple[list[str], bool, str]:
     """
     Gera todos os horários possíveis de um dia (YYYY-MM-DD) respeitando:
-    - A grade semanal `auto_hours_schedule` da empresa (se cadastrada);
-    - Ou padrão comercial (Seg–Sex 08:00–18:00, Sáb 08:00–12:00, Dom fechado) quando não configurada.
-    Retorna (lista_de_horarios, is_closed_day).
+    - O expediente específico do profissional selecionado (se cadastrado em `schedule_note`);
+    - A grade semanal `auto_hours_schedule` da empresa (se `auto_hours_enabled=True`);
+    - Ou padrão comercial (Seg–Sex 08:00–18:00, Sáb 08:00–12:00, Dom fechado).
+    Retorna (lista_de_horarios, is_closed_day, schedule_reason).
     """
     try:
         target_date = datetime.strptime(date_str, "%Y-%m-%d").date()
@@ -45,35 +142,55 @@ def _build_day_slots(company: Company, date_str: str) -> tuple[list[str], bool]:
             detail="Data inválida. Use o formato YYYY-MM-DD.",
         )
 
-    day_key = WEEKDAY_KEYS[target_date.weekday()]
+    weekday_idx = target_date.weekday()
+    day_key = WEEKDAY_KEYS[weekday_idx]
     slot_step = max(10, min(180, int(getattr(company, "booking_slot_minutes", 30) or 30)))
-    schedule = company.auto_hours_schedule or {}
 
+    # 1. Se um profissional específico foi escolhido e tem expediente cadastrado, respeita o expediente dele!
+    member = _find_team_member(company, professional_name) if professional_name else None
+    if member and (member.get("schedule_note") or "").strip():
+        note = str(member.get("schedule_note")).strip()
+        parsed = _parse_professional_schedule(note)
+        if parsed["days"] is not None and weekday_idx not in parsed["days"]:
+            return [], True, f"{member.get('name')} não atende nesta data ({note})."
+        if parsed["start_min"] is not None and parsed["end_min"] is not None:
+            start_min, end_min = parsed["start_min"], parsed["end_min"]
+            if end_min <= start_min:
+                return [], True, f"{member.get('name')} sem horários disponíveis nesta data."
+            slots: list[str] = []
+            cur = start_min
+            while cur + slot_step <= end_min:
+                slots.append(_format_hhmm(cur))
+                cur += slot_step
+            return slots, False, ""
+
+    # 2. Caso contrário, usa a grade semanal da clínica (ou padrão comercial)
+    schedule = company.auto_hours_schedule or {}
     if getattr(company, "auto_hours_enabled", False) and isinstance(schedule, dict) and day_key in schedule:
         cfg = schedule[day_key] or {}
         if not cfg.get("enabled", False):
-            return [], True
+            return [], True, "A clínica não atende neste dia da semana."
         start_min = _parse_hhmm(cfg.get("open"))
         end_min = _parse_hhmm(cfg.get("close"))
         if start_min is None or end_min is None:
-            return [], True
+            return [], True, "A clínica não atende neste dia da semana."
     else:
         if day_key == "sun":
-            return [], True
+            return [], True, "A clínica não atende aos domingos."
         if day_key == "sat":
             start_min, end_min = 8 * 60, 12 * 60
         else:
             start_min, end_min = 8 * 60, 18 * 60
 
     if end_min <= start_min:
-        return [], True
+        return [], True, "Sem horários disponíveis nesta data."
 
-    slots: list[str] = []
+    slots = []
     cur = start_min
     while cur + slot_step <= end_min:
         slots.append(_format_hhmm(cur))
         cur += slot_step
-    return slots, False
+    return slots, False, ""
 
 
 async def _find_booked_times(
@@ -128,7 +245,7 @@ async def build_upcoming_schedule_context(db: AsyncSession, company: Company, da
     ]
     for d in date_list:
         dt = datetime.strptime(d, "%Y-%m-%d").date()
-        all_slots, is_closed = _build_day_slots(company, d)
+        all_slots, is_closed, _ = _build_day_slots(company, d)
         if is_closed:
             lines.append(f"- {d} ({day_names[dt.weekday()]}): FECHADO")
             continue
@@ -164,11 +281,12 @@ async def get_available_slots(
     if not DATE_RE.match(date):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Data inválida (use YYYY-MM-DD).")
 
-    all_slots, closed_day = _build_day_slots(company, date)
+    all_slots, closed_day, schedule_reason = _build_day_slots(company, date, professional)
     if closed_day:
         return {
             "date": date,
             "closed_day": True,
+            "schedule_reason": schedule_reason,
             "slot_minutes": company.booking_slot_minutes or 30,
             "available_slots": [],
             "booked_slots": [],
@@ -195,6 +313,7 @@ async def get_available_slots(
     return {
         "date": date,
         "closed_day": False,
+        "schedule_reason": "",
         "slot_minutes": company.booking_slot_minutes or 30,
         "available_slots": available,
         "booked_slots": sorted(booked),
