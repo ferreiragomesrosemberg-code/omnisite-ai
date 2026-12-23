@@ -14,7 +14,7 @@ export default function SalesChatWidget() {
   const [messages, setMessages] = useState([
     {
       sender: "ai",
-      text: "Olá! Sou o Consultor Virtual IA da **CiberCosmos IA**. Posso tirar dúvidas sobre preços, WhatsApp por áudio/texto, comanda com QR GPS, clínicas, comércios e segurança. Como posso te ajudar?",
+      text: "Olá! Eu sou a **Ayla**, consultora virtual da **CiberCosmos IA**. Posso tirar dúvidas sobre preços, Delivery, Clínicas, Oficinas, WhatsApp por áudio/foto, Modo TV e segurança. Como posso te ajudar?",
     },
   ]);
   const [input, setInput] = useState("");
@@ -220,11 +220,13 @@ export default function SalesChatWidget() {
           {/* Cabeçalho */}
           <div className="px-4 py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-slate-950 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-slate-950/20 flex items-center justify-center">
-                <Bot className="w-5 h-5 text-white" />
-              </div>
+              <img
+                src="/media/ayla-avatar.jpg"
+                alt="Ayla — CiberCosmos IA"
+                className="w-10 h-10 rounded-full object-cover border-2 border-white/60 shadow shrink-0"
+              />
               <div>
-                <p className="font-black text-sm text-white leading-tight">CiberCosmos IA</p>
+                <p className="font-black text-sm text-white leading-tight">Ayla • CiberCosmos IA</p>
                 <p className="text-[11px] font-semibold text-emerald-100 flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-emerald-200 inline-block animate-pulse" /> Online agora • Teste ao vivo
                 </p>
@@ -360,18 +362,21 @@ export default function SalesChatWidget() {
         </div>
       )}
 
-      {/* Botão Flutuante */}
+      {/* Botão Flutuante com o rosto real da Ayla */}
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="group flex items-center gap-2.5 pl-4 pr-5 py-3 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-2xl shadow-emerald-500/30 transition cursor-pointer"
+        className="group flex items-center gap-2.5 pl-1.5 pr-5 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-2xl shadow-emerald-500/30 transition cursor-pointer"
       >
-        <span className="relative flex h-2.5 w-2.5">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-slate-950 opacity-50" />
-          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-slate-950" />
+        <span className="relative shrink-0">
+          <img
+            src="/media/ayla-avatar.jpg"
+            alt="Ayla"
+            className="w-10 h-10 rounded-full object-cover border-2 border-slate-950/70 shadow"
+          />
+          <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-300 border-2 border-slate-950 animate-pulse" />
         </span>
-        <MessageCircle className="w-4 h-4" />
-        <span>{isOpen ? "Fechar Consultor IA" : "Tire dúvidas com a IA"}</span>
+        <span>{isOpen ? "Fechar chat da Ayla" : "Fale com a Ayla (IA)"}</span>
       </button>
     </div>
   );

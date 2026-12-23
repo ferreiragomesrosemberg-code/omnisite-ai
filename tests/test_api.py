@@ -1662,19 +1662,23 @@ async def test_layout_style_update_and_business_type_locked_to_admin():
         )
         admin_token = admin_login.json()["access_token"]
 
-        # Dono pode trocar o layout visual livremente, mas NÃO pode alterar business_type
+        # Dono pode trocar o layout visual livremente, mas NÃO pode alterar business_type nem avatar VIP
         owner_upd = await client.put(
             "/api/companies/loja-a",
             headers={"Authorization": f"Bearer {owner_token}"},
             json={
                 "layout_style": "hero_cover",
                 "business_type": "clinic",
+                "ai_avatar_name": "Hack",
+                "ai_avatar_url": "https://evil.test/a.jpg",
             },
         )
         assert owner_upd.status_code == 200
         owner_body = owner_upd.json()
         assert owner_body["layout_style"] == "hero_cover"
         assert owner_body["business_type"] == "delivery"
+        assert owner_body["ai_avatar_name"] == ""
+        assert owner_body["ai_avatar_url"] == ""
 
         # Layout inválido cai no fallback seguro "classic"
         bad_layout = await client.put(
@@ -1685,18 +1689,22 @@ async def test_layout_style_update_and_business_type_locked_to_admin():
         assert bad_layout.status_code == 200
         assert bad_layout.json()["layout_style"] == "classic"
 
-        # Super-Admin consegue alterar business_type e escolher outro layout
+        # Super-Admin consegue alterar business_type, escolher layout e configurar Avatar VIP da IA
         admin_upd = await client.put(
             "/api/companies/loja-a",
             headers={"Authorization": f"Bearer {admin_token}"},
             json={
                 "business_type": "retail",
                 "layout_style": "editorial",
+                "ai_avatar_name": "Clara",
+                "ai_avatar_url": "https://cdn.example.com/clara.jpg",
             },
         )
         assert admin_upd.status_code == 200
         assert admin_upd.json()["business_type"] == "retail"
         assert admin_upd.json()["layout_style"] == "editorial"
+        assert admin_upd.json()["ai_avatar_name"] == "Clara"
+        assert admin_upd.json()["ai_avatar_url"] == "https://cdn.example.com/clara.jpg"
 
         # Restaura loja-a para delivery
         restore = await client.put(

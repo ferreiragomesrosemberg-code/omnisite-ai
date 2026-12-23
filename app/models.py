@@ -136,6 +136,8 @@ class Company(Base):
     logo_url = Column(String(300), default="")
     banner_url = Column(String(300), default="")
     video_url = Column(String(300), default="")
+    ai_avatar_name = Column(String(60), default="")
+    ai_avatar_url = Column(String(300), default="")
 
     # Contatos
     email = Column(String(100), default="")

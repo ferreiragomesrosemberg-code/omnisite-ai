@@ -988,6 +988,49 @@ export default function CompanyForm({
             </label>
           </div>
         </div>
+
+        {/* Avatar Personalizado da IA — Bônus Exclusivo Super-Admin */}
+        {isSuperAdmin && (
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-50/90 via-white to-emerald-50/70 border border-indigo-200 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+            <div className="w-16 h-16 rounded-full border-2 border-indigo-300 bg-slate-900 overflow-hidden flex items-center justify-center shrink-0 shadow">
+              {form.ai_avatar_url ? (
+                <img src={form.ai_avatar_url} alt="Avatar IA" className="w-full h-full object-cover" />
+              ) : (
+                <Sparkles className="w-6 h-6 text-emerald-400" />
+              )}
+            </div>
+            <div className="flex-1 w-full space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-extrabold uppercase text-indigo-950">
+                  🤖 Avatar Personalizado da IA (Bônus • Exclusivo Super-Admin)
+                </p>
+                <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+                  VIP / Bônus
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
+                <input
+                  type="text"
+                  placeholder="Nome da Atendente IA (ex: Clara, Léo, Ayla)"
+                  value={form.ai_avatar_name || ""}
+                  onChange={(e) => setForm({ ...form, ai_avatar_name: e.target.value })}
+                  className="md:col-span-4 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none"
+                />
+                <input
+                  type="text"
+                  placeholder="URL da foto do rosto/avatar da IA (ou envie ao lado)"
+                  value={form.ai_avatar_url || ""}
+                  onChange={(e) => setForm({ ...form, ai_avatar_url: e.target.value })}
+                  className="md:col-span-5 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs outline-none"
+                />
+                <label className="md:col-span-3 inline-flex items-center justify-center gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-xl font-bold cursor-pointer shadow-xs transition">
+                  <Camera className="w-3.5 h-3.5" /> Enviar Foto IA
+                  <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFieldUpload(e, "ai_avatar_url")} />
+                </label>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Contatos */}

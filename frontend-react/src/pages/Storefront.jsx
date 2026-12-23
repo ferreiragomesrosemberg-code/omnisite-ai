@@ -1186,6 +1186,8 @@ export default function Storefront() {
             companyName={company.name}
             phone={company.phone || ""}
             isClinic={isClinic}
+            aiAvatarName={company.ai_avatar_name || ""}
+            aiAvatarUrl={company.ai_avatar_url || ""}
             themeBg={theme.bg}
             themeBgStyle={theme.bgStyle}
             cartSummary={cartSummary}

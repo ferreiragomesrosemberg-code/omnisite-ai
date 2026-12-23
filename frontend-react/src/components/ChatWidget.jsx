@@ -7,6 +7,8 @@ export default function ChatWidget({
   companyName,
   phone = "",
   isClinic = false,
+  aiAvatarName = "",
+  aiAvatarUrl = "",
   themeBg,
   themeBgStyle = {},
   cartSummary = "",
@@ -82,13 +84,11 @@ export default function ChatWidget({
   // Sempre que trocar de empresa, reinicia a mensagem de boas-vindas
   useEffect(() => {
     stopSpeaking();
-    setMessages([
-      {
-        sender: "bot",
-        text: `Olá! Sou o atendente virtual da ${companyName}. Como posso te ajudar hoje?`,
-      },
-    ]);
-  }, [slug, companyName]);
+    const intro = aiAvatarName
+      ? `Olá! Eu sou ${aiAvatarName}, atendente virtual da ${companyName}. Como posso te ajudar hoje?`
+      : `Olá! Sou o atendente virtual da ${companyName}. Como posso te ajudar hoje?`;
+    setMessages([{ sender: "bot", text: intro }]);
+  }, [slug, companyName, aiAvatarName]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -208,24 +208,46 @@ export default function ChatWidget({
       <button
         onClick={() => setIsOpen((prev) => !prev)}
         style={themeBgStyle}
-        className={`w-13 h-13 sm:w-14 sm:h-14 ${themeBg} text-white rounded-full flex items-center justify-center shadow-2xl hover:scale-105 transition cursor-pointer`}
+        title={aiAvatarName ? `Falar com ${aiAvatarName}` : `Atendente virtual ${companyName}`}
+        className={`relative w-14 h-14 sm:w-16 sm:h-16 ${themeBg} text-white rounded-full flex items-center justify-center shadow-2xl hover:scale-105 transition cursor-pointer ${
+          aiAvatarUrl ? "p-0.5 ring-2 ring-white/80" : ""
+        }`}
       >
-        <Bot className="w-6 h-6 sm:w-7 sm:h-7" />
+        {aiAvatarUrl ? (
+          <img
+            src={aiAvatarUrl}
+            alt={aiAvatarName || companyName}
+            className="w-full h-full rounded-full object-cover"
+          />
+        ) : (
+          <Bot className="w-6 h-6 sm:w-7 sm:h-7" />
+        )}
+        <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-white shadow" />
       </button>
 
       {/* Janela do Chat */}
       {isOpen && (
         <div className="fixed bottom-20 left-3 right-3 sm:left-auto sm:bottom-24 sm:right-6 sm:w-96 h-[min(72vh,500px)] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
           <div style={themeBgStyle} className={`${themeBg} text-white p-4 flex items-center justify-between`}>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
-                <Headphones className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="font-bold text-sm">Atendente: {companyName}</h4>
+            <div className="flex items-center gap-2.5 min-w-0">
+              {aiAvatarUrl ? (
+                <img
+                  src={aiAvatarUrl}
+                  alt={aiAvatarName || companyName}
+                  className="w-10 h-10 rounded-full object-cover border-2 border-white/60 shadow shrink-0"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                  <Headphones className="w-4 h-4" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <h4 className="font-bold text-sm truncate">
+                  {aiAvatarName ? `${aiAvatarName} • ${companyName}` : `Atendente: ${companyName}`}
+                </h4>
                 <span className="text-xs text-white/80 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 inline-block animate-ping" />
-                  Online com Gemini
+                  Online com IA
                 </span>
               </div>
             </div>

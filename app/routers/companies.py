@@ -243,6 +243,8 @@ async def create_company(
         logo_url=payload.logo_url,
         banner_url=payload.banner_url,
         video_url=payload.video_url,
+        ai_avatar_name=(payload.ai_avatar_name or "").strip()[:60],
+        ai_avatar_url=(payload.ai_avatar_url or "").strip()[:300],
         email=payload.email,
         phone=payload.phone,
         address=payload.address,
@@ -331,6 +333,11 @@ async def update_company(
         company.banner_url = payload.banner_url
     if payload.video_url is not None:
         company.video_url = payload.video_url
+    if current_user.role == "admin":
+        if payload.ai_avatar_name is not None:
+            company.ai_avatar_name = payload.ai_avatar_name.strip()[:60]
+        if payload.ai_avatar_url is not None:
+            company.ai_avatar_url = payload.ai_avatar_url.strip()[:300]
     if payload.email is not None:
         company.email = payload.email
     if payload.phone is not None:

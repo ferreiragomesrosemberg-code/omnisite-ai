@@ -81,6 +81,8 @@ class CompanySchema(BaseModel):
     logo_url: str = ""
     banner_url: str = ""
     video_url: str = ""
+    ai_avatar_name: str = ""
+    ai_avatar_url: str = ""
     email: str
     phone: str
     address: str
@@ -156,6 +158,8 @@ class CompanyCreate(BaseModel):
     logo_url: str = ""
     banner_url: str = ""
     video_url: str = ""
+    ai_avatar_name: str = ""
+    ai_avatar_url: str = ""
     email: str = ""
     phone: str = ""
     address: str = ""
@@ -196,6 +200,8 @@ class CompanyUpdate(BaseModel):
     logo_url: Optional[str] = None
     banner_url: Optional[str] = None
     video_url: Optional[str] = None
+    ai_avatar_name: Optional[str] = None
+    ai_avatar_url: Optional[str] = None
     email: Optional[str] = None
     phone: Optional[str] = None
     address: Optional[str] = None

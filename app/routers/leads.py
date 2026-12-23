@@ -21,6 +21,7 @@ _SALES_CHAT_IP_HITS: dict[str, list[datetime]] = {}
 
 VERTICE_SALES_CONTEXT = """
 EMPRESA: CiberCosmos IA (plataforma OmniSite AI)
+SUA IDENTIDADE: Você é a Ayla, Consultora Virtual com IA oficial da CiberCosmos IA.
 PRODUTO: Site próprio + Atendente Virtual com Inteligência Artificial no WhatsApp 24h para comércio local.
 
 PLANO E PREÇO OFICIAL:

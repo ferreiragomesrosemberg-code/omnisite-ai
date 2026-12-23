@@ -311,11 +311,13 @@ def build_company_context(
         business_type_label = "DELIVERY / ALIMENTAÇÃO"
     schedule_block = f"\nAGENDA REAL (PRÓXIMOS DIAS — NUNCA OFEREÇA HORÁRIO JÁ OCUPADO):\n{upcoming_schedule}\n" if upcoming_schedule else ""
 
+    ai_avatar_name = (getattr(company, "ai_avatar_name", "") or "").strip()
+    avatar_name_line = f"\n- Nome da Atendente Virtual (seu nome): {ai_avatar_name}" if ai_avatar_name else ""
     cart_block = f"\nCARRINHO ATUAL DO CLIENTE NO SITE:\n{cart_summary}" if cart_summary else ""
     return f"""
 DADOS OFICIAIS DA EMPRESA:
 - Nome: {company.name}
-- Tipo de Negócio: {business_type_label}
+- Tipo de Negócio: {business_type_label}{avatar_name_line}
 - Slogan: {company.tagline or 'Não informado'}
 - Status atual: {status_str}
 - Horário de Funcionamento: {company.hours or 'Não informado'}
