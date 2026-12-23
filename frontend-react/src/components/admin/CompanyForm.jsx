@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2, Copy, Layers, X, Store, Truck, Tag, Flame, Sparkles, Loader2, Search, Stethoscope, Users } from "lucide-react";
+import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2, Copy, Layers, X, Store, Truck, Tag, Flame, Sparkles, Loader2, Search, Stethoscope, Users, Wrench } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 
 export default function CompanyForm({
@@ -13,6 +13,8 @@ export default function CompanyForm({
 }) {
   const isSuperAdmin = role === "admin";
   const isClinic = form.business_type === "clinic";
+  const isWorkshop = form.business_type === "workshop";
+  const isBookingMode = isClinic || isWorkshop;
   const [importingMenu, setImportingMenu] = useState(false);
   const [importCategoryHint, setImportCategoryHint] = useState("");
   const [importFeedback, setImportFeedback] = useState({ type: "", text: "" });
@@ -446,6 +448,145 @@ export default function CompanyForm({
     }));
   }
 
+  function applyWorkshopDemoTemplate() {
+    setForm((prev) => ({
+      ...prev,
+      name: prev.name || "Auto Center Rondon",
+      slug: prev.slug || "auto-center-rondon",
+      tagline: "Mecânica Geral, Caminhonetes Diesel, Alinhamento 3D, Scanner OBD-II e Ar-Condicionado",
+      business_type: "workshop",
+      primary_color: "amber",
+      theme_mode: "dark",
+      layout_style: "editorial",
+      section_title: "Serviços & Revisões",
+      hours: "Seg a Sex 07:30 às 18:00 • Sáb 08:00 às 12:00",
+      address: "Av. Marechal Rondon, 1450 - Centro, Pontes e Lacerda - MT",
+      phone: "(65) 99911-0000",
+      booking_slot_minutes: 60,
+      insurance_plans: "Carros Passeio/Flex, Caminhonetes Diesel (Hilux, S10, Ranger, Toro), Utilitários",
+      auto_hours_enabled: true,
+      auto_hours_timezone: "America/Cuiaba",
+      auto_hours_schedule: {
+        mon: { enabled: true, open: "08:00", close: "18:00" },
+        tue: { enabled: true, open: "08:00", close: "18:00" },
+        wed: { enabled: true, open: "08:00", close: "18:00" },
+        thu: { enabled: true, open: "08:00", close: "18:00" },
+        fri: { enabled: true, open: "08:00", close: "18:00" },
+        sat: { enabled: true, open: "08:00", close: "12:00" },
+        sun: { enabled: false, open: "08:00", close: "12:00" },
+      },
+      menu_note:
+        "Serviços com garantia de 90 dias • Orçamento aprovado antes de qualquer troca de peça • Diagnóstico por Scanner abatido do valor se o reparo for feito conosco!",
+      ai_prompt_context:
+        "Atenda como consultor técnico transparente. Passe valores tabelados para troca de óleo, alinhamento, scanner e ar-condicionado. Para barulhos ou falhas complexas, peça modelo/ano do veículo e agende avaliação técnica. Se houver luz vermelha de óleo ou temperatura acesa, oriente NÃO rodar com o veículo por segurança.",
+      promotions: [
+        {
+          badge: "Combo Viagem Segura",
+          title: "Alinhamento 3D + Balanceamento + Check-up 20 Itens",
+          description: "Alinhamento computadorizado, balanceamento das 4 rodas, rodízio + revisão de fluidos, freios e suspensão.",
+          original_price: "R$ 240,00",
+          price: "R$ 169,00",
+          image_url: "",
+          is_active: true,
+        },
+      ],
+      team_members: [
+        {
+          name: "Carlos Eduardo",
+          specialty: "Mecânico Chefe • Motor, Injeção & Diesel",
+          registration: "15 anos de experiência",
+          schedule_note: "Seg a Sex • 08h às 18h",
+          bio: "Especialista em revisão preventiva, caminhonetes diesel, correias e diagnóstico avançado com scanner.",
+          photo_url: "",
+          is_active: true,
+        },
+        {
+          name: "Marcos Vinícius",
+          specialty: "Alinhamento 3D, Suspensão & Freios",
+          registration: "Especialista em Undercar",
+          schedule_note: "Seg a Sáb • 08h às 17h",
+          bio: "Foco em suspensão reforçada para estradas da região, amortecedores, buchas, freios e geometria 3D.",
+          photo_url: "",
+          is_active: true,
+        },
+        {
+          name: "Lucas Ferreira",
+          specialty: "Auto Elétrica & Ar-Condicionado Automotivo",
+          registration: "Técnico Certificado",
+          schedule_note: "Seg a Sex • 08h às 18h",
+          bio: "Diagnóstico elétrico, alternador, bateria, higienização e recarga de gás do ar-condicionado.",
+          photo_url: "",
+          is_active: true,
+        },
+      ],
+      services: [
+        {
+          title: "Troca de Óleo + Filtro",
+          category: "Revisão & Troca de Óleo",
+          price: "",
+          options: [
+            { name: "Carro Passeio / Flex (5W30 / 10W40)", price: "R$ 220,00", description: "Óleo sintético/semissintético + filtro de óleo" },
+            { name: "Caminhonete Diesel (Hilux, S10, Ranger)", price: "R$ 490,00", description: "Óleo diesel linha pesada + filtro de óleo" },
+          ],
+          image_url: "",
+          description: "Troca completa com conferência gratuita de água, fluido de freio e calibragem dos pneus.",
+          is_available: true,
+        },
+        {
+          title: "Alinhamento 3D + Balanceamento",
+          category: "Alinhamento & Suspensão",
+          price: "",
+          options: [
+            { name: "Carros de Passeio", price: "R$ 120,00", description: "Alinhamento dianteiro + balanceamento 4 rodas" },
+            { name: "Caminhonetes / SUVs", price: "R$ 160,00", description: "Geometria completa + balanceamento 4 rodas" },
+          ],
+          image_url: "",
+          description: "Evita desgaste irregular dos pneus e deixa a direção firme e segura na estrada.",
+          is_available: true,
+        },
+        {
+          title: "Diagnóstico com Scanner Automotivo (OBD-II)",
+          category: "Diagnóstico & Elétrica",
+          price: "R$ 110,00",
+          options: [],
+          image_url: "",
+          description: "Leitura completa de luz de injeção, ABS, airbag e sensores eletrônicos. Valor abatido se fechar o reparo conosco!",
+          is_available: true,
+        },
+        {
+          title: "Revisão de Freios (Pastilhas & Fluido)",
+          category: "Freios & Segurança",
+          price: "A partir de R$ 150,00",
+          options: [],
+          image_url: "",
+          description: "Avaliação de pastilhas, discos, lonas e fluido de freio com orçamento transparente antes da troca.",
+          is_available: true,
+        },
+        {
+          title: "Ar-Condicionado Automotivo",
+          category: "Ar-Condicionado",
+          price: "",
+          options: [
+            { name: "Higienização + Filtro de Cabine", price: "R$ 130,00", description: "Elimina mau cheiro e bactérias" },
+            { name: "Recarga de Gás + Teste de Vazamento", price: "R$ 260,00", description: "Ar gelando forte pro calor de MT" },
+          ],
+          image_url: "",
+          description: "Manutenção completa do ar-condicionado de carros e caminhonetes.",
+          is_available: true,
+        },
+        {
+          title: "Avaliação Mecânica / Suspensão / Barulhos",
+          category: "Alinhamento & Suspensão",
+          price: "Sob orçamento",
+          options: [],
+          image_url: "",
+          description: "Inspeção no elevador (amortecedores, pivôs, buchas, correias e motor) com orçamento detalhado no WhatsApp.",
+          is_available: true,
+        },
+      ],
+    }));
+  }
+
   // Garante que o formulário envie usando os headers já autenticados (import utilizado no pai)
   void getAuthHeaders;
 
@@ -462,14 +603,24 @@ export default function CompanyForm({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {isSuperAdmin && !editingSlug && (
-            <button
-              type="button"
-              onClick={applyClinicDemoTemplate}
-              className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition"
-              title="Preenche automaticamente um modelo completo de Clínica Geral (Pontes e Lacerda) pronto para salvar e testar!"
-            >
-              <Stethoscope className="w-4 h-4" /> Carregar Modelo Clínica Geral
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={applyClinicDemoTemplate}
+                className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition"
+                title="Preenche automaticamente um modelo completo de Clínica Geral pronto para salvar e testar!"
+              >
+                <Stethoscope className="w-4 h-4" /> Modelo Clínica
+              </button>
+              <button
+                type="button"
+                onClick={applyWorkshopDemoTemplate}
+                className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition"
+                title="Preenche automaticamente um modelo completo de Oficina / Auto Center pronto para salvar e testar!"
+              >
+                <Wrench className="w-4 h-4" /> Modelo Auto Center
+              </button>
+            </>
           )}
           {editingSlug && (
             <span className="px-3 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-full">
@@ -486,11 +637,12 @@ export default function CompanyForm({
             <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
               Tipo de Negócio (Exclusivo Super-Admin — adapta Site, Painel e IA automaticamente)
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               {[
                 { id: "delivery", title: "🛵 Delivery / Bar / Restaurante", desc: "Cardápio, carrinho, motoboy e comanda" },
                 { id: "retail", title: "🛍️ Loja / Varejo", desc: "Vitrine de produtos, variações e Pix" },
-                { id: "clinic", title: "🏥 Clínica / Serviços c/ Agenda", desc: "Agendamento de horários, equipe e convênios" },
+                { id: "clinic", title: "🏥 Clínica / Saúde", desc: "Agendamento de consultas, exames e convênios" },
+                { id: "workshop", title: "🔧 Oficina / Auto Center", desc: "Agenda de pátio, OS, scanner e IA técnica" },
               ].map((bt) => {
                 const selected = (form.business_type || "delivery") === bt.id;
                 return (
@@ -500,9 +652,9 @@ export default function CompanyForm({
                     onClick={() =>
                       setForm((prev) => {
                         const next = { ...prev, business_type: bt.id };
-                        // Se mudou para clínica e a grade ainda estava no padrão noturno de delivery, ajusta p/ comercial
+                        // Se mudou para clínica ou oficina e a grade ainda estava no padrão noturno de delivery, ajusta p/ comercial
                         if (
-                          bt.id === "clinic" &&
+                          (bt.id === "clinic" || bt.id === "workshop") &&
                           prev.auto_hours_schedule?.tue?.open === "18:00" &&
                           prev.auto_hours_schedule?.tue?.close === "22:40"
                         ) {
@@ -534,31 +686,37 @@ export default function CompanyForm({
           </div>
         )}
 
-        {form.business_type === "clinic" && (
+        {isBookingMode && (
           <div className="md:col-span-2 p-4 rounded-xl bg-cyan-50/60 border border-cyan-200 grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold uppercase text-cyan-900 mb-1.5">
                 ⏱️ Duração por Horário
               </label>
               <select
-                value={form.booking_slot_minutes || 30}
+                value={form.booking_slot_minutes || (isWorkshop ? 60 : 30)}
                 onChange={(e) => setForm({ ...form, booking_slot_minutes: Number(e.target.value) })}
                 className="w-full px-3 py-2 rounded-xl border border-cyan-300 bg-white text-sm font-semibold outline-none"
               >
                 <option value={15}>15 minutos</option>
                 <option value={20}>20 minutos</option>
-                <option value={30}>30 minutos (padrão)</option>
+                <option value={30}>30 minutos (padrão clínica)</option>
                 <option value={45}>45 minutos</option>
-                <option value={60}>60 minutos (1 hora)</option>
+                <option value={60}>60 minutos (padrão oficina)</option>
               </select>
             </div>
             <div className="md:col-span-2">
               <label className="block text-xs font-bold uppercase text-cyan-900 mb-1.5">
-                💳 Convênios / Cartões Aceitos (separe por vírgula)
+                {isWorkshop
+                  ? "🚗 Veículos / Linhas Atendidas (separe por vírgula)"
+                  : "💳 Convênios / Cartões Aceitos (separe por vírgula)"}
               </label>
               <input
                 type="text"
-                placeholder="Ex: Particular, Unimed, Pax, Cartão de Todos"
+                placeholder={
+                  isWorkshop
+                    ? "Ex: Carros Flex/Gasolina, Caminhonetes Diesel (Hilux, S10, Ranger), Utilitários"
+                    : "Ex: Particular, Unimed, Pax, Cartão de Todos"
+                }
                 value={form.insurance_plans || ""}
                 onChange={(e) => setForm({ ...form, insurance_plans: e.target.value })}
                 className="w-full px-3 py-2 rounded-xl border border-cyan-300 bg-white text-sm outline-none"
@@ -861,7 +1019,7 @@ export default function CompanyForm({
             className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
           />
         </div>
-        <div className={isClinic ? "md:col-span-3" : "md:col-span-2"}>
+        <div className={isBookingMode ? "md:col-span-3" : "md:col-span-2"}>
           <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Endereço</label>
           <input
             type="text"
@@ -871,12 +1029,12 @@ export default function CompanyForm({
             className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
           />
           <p className="text-[11px] text-slate-500 mt-1">
-            {isClinic
+            {isBookingMode
               ? "💡 Esse endereço aparece no site, no botão Como Chegar e nas confirmações de agendamento enviadas pela IA."
               : "💡 Incluir Cidade - UF ajuda o QR Code dos motoboys a abrir sempre na cidade certa quando o cliente digita o endereço sem enviar GPS."}
           </p>
         </div>
-        {!isClinic && (
+        {!isBookingMode && (
           <div>
             <label className="block text-xs font-bold uppercase text-slate-600 mb-2">Como Receber Pedidos pelo Site?</label>
             <select
@@ -912,16 +1070,22 @@ export default function CompanyForm({
         </div>
       </div>
 
-      {/* Status da Loja/Clínica e Taxas de Entrega */}
+      {/* Status da Loja/Clínica/Oficina e Taxas de Entrega */}
       <div className="p-6 md:p-8 border-b border-slate-200 bg-emerald-50/30 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h3 className="text-sm font-bold uppercase text-slate-700 flex items-center gap-2">
               <Store className="w-4 h-4 text-emerald-600" />{" "}
-              {isClinic ? "Status da Clínica & Grade de Horários" : "Status da Loja & Taxas de Entrega"}
+              {isWorkshop
+                ? "Status da Oficina & Grade de Horários"
+                : isClinic
+                ? "Status da Clínica & Grade de Horários"
+                : "Status da Loja & Taxas de Entrega"}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              {isClinic
+              {isWorkshop
+                ? "Controle se a oficina está aberta para atendimento e configure a grade automática de horários."
+                : isClinic
                 ? "Controle se a clínica está aberta para atendimento presencial e configure a grade automática de horários."
                 : "Controle se a loja está aceitando pedidos (no site e no WhatsApp IA) e configure o frete."}
             </p>
@@ -935,7 +1099,11 @@ export default function CompanyForm({
                 : "bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700"
             }`}
           >
-            {isClinic
+            {isWorkshop
+              ? form.is_open === false
+                ? "🔴 Oficina FECHADA (Pausada)"
+                : "🟢 Oficina ABERTA (Atendendo)"
+              : isClinic
               ? form.is_open === false
                 ? "🔴 Clínica FECHADA (Pausada)"
                 : "🟢 Clínica ABERTA (Atendendo)"
@@ -946,14 +1114,16 @@ export default function CompanyForm({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className={isClinic ? "md:col-span-2" : ""}>
+          <div className={isBookingMode ? "md:col-span-2" : ""}>
             <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
               Aviso quando estiver fechada (Opcional)
             </label>
             <input
               type="text"
               placeholder={
-                isClinic
+                isWorkshop
+                  ? "Ex: Oficina fechada agora! Atendemos de Seg a Sex das 08h às 18h (você já pode agendar online)."
+                  : isClinic
                   ? "Ex: Clínica fechada agora! Atendemos de Seg a Sex das 08h às 18h (você já pode agendar online)."
                   : "Ex: Estamos fechados agora! Abrimos hoje às 18h."
               }
@@ -963,7 +1133,7 @@ export default function CompanyForm({
             />
           </div>
 
-          {!isClinic && (
+          {!isBookingMode && (
             <div>
               <label className="block text-xs font-bold uppercase text-slate-600 mb-2 flex items-center gap-1.5">
                 <Truck className="w-3.5 h-3.5 text-slate-500" /> Taxa de Entrega (Opcional)
@@ -1156,9 +1326,11 @@ export default function CompanyForm({
 
         {/* Chave Pix & Proteção Anti-Trote no Site */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-emerald-200/70">
-          <div className={isClinic ? "md:col-span-2" : ""}>
+          <div className={isBookingMode ? "md:col-span-2" : ""}>
             <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
-              {isClinic
+              {isWorkshop
+                ? "Chave Pix Oficial da Oficina (Opcional — informada pela IA para serviços/revisões)"
+                : isClinic
                 ? "Chave Pix Oficial da Clínica (Opcional — informada pela IA para consultas/exames)"
                 : "Chave Pix Oficial da Loja (Opcional — aparece no site e na IA)"}
             </label>
@@ -1170,7 +1342,7 @@ export default function CompanyForm({
               className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
             />
           </div>
-          {!isClinic && (
+          {!isBookingMode && (
             <div className="flex flex-col justify-end">
               <label className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200 cursor-pointer hover:bg-slate-50 transition">
                 <input
@@ -1192,7 +1364,7 @@ export default function CompanyForm({
           )}
         </div>
 
-        {!isClinic && (
+        {!isBookingMode && (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
@@ -1303,7 +1475,7 @@ export default function CompanyForm({
       </div>
 
       {/* Cupons de Desconto (Opcional — Delivery e Varejo) */}
-      {!isClinic && (
+      {!isBookingMode && (
       <div className="p-6 md:p-8 border-b border-slate-200 bg-amber-50/30 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

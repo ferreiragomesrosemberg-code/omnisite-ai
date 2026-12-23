@@ -1705,3 +1705,82 @@ async def test_layout_style_update_and_business_type_locked_to_admin():
             json={"business_type": "delivery", "layout_style": "classic"},
         )
         assert restore.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_workshop_mode_booking_photo_and_whatsapp_ai():
+    from app.services.ai_service import ai_service
+
+    original_client = ai_service.client
+    ai_service.client = None
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            admin_login = await client.post(
+                "/api/auth/login",
+                data={"username": "admin@test.com", "password": "admin123"},
+            )
+            admin_token = admin_login.json()["access_token"]
+
+            # 1. Cria Oficina / Auto Center (business_type="workshop")
+            created = await client.post(
+                "/api/companies/",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                json={
+                    "slug": "oficina-teste",
+                    "name": "Auto Center Teste",
+                    "business_type": "workshop",
+                    "booking_slot_minutes": 60,
+                    "insurance_plans": "Flex, Caminhonetes Diesel",
+                    "services": [
+                        {"title": "Alinhamento 3D + Balanceamento", "category": "Suspensão", "price": "R$ 120,00"},
+                        {"title": "Diagnóstico com Scanner Automotivo (OBD-II)", "category": "Diagnóstico", "price": "R$ 110,00"},
+                    ],
+                },
+            )
+            assert created.status_code == 201
+            assert created.json()["business_type"] == "workshop"
+
+            # 2. Envia foto de luz no painel pelo agendamento online -> IA analisa no modo oficina
+            photo_res = await client.post(
+                "/api/companies/oficina-teste/appointments/read-exam-photo",
+                files={"file": ("painel.jpg", b"\xff\xd8\xfffakepainel", "image/jpeg")},
+            )
+            assert photo_res.status_code == 200
+            pbody = photo_res.json()
+            assert any("painel" in x.lower() or "inje" in x.lower() for x in pbody["exams"])
+            assert pbody["attachment_url"].startswith("/uploads/") or pbody["attachment_url"].startswith("https://")
+
+            # 3. Agenda veículo salvando modelo/placa em insurance_plan + foto anexa
+            book = await client.post(
+                "/api/companies/oficina-teste/appointments",
+                json={
+                    "patient_name": "Marcos Motorista",
+                    "patient_phone": "65999887766",
+                    "service_title": "Diagnóstico com Scanner Automotivo (OBD-II)",
+                    "appointment_date": "2027-01-08",
+                    "appointment_time": "09:00",
+                    "insurance_plan": "Hilux 2021 Diesel • ABC-1D23",
+                    "notes": "Luz de injeção acesa",
+                    "attachment_url": pbody["attachment_url"],
+                },
+            )
+            assert book.status_code == 201
+            assert book.json()["insurance_plan"] == "Hilux 2021 Diesel • ABC-1D23"
+
+            # 4. Simulador de WhatsApp recebendo foto do painel na oficina
+            wa_img = await client.post(
+                "/api/companies/oficina-teste/whatsapp/simulate-image",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                data={
+                    "customer_phone": "5565991112222",
+                    "customer_name": "Motorista Zap",
+                    "caption": "Acendeu essa luz no painel",
+                },
+                files={"file": ("painel.jpg", b"\xff\xd8\xfffakepainel", "image/jpeg")},
+            )
+            assert wa_img.status_code == 200
+            assert wa_img.json()["handled"] is True
+            assert "veículo" in wa_img.json()["reply"].lower() or "painel" in wa_img.json()["reply"].lower()
+    finally:
+        ai_service.client = original_client

@@ -162,7 +162,8 @@ export default function TVDisplay() {
     );
   }
 
-  const isClinic = company.business_type === "clinic";
+  const isWorkshop = company.business_type === "workshop";
+  const isClinic = company.business_type === "clinic" || isWorkshop;
   const currentSlide = slides[slideIdx] || { type: "welcome" };
   const isOpenNow =
     company.effective_is_open !== undefined ? Boolean(company.effective_is_open) : company.is_open !== false;
@@ -278,7 +279,8 @@ export default function TVDisplay() {
               </div>
               {isClinic && company.insurance_plans && (
                 <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-200 text-sm md:text-base font-bold">
-                  <ShieldCheck className="w-5 h-5 text-cyan-300" /> Convênios & Planos: {company.insurance_plans}
+                  <ShieldCheck className="w-5 h-5 text-cyan-300" />{" "}
+                  {isWorkshop ? `Atendemos: ${company.insurance_plans}` : `Convênios & Planos: ${company.insurance_plans}`}
                 </div>
               )}
             </div>
@@ -472,7 +474,11 @@ export default function TVDisplay() {
           <div className="flex items-center gap-3.5 bg-slate-950/90 border border-emerald-500/40 rounded-2xl px-4 py-2 shadow-lg">
             <div className="text-right">
               <p className="text-xs md:text-sm font-black text-emerald-300 leading-tight">
-                {isClinic ? "📱 Agende pelo Celular ou WhatsApp" : "📱 Veja o Cardápio & Peça pelo Celular"}
+                {isWorkshop
+                  ? "📱 Agende sua Revisão pelo Celular ou WhatsApp"
+                  : isClinic
+                  ? "📱 Agende pelo Celular ou WhatsApp"
+                  : "📱 Veja o Cardápio & Peça pelo Celular"}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">Aponte a câmera para o QR Code</p>
             </div>

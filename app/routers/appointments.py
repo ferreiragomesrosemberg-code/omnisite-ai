@@ -343,10 +343,15 @@ async def _create_appointment_internal(
     date_str = (payload.appointment_date or "").strip()
     time_str = (payload.appointment_time or "").strip()
 
+    is_workshop = (getattr(company, "business_type", "clinic") or "clinic").strip().lower() == "workshop"
     if not patient_name or not service_title:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Informe o nome do paciente e o serviço/consulta desejado.",
+            detail=(
+                "Informe o nome do cliente e o serviço desejado."
+                if is_workshop
+                else "Informe o nome do paciente e o serviço/consulta desejado."
+            ),
         )
     if require_phone and len(phone_digits) < 10:
         raise HTTPException(
@@ -367,6 +372,7 @@ async def _create_appointment_internal(
             detail=f"O horário {time_str} do dia {date_str} já está ocupado. Escolha outro horário livre.",
         )
 
+    default_plan = "Não informado" if is_workshop else "Particular"
     appt = Appointment(
         company_id=company.id,
         patient_name=patient_name[:120],
@@ -375,7 +381,7 @@ async def _create_appointment_internal(
         professional_name=prof_name,
         appointment_date=date_str,
         appointment_time=time_str,
-        insurance_plan=(payload.insurance_plan or "Particular").strip()[:80] or "Particular",
+        insurance_plan=(payload.insurance_plan or default_plan).strip()[:80] or default_plan,
         notes=(payload.notes or "").strip()[:400],
         attachment_url=(payload.attachment_url or "").strip()[:400],
         source=(payload.source or "web").strip()[:20],
@@ -423,11 +429,13 @@ async def read_exam_request_photo(
     if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
         ext = ".png" if "png" in content_type else (".webp" if "webp" in content_type else ".jpg")
 
+    btype = (getattr(company, "business_type", "clinic") or "clinic").strip().lower()
+    folder_name = "omnisite_ai/oficina" if btype == "workshop" else "omnisite_ai/guias"
     attachment_url = ""
     try:
-        attachment_url = await save_media_bytes(image_bytes, ext=ext, folder="omnisite_ai/guias")
+        attachment_url = await save_media_bytes(image_bytes, ext=ext, folder=folder_name)
     except Exception as err:
-        print(f"[Aviso] Falha ao salvar foto da guia: {err}")
+        print(f"[Aviso] Falha ao salvar foto anexa: {err}")
 
     available_services = [s.title for s in (company.services or []) if s.is_available is not False]
     parsed = await ai_service.parse_exam_request_image(
@@ -435,6 +443,7 @@ async def read_exam_request_photo(
         mime_type=content_type,
         company_name=company.name,
         available_services=available_services,
+        business_type=btype,
     )
     return {
         **parsed,

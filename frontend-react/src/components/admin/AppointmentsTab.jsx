@@ -11,6 +11,7 @@ import {
   Tv,
   Stethoscope,
   User,
+  Wrench,
 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 
@@ -30,6 +31,14 @@ const STATUS_LABEL = {
   cancelado: "Cancelado / Faltou",
 };
 
+const WORKSHOP_STATUS_LABEL = {
+  agendado: "Agendado",
+  confirmado: "No Pátio / Diagnóstico",
+  em_atendimento: "Em Manutenção",
+  concluido: "Pronto p/ Retirada",
+  cancelado: "Cancelado",
+};
+
 function todayISO() {
   const now = new Date();
   const y = now.getFullYear();
@@ -46,7 +55,10 @@ function formatDateBR(iso) {
 
 export default function AppointmentsTab({ companies, defaultSlug, role }) {
   const [selectedSlug, setSelectedSlug] = useState(
-    defaultSlug || companies.find((c) => c.business_type === "clinic")?.slug || companies[0]?.slug || ""
+    defaultSlug ||
+      companies.find((c) => c.business_type === "clinic" || c.business_type === "workshop")?.slug ||
+      companies[0]?.slug ||
+      ""
   );
   const [appointments, setAppointments] = useState([]);
   const [companyDetails, setCompanyDetails] = useState(null);
@@ -160,6 +172,9 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
   });
 
   const companyName = companyDetails?.name || companies.find((c) => c.slug === selectedSlug)?.name || selectedSlug;
+  const isWorkshop =
+    (companyDetails?.business_type || companies.find((c) => c.slug === selectedSlug)?.business_type) === "workshop";
+  const activeStatusLabels = isWorkshop ? WORKSHOP_STATUS_LABEL : STATUS_LABEL;
   const servicesList = Array.isArray(companyDetails?.services) ? companyDetails.services : [];
   const teamList = Array.isArray(companyDetails?.team_members)
     ? companyDetails.team_members.filter((m) => m.name && m.is_active !== false)
@@ -206,7 +221,15 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
-            <Stethoscope className="w-5 h-5 text-blue-600" /> Agenda & Consultas
+            {isWorkshop ? (
+              <>
+                <Wrench className="w-5 h-5 text-amber-600" /> Agenda & Ordens de Serviço
+              </>
+            ) : (
+              <>
+                <Stethoscope className="w-5 h-5 text-blue-600" /> Agenda & Consultas
+              </>
+            )}
           </h2>
           <p className="text-xs text-slate-500">
             Agendamentos do site e da IA no WhatsApp aparecem aqui em tempo real com bloqueio de horário duplo.
@@ -222,7 +245,7 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
             >
               {companies.map((c) => (
                 <option key={c.slug} value={c.slug}>
-                  {c.business_type === "clinic" ? "🏥 " : ""}
+                  {c.business_type === "clinic" ? "🏥 " : c.business_type === "workshop" ? "🔧 " : ""}
                   {c.name}
                 </option>
               ))}
@@ -288,11 +311,11 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
           className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none"
         >
           <option value="all">Todos os status</option>
-          <option value="agendado">Agendado</option>
-          <option value="confirmado">Confirmado</option>
-          <option value="em_atendimento">Em Atendimento</option>
-          <option value="concluido">Concluído</option>
-          <option value="cancelado">Cancelado / Faltou</option>
+          <option value="agendado">{activeStatusLabels.agendado}</option>
+          <option value="confirmado">{activeStatusLabels.confirmado}</option>
+          <option value="em_atendimento">{activeStatusLabels.em_atendimento}</option>
+          <option value="concluido">{activeStatusLabels.concluido}</option>
+          <option value="cancelado">{activeStatusLabels.cancelado}</option>
         </select>
       </div>
 
@@ -306,7 +329,11 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
           {filtered.map((a) => {
             const cleanPhone = (a.patient_phone || "").replace(/\D/g, "");
             const waPhone = cleanPhone.startsWith("55") ? cleanPhone : cleanPhone ? `55${cleanPhone}` : "";
-            const reminderMsg = `Olá ${a.patient_name}! Aqui é da ${companyName}. Lembrando do seu agendamento de *${a.service_title}*${a.professional_name ? ` com ${a.professional_name}` : ""} no dia *${formatDateBR(a.appointment_date)} às ${a.appointment_time}*. Podemos confirmar sua presença? 😊`;
+            const reminderMsg = isWorkshop
+              ? a.status === "concluido"
+                ? `Olá ${a.patient_name}! Aqui é da ${companyName}. Ótima notícia: o serviço de *${a.service_title}* no seu veículo (*${a.insurance_plan || "veículo"}*) já está *PRONTO PARA RETIRADA*! 🚗✅`
+                : `Olá ${a.patient_name}! Aqui é da ${companyName}. Confirmando seu agendamento de *${a.service_title}* (${a.insurance_plan || "veículo"}) para o dia *${formatDateBR(a.appointment_date)} às ${a.appointment_time}*. Tudo certo? 🔧`
+              : `Olá ${a.patient_name}! Aqui é da ${companyName}. Lembrando do seu agendamento de *${a.service_title}*${a.professional_name ? ` com ${a.professional_name}` : ""} no dia *${formatDateBR(a.appointment_date)} às ${a.appointment_time}*. Podemos confirmar sua presença? 😊`;
             return (
               <div
                 key={a.id}
@@ -322,14 +349,16 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
                         STATUS_STYLE[a.status] || "bg-slate-100"
                       }`}
                     >
-                      {STATUS_LABEL[a.status] || a.status}
+                      {activeStatusLabels[a.status] || a.status}
                     </span>
                     {a.source === "whatsapp" && (
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                         📱 WhatsApp IA
                       </span>
                     )}
-                    <span className="text-xs text-slate-400 font-semibold">#{a.id}</span>
+                    <span className="text-xs text-slate-400 font-semibold">
+                      {isWorkshop ? `OS #${a.id}` : `#${a.id}`}
+                    </span>
                   </div>
 
                   <p className="text-sm font-extrabold text-slate-900">
@@ -337,9 +366,12 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
                     {a.patient_phone ? ` (${a.patient_phone})` : ""}
                   </p>
                   <p className="text-xs sm:text-sm font-semibold text-slate-700">
-                    🩺 {a.service_title}
+                    {isWorkshop ? "🔧 " : "🩺 "}
+                    {a.service_title}
                     {a.professional_name ? ` • ${a.professional_name}` : ""} •{" "}
-                    <span className="text-blue-700">{a.insurance_plan || "Particular"}</span>
+                    <span className="text-blue-700">
+                      {isWorkshop ? `🚗 ${a.insurance_plan || "Veículo não informado"}` : a.insurance_plan || "Particular"}
+                    </span>
                   </p>
                   {a.notes && <p className="text-xs text-slate-500 italic">📝 {a.notes}</p>}
                   {a.attachment_url && (
@@ -349,7 +381,7 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
                       rel="noreferrer"
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-[11px] font-bold mt-1"
                     >
-                      📄 Ver Foto da Guia / Pedido Médico
+                      {isWorkshop ? "🔧 Ver Foto do Painel / Problema" : "📄 Ver Foto da Guia / Pedido Médico"}
                     </a>
                   )}
                 </div>
@@ -362,7 +394,10 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
                       rel="noreferrer"
                       className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5"
                     >
-                      <MessageCircle className="w-4 h-4" /> Enviar Lembrete WhatsApp
+                      <MessageCircle className="w-4 h-4" />{" "}
+                      {isWorkshop && a.status === "concluido"
+                        ? "Avisar Carro Pronto no Zap"
+                        : "Enviar Lembrete WhatsApp"}
                     </a>
                   )}
                   <div className="flex flex-wrap gap-1.5">
@@ -371,21 +406,21 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
                       onClick={() => updateStatus(a.id, "confirmado")}
                       className="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold cursor-pointer"
                     >
-                      Confirmar
+                      {isWorkshop ? "No Pátio" : "Confirmar"}
                     </button>
                     <button
                       type="button"
                       onClick={() => updateStatus(a.id, "em_atendimento")}
                       className="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold cursor-pointer"
                     >
-                      Atendendo
+                      {isWorkshop ? "Manutenção" : "Atendendo"}
                     </button>
                     <button
                       type="button"
                       onClick={() => updateStatus(a.id, "concluido")}
                       className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-semibold cursor-pointer"
                     >
-                      Concluir
+                      {isWorkshop ? "Pronto!" : "Concluir"}
                     </button>
                     <button
                       type="button"
@@ -431,12 +466,14 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
             <form onSubmit={handleCreateManual} className="p-6 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Nome do Paciente *</label>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    {isWorkshop ? "Nome do Cliente *" : "Nome do Paciente *"}
+                  </label>
                   <input
                     required
                     value={form.patient_name}
                     onChange={(e) => setForm({ ...form, patient_name: e.target.value })}
-                    placeholder="Ex: Maria Oliveira"
+                    placeholder={isWorkshop ? "Ex: João Silva" : "Ex: Maria Oliveira"}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none"
                   />
                 </div>
@@ -526,18 +563,29 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Particular / Convênio</label>
-                  <select
-                    value={form.insurance_plan}
-                    onChange={(e) => setForm({ ...form, insurance_plan: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white outline-none"
-                  >
-                    {insuranceOptions.map((plan) => (
-                      <option key={plan} value={plan}>
-                        {plan}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    {isWorkshop ? "Veículo (Modelo / Placa)" : "Particular / Convênio"}
+                  </label>
+                  {isWorkshop ? (
+                    <input
+                      value={form.insurance_plan === "Particular" ? "" : form.insurance_plan}
+                      onChange={(e) => setForm({ ...form, insurance_plan: e.target.value })}
+                      placeholder="Ex: Hilux 2021 • ABC-1D23"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none"
+                    />
+                  ) : (
+                    <select
+                      value={form.insurance_plan}
+                      onChange={(e) => setForm({ ...form, insurance_plan: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+                    >
+                      {insuranceOptions.map((plan) => (
+                        <option key={plan} value={plan}>
+                          {plan}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               </div>
 

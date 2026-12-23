@@ -66,7 +66,7 @@ async def chat_with_company_ai(
     open_orders = await count_open_orders(db, company.id)
     effective_time = resolve_delivery_time(company, open_orders)
     upcoming_schedule = ""
-    if getattr(company, "business_type", "delivery") == "clinic":
+    if getattr(company, "business_type", "delivery") in ("clinic", "workshop"):
         from app.routers.appointments import build_upcoming_schedule_context
         upcoming_schedule = await build_upcoming_schedule_context(db, company)
     full_context = build_company_context(

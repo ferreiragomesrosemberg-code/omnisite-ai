@@ -268,13 +268,14 @@ async def process_incoming_whatsapp_event(
             "created_order": None,
         }
 
-    # 5. Chama a IA multimodal (texto e/ou áudio) com o cardápio, promoções, mais vendidos, prazo, agenda (se clínica) e memória VIP
-    is_clinic = (getattr(company, "business_type", "delivery") or "delivery").strip().lower() == "clinic"
-    top_items = [] if is_clinic else await fetch_top_selling_items(db, company.id, limit=5)
-    open_orders = 0 if is_clinic else await count_open_orders(db, company.id)
-    effective_time = "" if is_clinic else resolve_delivery_time(company, open_orders)
-    last_order = None if is_clinic else await fetch_customer_last_order(db, company.id, clean_phone)
-    upcoming_schedule = await build_upcoming_schedule_context(db, company) if is_clinic else ""
+    # 5. Chama a IA multimodal (texto, áudio e/ou foto) com o contexto completo
+    btype = (getattr(company, "business_type", "delivery") or "delivery").strip().lower()
+    is_booking_mode = btype in ("clinic", "workshop")
+    top_items = [] if is_booking_mode else await fetch_top_selling_items(db, company.id, limit=5)
+    open_orders = 0 if is_booking_mode else await count_open_orders(db, company.id)
+    effective_time = "" if is_booking_mode else resolve_delivery_time(company, open_orders)
+    last_order = None if is_booking_mode else await fetch_customer_last_order(db, company.id, clean_phone)
+    upcoming_schedule = await build_upcoming_schedule_context(db, company) if is_booking_mode else ""
     full_context = build_company_context(
         company,
         top_items=top_items,
@@ -358,9 +359,9 @@ async def process_incoming_whatsapp_event(
         if f"#{new_order.id}" not in reply_text:
             reply_text = f"{reply_text}\n\n🧾 *Número do pedido:* #{new_order.id}"
 
-    # 6c. No modo Clínica/Agenda, se a IA confirmou um agendamento, valida conflito e grava em Appointment!
+    # 6c. No modo Clínica ou Oficina/Agenda, se a IA confirmou um agendamento, valida conflito e grava em Appointment!
     appt_data = ai_result.get("create_appointment")
-    if is_clinic and isinstance(appt_data, dict) and appt_data.get("appointment_date") and appt_data.get("appointment_time"):
+    if is_booking_mode and isinstance(appt_data, dict) and appt_data.get("appointment_date") and appt_data.get("appointment_time"):
         a_date = str(appt_data.get("appointment_date") or "").strip()[:10]
         a_time = str(appt_data.get("appointment_time") or "").strip()[:5]
         a_prof = str(appt_data.get("professional_name") or "").strip()[:120]
@@ -371,7 +372,7 @@ async def process_incoming_whatsapp_event(
                 "Qual outro horário livre fica melhor para você?"
             )
         else:
-            # Procura se o paciente enviou alguma foto/guia recente nesta conversa para anexar automaticamente
+            # Procura se o cliente/paciente enviou alguma foto recente nesta conversa para anexar automaticamente
             recent_photo_url = uploaded_image_url
             if not recent_photo_url:
                 import re as _re
@@ -382,15 +383,18 @@ async def process_incoming_whatsapp_event(
                             recent_photo_url = u_match.group(1).rstrip(").,")
                             break
 
+            default_name = "Cliente WhatsApp" if btype == "workshop" else "Paciente WhatsApp"
+            default_service = "Avaliação / Serviço" if btype == "workshop" else "Consulta"
+            default_plan = "Não informado" if btype == "workshop" else "Particular"
             new_appt = Appointment(
                 company_id=company.id,
-                patient_name=str(appt_data.get("patient_name") or conv.customer_name or "Paciente WhatsApp")[:120],
+                patient_name=str(appt_data.get("patient_name") or conv.customer_name or default_name)[:120],
                 patient_phone=clean_phone,
-                service_title=str(appt_data.get("service_title") or "Consulta")[:150],
+                service_title=str(appt_data.get("service_title") or default_service)[:150],
                 professional_name=a_prof,
                 appointment_date=a_date,
                 appointment_time=a_time,
-                insurance_plan=str(appt_data.get("insurance_plan") or "Particular")[:80],
+                insurance_plan=str(appt_data.get("insurance_plan") or default_plan)[:80],
                 notes=str(appt_data.get("notes") or "")[:400],
                 attachment_url=recent_photo_url[:400],
                 source="whatsapp",
@@ -711,12 +715,13 @@ async def resume_ai_and_continue_order(
     )
     history_msgs = list(hist_res.scalars().all())
 
-    is_clinic = (getattr(company, "business_type", "delivery") or "delivery").strip().lower() == "clinic"
-    top_items = [] if is_clinic else await fetch_top_selling_items(db, company.id, limit=5)
-    open_orders = 0 if is_clinic else await count_open_orders(db, company.id)
-    effective_time = "" if is_clinic else resolve_delivery_time(company, open_orders)
-    last_order = None if is_clinic else await fetch_customer_last_order(db, company.id, conv.customer_phone)
-    upcoming_schedule = await build_upcoming_schedule_context(db, company) if is_clinic else ""
+    btype = (getattr(company, "business_type", "delivery") or "delivery").strip().lower()
+    is_booking_mode = btype in ("clinic", "workshop")
+    top_items = [] if is_booking_mode else await fetch_top_selling_items(db, company.id, limit=5)
+    open_orders = 0 if is_booking_mode else await count_open_orders(db, company.id)
+    effective_time = "" if is_booking_mode else resolve_delivery_time(company, open_orders)
+    last_order = None if is_booking_mode else await fetch_customer_last_order(db, company.id, conv.customer_phone)
+    upcoming_schedule = await build_upcoming_schedule_context(db, company) if is_booking_mode else ""
     full_context = build_company_context(
         company,
         top_items=top_items,
@@ -775,9 +780,9 @@ async def resume_ai_and_continue_order(
         if f"#{new_order.id}" not in reply_text:
             reply_text = f"{reply_text}\n\n🧾 *Número do pedido:* #{new_order.id}"
 
-    # 6c. No modo Clínica/Agenda, se a IA confirmou um agendamento, valida conflito e grava em Appointment!
+    # 6c. No modo Clínica/Oficina, se a IA confirmou um agendamento, valida conflito e grava em Appointment!
     appt_data = ai_result.get("create_appointment")
-    if is_clinic and isinstance(appt_data, dict) and appt_data.get("appointment_date") and appt_data.get("appointment_time"):
+    if is_booking_mode and isinstance(appt_data, dict) and appt_data.get("appointment_date") and appt_data.get("appointment_time"):
         a_date = str(appt_data.get("appointment_date") or "").strip()[:10]
         a_time = str(appt_data.get("appointment_time") or "").strip()[:5]
         a_prof = str(appt_data.get("professional_name") or "").strip()[:120]
@@ -788,15 +793,18 @@ async def resume_ai_and_continue_order(
                 "Qual outro horário livre fica melhor para você?"
             )
         else:
+            default_name = "Cliente WhatsApp" if btype == "workshop" else "Paciente WhatsApp"
+            default_service = "Avaliação / Serviço" if btype == "workshop" else "Consulta"
+            default_plan = "Não informado" if btype == "workshop" else "Particular"
             new_appt = Appointment(
                 company_id=company.id,
-                patient_name=str(appt_data.get("patient_name") or conv.customer_name or "Paciente WhatsApp")[:120],
+                patient_name=str(appt_data.get("patient_name") or conv.customer_name or default_name)[:120],
                 patient_phone=conv.customer_phone,
-                service_title=str(appt_data.get("service_title") or "Consulta")[:150],
+                service_title=str(appt_data.get("service_title") or default_service)[:150],
                 professional_name=a_prof,
                 appointment_date=a_date,
                 appointment_time=a_time,
-                insurance_plan=str(appt_data.get("insurance_plan") or "Particular")[:80],
+                insurance_plan=str(appt_data.get("insurance_plan") or default_plan)[:80],
                 notes=str(appt_data.get("notes") or "")[:400],
                 source="whatsapp",
                 status="agendado",

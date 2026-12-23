@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { CalendarDays, X, Clock, CheckCircle2, MessageCircle, Stethoscope, User, Camera, FileText, Loader2 } from "lucide-react";
+import { CalendarDays, X, Clock, CheckCircle2, MessageCircle, Stethoscope, User, Camera, FileText, Loader2, Wrench } from "lucide-react";
 import { API_BASE_URL } from "../services/api";
 
 function todayISO() {
@@ -22,6 +22,7 @@ export default function BookingDrawer({
   slug,
   companyName,
   phone,
+  businessType = "clinic",
   initialServiceTitle = "",
   initialProfessional = "",
   services = [],
@@ -30,6 +31,7 @@ export default function BookingDrawer({
   themeBg,
   themeBgStyle = {},
 }) {
+  const isWorkshop = businessType === "workshop";
   const [serviceTitle, setServiceTitle] = useState(initialServiceTitle);
   const [professionalName, setProfessionalName] = useState(initialProfessional);
   const [dateStr, setDateStr] = useState(todayISO());
@@ -37,7 +39,7 @@ export default function BookingDrawer({
   const [selectedTime, setSelectedTime] = useState("");
   const [patientName, setPatientName] = useState("");
   const [patientPhone, setPatientPhone] = useState("");
-  const [insurancePlan, setInsurancePlan] = useState("Particular");
+  const [insurancePlan, setInsurancePlan] = useState(isWorkshop ? "" : "Particular");
   const [notes, setNotes] = useState("");
   const [attachmentUrl, setAttachmentUrl] = useState("");
   const [readingPhoto, setReadingPhoto] = useState(false);
@@ -69,9 +71,15 @@ export default function BookingDrawer({
     if (serviceTitle) {
       pushOpt(serviceTitle, serviceTitle);
     }
-    pushOpt("Exames conforme pedido médico (guia anexa)", "📄 Exames conforme pedido médico (guia anexa)");
+    if (isWorkshop) {
+      pushOpt("Avaliação / Diagnóstico Técnico (foto anexa)", "🔧 Avaliação / Diagnóstico Técnico (foto anexa)");
+    } else {
+      pushOpt("Exames conforme pedido médico (guia anexa)", "📄 Exames conforme pedido médico (guia anexa)");
+    }
     if (selectedMember && selectedMember.specialty) {
-      const consultTitle = `Consulta — ${selectedMember.specialty}`;
+      const consultTitle = isWorkshop
+        ? `Atendimento — ${selectedMember.specialty}`
+        : `Consulta — ${selectedMember.specialty}`;
       pushOpt(consultTitle, consultTitle);
     }
     for (const s of services || []) {
@@ -86,10 +94,12 @@ export default function BookingDrawer({
         pushOpt(s.title, `${s.title}${s.price ? ` — ${s.price}` : ""}`);
       }
     }
-    for (const m of activeTeam) {
-      if (m.specialty) {
-        const consultTitle = `Consulta — ${m.specialty}`;
-        pushOpt(consultTitle, consultTitle);
+    if (!isWorkshop) {
+      for (const m of activeTeam) {
+        if (m.specialty) {
+          const consultTitle = `Consulta — ${m.specialty}`;
+          pushOpt(consultTitle, consultTitle);
+        }
       }
     }
     return opts;
@@ -103,16 +113,23 @@ export default function BookingDrawer({
         setServiceTitle(initialServiceTitle);
       } else if (prof) {
         const foundProf = activeTeam.find((m) => m.name === prof);
-        setServiceTitle(foundProf?.specialty ? `Consulta — ${foundProf.specialty}` : "");
+        setServiceTitle(
+          foundProf?.specialty
+            ? isWorkshop
+              ? `Atendimento — ${foundProf.specialty}`
+              : `Consulta — ${foundProf.specialty}`
+            : ""
+        );
       } else {
         setServiceTitle("");
       }
+      setInsurancePlan(isWorkshop ? "" : planOptions[0] || "Particular");
       setConfirmedAppt(null);
       setErrorMsg("");
       setAttachmentUrl("");
       setExamPhotoResult(null);
     }
-  }, [isOpen, initialServiceTitle, initialProfessional]);
+  }, [isOpen, initialServiceTitle, initialProfessional, isWorkshop]);
 
   async function handleReadExamPhoto(e) {
     const file = e.target.files?.[0];
@@ -129,7 +146,12 @@ export default function BookingDrawer({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setErrorMsg(data.detail || "Não foi possível ler a foto do pedido médico.");
+        setErrorMsg(
+          data.detail ||
+            (isWorkshop
+              ? "Não foi possível analisar a foto enviada."
+              : "Não foi possível ler a foto do pedido médico.")
+        );
         return;
       }
       setExamPhotoResult(data);
@@ -137,11 +159,12 @@ export default function BookingDrawer({
       if (data.matched_service) setServiceTitle(data.matched_service);
       const examsList = Array.isArray(data.exams) ? data.exams.filter(Boolean) : [];
       if (examsList.length > 0) {
-        const autoNote = `📄 Guia médica: ${examsList.join(", ")}`;
-        setNotes((prev) => (prev && !prev.includes("Guia médica:") ? `${autoNote} | ${prev}` : autoNote));
+        const prefix = isWorkshop ? "🔧 Foto analisada:" : "📄 Guia médica:";
+        const autoNote = `${prefix} ${examsList.join(", ")}`;
+        setNotes((prev) => (prev && !prev.includes(prefix) ? `${autoNote} | ${prev}` : autoNote));
       }
     } catch {
-      setErrorMsg("Erro de conexão ao enviar a foto da guia.");
+      setErrorMsg(isWorkshop ? "Erro de conexão ao enviar a foto." : "Erro de conexão ao enviar a foto da guia.");
     } finally {
       setReadingPhoto(false);
     }
@@ -228,8 +251,8 @@ export default function BookingDrawer({
       <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col justify-between">
         <div style={themeBgStyle} className={`${themeBg} text-white p-5 flex items-center justify-between`}>
           <div className="flex items-center gap-2 font-bold">
-            <CalendarDays className="w-5 h-5" />
-            <span>Agendar Horário</span>
+            {isWorkshop ? <Wrench className="w-5 h-5" /> : <CalendarDays className="w-5 h-5" />}
+            <span>{isWorkshop ? "Agendar Serviço / Revisão" : "Agendar Horário"}</span>
           </div>
           <button
             type="button"
@@ -247,17 +270,19 @@ export default function BookingDrawer({
               <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center space-y-2">
                 <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
                 <h3 className="text-lg font-extrabold text-emerald-900">Agendamento Confirmado!</h3>
-                <p className="text-xs font-bold text-emerald-700">Protocolo #{confirmedAppt.id}</p>
+                <p className="text-xs font-bold text-emerald-700">
+                  {isWorkshop ? `OS / Protocolo #${confirmedAppt.id}` : `Protocolo #${confirmedAppt.id}`}
+                </p>
                 <div className="text-xs text-slate-700 bg-white rounded-xl p-3 border border-emerald-200/80 text-left space-y-1">
                   <p>
-                    <strong>Paciente:</strong> {confirmedAppt.patient_name}
+                    <strong>{isWorkshop ? "Cliente:" : "Paciente:"}</strong> {confirmedAppt.patient_name}
                   </p>
                   <p>
                     <strong>Serviço:</strong> {confirmedAppt.service_title}
                   </p>
                   {confirmedAppt.professional_name && (
                     <p>
-                      <strong>Profissional:</strong> {confirmedAppt.professional_name}
+                      <strong>{isWorkshop ? "Técnico:" : "Profissional:"}</strong> {confirmedAppt.professional_name}
                     </p>
                   )}
                   <p>
@@ -265,7 +290,7 @@ export default function BookingDrawer({
                     {confirmedAppt.appointment_time}
                   </p>
                   <p>
-                    <strong>Convênio:</strong> {confirmedAppt.insurance_plan}
+                    <strong>{isWorkshop ? "Veículo:" : "Convênio:"}</strong> {confirmedAppt.insurance_plan}
                   </p>
                 </div>
               </div>
@@ -273,7 +298,9 @@ export default function BookingDrawer({
               {storeWaNumber && (
                 <a
                   href={`https://wa.me/${storeWaNumber}?text=${encodeURIComponent(
-                    `Olá ${companyName}! Acabei de agendar pelo site (#${confirmedAppt.id}):\n🩺 ${confirmedAppt.service_title}${confirmedAppt.professional_name ? `\n👨‍⚕️ ${confirmedAppt.professional_name}` : ""}\n📅 ${formatDateBR(confirmedAppt.appointment_date)} às ${confirmedAppt.appointment_time}\n👤 ${confirmedAppt.patient_name} (${confirmedAppt.insurance_plan})`
+                    isWorkshop
+                      ? `Olá ${companyName}! Acabei de agendar pelo site (#${confirmedAppt.id}):\n🔧 ${confirmedAppt.service_title}${confirmedAppt.professional_name ? `\n👨‍🔧 ${confirmedAppt.professional_name}` : ""}\n📅 ${formatDateBR(confirmedAppt.appointment_date)} às ${confirmedAppt.appointment_time}\n🚗 Veículo: ${confirmedAppt.insurance_plan}\n👤 ${confirmedAppt.patient_name}`
+                      : `Olá ${companyName}! Acabei de agendar pelo site (#${confirmedAppt.id}):\n🩺 ${confirmedAppt.service_title}${confirmedAppt.professional_name ? `\n👨‍⚕️ ${confirmedAppt.professional_name}` : ""}\n📅 ${formatDateBR(confirmedAppt.appointment_date)} às ${confirmedAppt.appointment_time}\n👤 ${confirmedAppt.patient_name} (${confirmedAppt.insurance_plan})`
                   )}`}
                   target="_blank"
                   rel="noreferrer"
@@ -299,15 +326,25 @@ export default function BookingDrawer({
                 </div>
               )}
 
-              {/* Leitor de Pedido Médico / Guia do SUS por Foto (IA) */}
+              {/* Leitor de Foto com IA (Guia Médica na Clínica | Painel / Problema na Oficina) */}
               <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-xs font-extrabold text-blue-950 flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5 text-blue-600" /> Tem pedido médico ou guia do SUS?
+                      {isWorkshop ? (
+                        <>
+                          <Wrench className="w-3.5 h-3.5 text-blue-600" /> Acendeu luz no painel ou quer mostrar o problema?
+                        </>
+                      ) : (
+                        <>
+                          <FileText className="w-3.5 h-3.5 text-blue-600" /> Tem pedido médico ou guia do SUS?
+                        </>
+                      )}
                     </p>
                     <p className="text-[11px] text-blue-800/90 leading-snug mt-0.5">
-                      Não sabe o nome dos exames? Envie a foto da receita que nossa IA lê e anexa para a recepção!
+                      {isWorkshop
+                        ? "Envie uma foto do painel, peça ou vazamento que nossa IA identifica e já deixa anexada para o mecânico!"
+                        : "Não sabe o nome dos exames? Envie a foto da receita que nossa IA lê e anexa para a recepção!"}
                     </p>
                   </div>
                 </div>
@@ -320,12 +357,19 @@ export default function BookingDrawer({
                 >
                   {readingPhoto ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" /> Lendo pedido médico com IA...
+                      <Loader2 className="w-4 h-4 animate-spin" />{" "}
+                      {isWorkshop ? "Analisando foto com IA..." : "Lendo pedido médico com IA..."}
                     </>
                   ) : (
                     <>
                       <Camera className="w-4 h-4" />
-                      {examPhotoResult ? "Trocar foto do pedido médico" : "Tirar / Enviar Foto da Guia"}
+                      {examPhotoResult
+                        ? isWorkshop
+                          ? "Trocar foto do veículo/painel"
+                          : "Trocar foto do pedido médico"
+                        : isWorkshop
+                        ? "Tirar / Enviar Foto do Painel ou Problema"
+                        : "Tirar / Enviar Foto da Guia"}
                     </>
                   )}
                   <input
@@ -365,7 +409,8 @@ export default function BookingDrawer({
 
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5 flex items-center gap-1">
-                  <Stethoscope className="w-3.5 h-3.5" /> Consulta / Exame / Serviço *
+                  {isWorkshop ? <Wrench className="w-3.5 h-3.5" /> : <Stethoscope className="w-3.5 h-3.5" />}{" "}
+                  {isWorkshop ? "Serviço / Revisão *" : "Consulta / Exame / Serviço *"}
                 </label>
                 {serviceSelectOptions.length > 0 ? (
                   <select
@@ -374,7 +419,9 @@ export default function BookingDrawer({
                     onChange={(e) => setServiceTitle(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
                   >
-                    <option value="">Escolha a consulta ou exame...</option>
+                    <option value="">
+                      {isWorkshop ? "Escolha o serviço ou revisão..." : "Escolha a consulta ou exame..."}
+                    </option>
                     {serviceSelectOptions.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
@@ -386,7 +433,7 @@ export default function BookingDrawer({
                     required
                     value={serviceTitle}
                     onChange={(e) => setServiceTitle(e.target.value)}
-                    placeholder="Ex: Consulta Clínico Geral"
+                    placeholder={isWorkshop ? "Ex: Alinhamento + Balanceamento" : "Ex: Consulta Clínico Geral"}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
                   />
                 )}
@@ -395,14 +442,16 @@ export default function BookingDrawer({
               {activeTeam.length > 0 && (
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5 flex items-center gap-1">
-                    <User className="w-3.5 h-3.5" /> Profissional (opcional)
+                    <User className="w-3.5 h-3.5" /> {isWorkshop ? "Técnico / Setor (opcional)" : "Profissional (opcional)"}
                   </label>
                   <select
                     value={professionalName}
                     onChange={(e) => setProfessionalName(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
                   >
-                    <option value="">Qualquer profissional disponível</option>
+                    <option value="">
+                      {isWorkshop ? "Qualquer mecânico disponível" : "Qualquer profissional disponível"}
+                    </option>
                     {activeTeam.map((m, idx) => (
                       <option key={idx} value={m.name}>
                         {m.name} {m.specialty ? `— ${m.specialty}` : ""}
@@ -425,18 +474,31 @@ export default function BookingDrawer({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Particular / Convênio</label>
-                  <select
-                    value={insurancePlan}
-                    onChange={(e) => setInsurancePlan(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
-                  >
-                    {planOptions.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">
+                    {isWorkshop ? "Veículo (Modelo / Ano) *" : "Particular / Convênio"}
+                  </label>
+                  {isWorkshop ? (
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex: Hilux 2021 • ABC-1D23"
+                      value={insurancePlan}
+                      onChange={(e) => setInsurancePlan(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
+                    />
+                  ) : (
+                    <select
+                      value={insurancePlan}
+                      onChange={(e) => setInsurancePlan(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+                    >
+                      {planOptions.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               </div>
 
@@ -483,7 +545,7 @@ export default function BookingDrawer({
                 <input
                   type="text"
                   required
-                  placeholder="Nome completo do paciente *"
+                  placeholder={isWorkshop ? "Seu nome completo *" : "Nome completo do paciente *"}
                   value={patientName}
                   onChange={(e) => setPatientName(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
@@ -499,13 +561,19 @@ export default function BookingDrawer({
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
                   />
                   <p className="text-[11px] text-slate-500 mt-1">
-                    📲 Usado pela recepção para confirmar seu horário e enviar lembrete no WhatsApp.
+                    {isWorkshop
+                      ? "📲 Usado pela oficina para confirmar o horário e avisar quando seu veículo estiver pronto!"
+                      : "📲 Usado pela recepção para confirmar seu horário e enviar lembrete no WhatsApp."}
                   </p>
                 </div>
                 <textarea
                   rows={2}
                   maxLength={250}
-                  placeholder="Observações (opcional — ex: 1ª consulta, retorno, nome da empresa p/ ASO...)"
+                  placeholder={
+                    isWorkshop
+                      ? "Sintoma / KM / Observações (opcional — ex: barulho na roda dianteira, revisão 50.000 km...)"
+                      : "Observações (opcional — ex: 1ª consulta, retorno, nome da empresa p/ ASO...)"
+                  }
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm outline-none resize-none"

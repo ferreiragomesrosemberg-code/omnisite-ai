@@ -424,7 +424,7 @@ export default function Admin() {
               {auth.role === "admin" ? "Empresas" : "Minha Empresa"}
             </button>
 
-            {(auth.role === "admin" || form.business_type !== "clinic") && (
+            {(auth.role === "admin" || (form.business_type !== "clinic" && form.business_type !== "workshop")) && (
               <button
                 onClick={() => selectTab("orders")}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
@@ -435,14 +435,15 @@ export default function Admin() {
               </button>
             )}
 
-            {(auth.role === "admin" || form.business_type === "clinic") && (
+            {(auth.role === "admin" || form.business_type === "clinic" || form.business_type === "workshop") && (
               <button
                 onClick={() => selectTab("appointments")}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                   activeTab === "appointments" ? "bg-cyan-600 text-white" : "text-slate-300 hover:bg-slate-800"
                 }`}
               >
-                <CalendarDays className="w-4 h-4" /> Agenda / Consultas
+                <CalendarDays className="w-4 h-4" />{" "}
+                {form.business_type === "workshop" ? "Agenda / OS" : "Agenda / Consultas"}
               </button>
             )}
 
@@ -714,8 +715,8 @@ export default function Admin() {
           </div>
         )}
 
-        {/* Mantém Pedidos ao Vivo sempre montado em segundo plano para Som e Auto-Imprimir (apenas quando não é dono de clínica) */}
-        {(auth.role === "admin" || form.business_type !== "clinic") && (
+        {/* Mantém Pedidos ao Vivo sempre montado em segundo plano para Som e Auto-Imprimir (apenas quando não é dono de clínica ou oficina) */}
+        {(auth.role === "admin" || (form.business_type !== "clinic" && form.business_type !== "workshop")) && (
           <div className={activeTab === "orders" ? "" : "hidden"}>
             <OrdersTab
               companies={companies}

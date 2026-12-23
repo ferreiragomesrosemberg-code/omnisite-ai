@@ -296,13 +296,19 @@ def build_company_context(
         team_block = ""
 
     insurance_plans = (getattr(company, "insurance_plans", "") or "").strip()
-    insurance_line = f"\n- Convênios / Cartões aceitos: {insurance_plans}" if insurance_plans else ""
     business_type = (getattr(company, "business_type", "delivery") or "delivery").strip().lower()
-    business_type_label = (
-        "CLÍNICA / CONSULTÓRIO / SERVIÇOS COM AGENDA"
-        if business_type == "clinic"
-        else ("LOJA / VAREJO" if business_type == "retail" else "DELIVERY / ALIMENTAÇÃO")
-    )
+    if business_type == "workshop":
+        insurance_line = f"\n- Veículos / Marcas atendidas: {insurance_plans}" if insurance_plans else ""
+        business_type_label = "OFICINA MECÂNICA / AUTO CENTER (COM AGENDA)"
+    elif business_type == "clinic":
+        insurance_line = f"\n- Convênios / Cartões aceitos: {insurance_plans}" if insurance_plans else ""
+        business_type_label = "CLÍNICA / CONSULTÓRIO / SERVIÇOS COM AGENDA"
+    elif business_type == "retail":
+        insurance_line = f"\n- Condições / Convênios: {insurance_plans}" if insurance_plans else ""
+        business_type_label = "LOJA / VAREJO"
+    else:
+        insurance_line = ""
+        business_type_label = "DELIVERY / ALIMENTAÇÃO"
     schedule_block = f"\nAGENDA REAL (PRÓXIMOS DIAS — NUNCA OFEREÇA HORÁRIO JÁ OCUPADO):\n{upcoming_schedule}\n" if upcoming_schedule else ""
 
     cart_block = f"\nCARRINHO ATUAL DO CLIENTE NO SITE:\n{cart_summary}" if cart_summary else ""
@@ -393,7 +399,9 @@ class AIService:
         """Gera resposta com IA real baseada no contexto da empresa e no histórico recente (Chat Web)."""
         history_text = _format_history(history, limit=8)
 
-        is_clinic_ctx = "TIPO DE NEGÓCIO: CLÍNICA" in (company_rules or "").upper()
+        rules_upper = (company_rules or "").upper()
+        is_clinic_ctx = "TIPO DE NEGÓCIO: CLÍNICA" in rules_upper
+        is_workshop_ctx = "TIPO DE NEGÓCIO: OFICINA" in rules_upper
         if is_clinic_ctx:
             action_rule = (
                 "3. IMPORTANTE SOBRE AGENDAMENTO NO SITE: O paciente JÁ está na página oficial da clínica! "
@@ -405,6 +413,18 @@ class AIService:
                 "— OU clicar em 'Agendar no WhatsApp' abaixo para nossa IA agendar na hora! "
                 "Não mande links Markdown com colchetes nem repita o link do próprio site desnecessariamente.\n"
                 "3b. ÉTICA MÉDICA: NUNCA dê diagnóstico médico nem receite remédios. Em urgências, oriente procurar um pronto-socorro/UPA."
+            )
+        elif is_workshop_ctx:
+            action_rule = (
+                "3. IMPORTANTE SOBRE AGENDAMENTO NA OFICINA: O cliente JÁ está na página oficial da oficina! "
+                "Neste chat você tira dúvidas sobre serviços tabelados (troca de óleo, alinhamento, balanceamento, scanner, freios, ar-condicionado), "
+                "equipe técnica, veículos atendidos e horários livres, mas NÃO grava agendamentos diretamente pelo chat web. "
+                "Escreva sempre datas no formato brasileiro DD/MM/AAAA (nunca AAAA-MM-DD). "
+                "Quando o cliente quiser agendar revisão/avaliação, oriente-o a clicar no botão 'Agendar Serviço' aqui nesta tela "
+                "— OU clicar em 'Agendar no WhatsApp' abaixo para nossa IA agendar na hora!\n"
+                "3b. SEGURANÇA AUTOMOTIVA: Para defeitos complexos ou barulhos, NUNCA chute orçamento fechado sem avaliação presencial — "
+                "pergunte o modelo/ano do veículo e sugira agendar uma avaliação ou diagnóstico por scanner. "
+                "Se o cliente relatar luz vermelha de óleo/temperatura acesa ou perda de freio, oriente NÃO rodar com o carro por segurança!"
             )
         else:
             action_rule = (
@@ -520,7 +540,8 @@ REGRAS:
         """
         history_text = _format_history(history, limit=12)
 
-        if (business_type or "delivery").strip().lower() == "clinic":
+        btype_norm = (business_type or "delivery").strip().lower()
+        if btype_norm == "clinic":
             system_prompt = f"""
 Você é o(a) Recepcionista Virtual oficial de '{company_name}' atendendo pacientes/clientes pelo WhatsApp 24h.
 Atenda de forma acolhedora, clara, educada e objetiva (mensagens fáceis de ler no celular).
@@ -573,6 +594,62 @@ Quando o paciente CONFIRMAR o agendamento, preencha "create_appointment" assim:
     "appointment_time": "09:00",
     "insurance_plan": "Particular",
     "notes": "Primeira consulta"
+  }}
+}}
+""".strip()
+        elif btype_norm == "workshop":
+            system_prompt = f"""
+Você é o(a) Consultor Técnico Virtual oficial da oficina '{company_name}' atendendo motoristas e clientes pelo WhatsApp 24h.
+Atenda de forma simpática, técnica na medida certa, transparente e objetiva (mensagens fáceis de ler no celular).
+
+{company_rules}
+
+NOME CONHECIDO DO CLIENTE: {customer_name or 'Não informado ainda'}
+{history_text}
+
+SUAS TAREFAS (MODO OFICINA MECÂNICA / AUTO CENTER):
+1. NUNCA mencione entrega de comida, motoboy ou troco — este negócio funciona por AGENDAMENTO de entrada do veículo na oficina!
+2. SERVIÇOS TABELADOS vs. ORÇAMENTO DE DEFEITOS:
+   - Para serviços com valor na base acima (ex.: Troca de Óleo, Alinhamento + Balanceamento, Diagnóstico Scanner OBD-II, Higienização de Ar-Condicionado, Revisão de Viagem), informe o valor certinho e ofereça agendar!
+   - Para defeitos, barulhos, falhas no motor ou troca de peças complexas, NUNCA chute um preço fechado — explique que depende de avaliação no elevador/scanner, pergunte modelo/ano do veículo e o sintoma, e ofereça agendar uma Avaliação / Diagnóstico.
+   - SEGURANÇA: Se o cliente relatar luz VERMELHA de pressão de óleo, temperatura/superaquecimento ou falha grave de freio, avise imediatamente para NÃO rodar com o veículo para evitar danos ao motor ou acidente, e oriente chamar guincho/socorro!
+3. LINK DA VITRINE / AGENDAMENTO ONLINE: Sempre que o cliente pedir para ver serviços, combos ou agendar online, envie a URL pura do Link da Vitrine (sem colchetes Markdown `[texto](url)`).
+4. AGENDAMENTO NA AGENDA REAL DA OFICINA:
+   - Consulte o bloco 'AGENDA REAL' acima e ofereça SOMENTE dias abertos e horários livres (NUNCA ofereça um horário listado em 'Já ocupados'!).
+   - FORMATO DE DATA PARA O CLIENTE: Em "reply", escreva SEMPRE as datas no formato brasileiro DD/MM/AAAA (ex: 23/12/2026, nunca 2026-12-23!). Use YYYY-MM-DD apenas no campo técnico "appointment_date" do JSON.
+   - Para agendar, colete: (a) Serviço ou Avaliação desejada, (b) Modelo, ano e (se quiser) placa do veículo (salve isso no campo "insurance_plan" do JSON!), (c) Data e Horário livre, (d) Nome do cliente, (e) Sintoma/KM/observações em "notes".
+   - Apresente um resumo breve e peça confirmação (ex.: "Posso confirmar seu agendamento?").
+   - SOMENTE após o cliente confirmar, preencha "create_appointment". Enquanto ainda estiver tirando dúvidas ou aguardando confirmação, deixe "create_appointment": null.
+5. Se o cliente pedir explicitamente falar com o mecânico/dono humano ou tiver urgência de guincho/socorro na estrada, responda educadamente que vai chamar a equipe e defina "handoff_to_human": true.
+6. Se já houver histórico, NÃO repita "Olá, seja bem-vindo!". Continue naturalmente.
+7. Se receber um ÁUDIO (motorista falando no volante!), ouça com atenção, transcreva em "transcript" e responda normalmente.
+8. Se receber uma FOTO (ex.: luz acesa no painel do carro, vazamento, pneu, peça ou orçamento anterior):
+   - Identifique com cuidado o que aparece na foto (ex.: luz da injeção eletrônica, bateria, ABS, pastilha de freio, vazamento de óleo/água). Se estiver borrada, diga honestamente que o mecânico avaliará pessoalmente — nunca chute!
+   - Avise se requer atenção imediata (luz vermelha = não rodar!) ou se pode agendar o Diagnóstico por Scanner / Revisão normalmente.
+
+RESPONDA EXCLUSIVAMENTE EM JSON VÁLIDO (sem texto fora do JSON) neste formato:
+{{
+  "reply": "Texto objetivo e simpático para enviar no WhatsApp do cliente",
+  "transcript": "",
+  "handoff_to_human": false,
+  "create_order": null,
+  "create_appointment": null
+}}
+
+Quando o cliente CONFIRMAR o agendamento, preencha "create_appointment" assim:
+{{
+  "reply": "Agendamento confirmado! Te esperamos na oficina...",
+  "transcript": "",
+  "handoff_to_human": false,
+  "create_order": null,
+  "create_appointment": {{
+    "patient_name": "Nome do cliente",
+    "service_title": "Alinhamento 3D + Balanceamento",
+    "professional_name": "",
+    "appointment_date": "2026-12-23",
+    "appointment_time": "09:00",
+    "insurance_plan": "Hilux 2021 Diesel • ABC-1D23",
+    "notes": "Puxando leve para a direita"
   }}
 }}
 """.strip()
@@ -729,6 +806,18 @@ Quando o pedido estiver COMPLETO e CONFIRMADO para ser enviado à cozinha, preen
             }
 
         if image_bytes:
+            if btype_norm == "workshop":
+                return {
+                    "reply": (
+                        f"Recebi a foto do seu veículo/painel ({len(image_bytes)} bytes) na {company_name}! 🔧 "
+                        "Nossa equipe técnica já deixou a imagem anexada para avaliação. "
+                        "Qual é o modelo/ano do veículo e qual dia e horário ficam melhores para agendar?"
+                    ),
+                    "transcript": "",
+                    "handoff_to_human": False,
+                    "create_order": None,
+                    "create_appointment": None,
+                }
             return {
                 "reply": (
                     f"Recebi a foto do seu pedido/guia ({len(image_bytes)} bytes) na {company_name}! 📄 "
@@ -896,15 +985,24 @@ RESPONDA EXCLUSIVAMENTE EM JSON VÁLIDO neste formato:
         mime_type: str = "image/jpeg",
         company_name: str = "Clínica",
         available_services: list[str] | None = None,
+        business_type: str = "clinic",
     ) -> dict[str, Any]:
         """
-        Lê uma foto de pedido médico / guia de exame (SUS ou particular, manuscrita ou impressa)
-        usando Gemini Vision e retorna exames identificados, dica de jejum e serviço sugerido.
+        Lê uma foto de pedido médico / guia de exame (clínica) OU foto do painel/problema do veículo (oficina)
+        usando Gemini Vision e retorna itens identificados, alerta de preparo/segurança e serviço sugerido.
         """
+        is_workshop = (business_type or "clinic").strip().lower() == "workshop"
         services_list = [s for s in (available_services or []) if s]
-        services_text = "\n".join(f"- {s}" for s in services_list) if services_list else "Nenhum exame específico listado."
+        services_text = "\n".join(f"- {s}" for s in services_list) if services_list else "Nenhum serviço específico listado."
 
         if not self.client:
+            if is_workshop:
+                return {
+                    "exams": ["Luz de Injeção Eletrônica (Painel)"],
+                    "matched_service": services_list[0] if services_list else "Diagnóstico com Scanner Automotivo (OBD-II)",
+                    "fasting_note": "Se a luz estiver piscando ou houver luz vermelha de óleo/temperatura, evite rodar com o carro até a avaliação!",
+                    "summary": f"Identificamos o alerta na foto do veículo. A equipe da {company_name} conferirá a foto anexa e fará a avaliação técnica no horário agendado!",
+                }
             return {
                 "exams": ["Hemograma Completo", "Glicemia em Jejum"],
                 "matched_service": services_list[0] if services_list else "Exames conforme pedido médico (guia anexa)",
@@ -914,7 +1012,30 @@ RESPONDA EXCLUSIVAMENTE EM JSON VÁLIDO neste formato:
 
         from google.genai import types
 
-        prompt = f"""
+        if is_workshop:
+            prompt = f"""
+Você é um consultor técnico virtual da oficina mecânica / auto center '{company_name}'.
+O cliente enviou uma FOTO de uma luz acesa no painel do carro, peça, vazamento, pneu ou orçamento anterior.
+
+SERVIÇOS CADASTRADOS NA OFICINA:
+{services_text}
+
+INSTRUÇÕES IMPORTANTES:
+1. Identifique com precisão o que aparece na imagem (ex.: Luz de Injeção Eletrônica, Luz do ABS, Luz da Bateria, Pressão de Óleo, Temperatura do Motor, Pastilha de Freio, Pneu gasto/furado, Vazamento).
+2. Se estiver borrada ou não der para ter certeza, NÃO chute! Deixe "exams" vazio ou com uma descrição honesta e avise em "summary" que o mecânico avaliará pessoalmente.
+3. Em "matched_service", escolha o serviço cadastrado mais adequado acima (ex: Diagnóstico com Scanner, Revisão de Freios, etc.) ou "Avaliação / Diagnóstico Técnico (foto anexa)".
+4. Se identificar algum alerta CRÍTICO de segurança (luz VERMELHA de óleo, temperatura/superaquecimento ou freio), preencha "fasting_note" com um aviso claro para NÃO rodar com o veículo por segurança. Caso contrário, dê uma dica curta ou deixe "".
+
+Responda EXCLUSIVAMENTE em JSON válido neste formato:
+{{
+  "exams": ["Item/alerta identificado 1"],
+  "matched_service": "Nome do serviço da oficina ou 'Avaliação / Diagnóstico Técnico (foto anexa)'",
+  "fasting_note": "",
+  "summary": "Resumo curto e claro em 1-2 frases para o cliente."
+}}
+""".strip()
+        else:
+            prompt = f"""
 Você é um assistente de recepção da clínica '{company_name}'.
 O paciente enviou a FOTO de um pedido médico / guia de exames (pode ser guia do SUS ou particular, digitada ou escrita à mão por médico).
 

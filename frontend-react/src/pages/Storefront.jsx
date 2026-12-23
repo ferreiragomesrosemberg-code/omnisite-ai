@@ -135,7 +135,8 @@ export default function Storefront() {
       ? Boolean(company.effective_is_open)
       : company.is_open !== false
     : true;
-  const isClinic = company?.business_type === "clinic";
+  const isWorkshop = company?.business_type === "workshop";
+  const isClinic = company?.business_type === "clinic" || isWorkshop;
   const activeTeamMembers = (company?.team_members || []).filter((m) => m && m.name && m.is_active !== false);
 
   function openBookingModal(serviceTitle = "", profName = "") {
@@ -924,7 +925,9 @@ export default function Storefront() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={
-                      isClinic
+                      isWorkshop
+                        ? "Buscar serviço, revisão, troca de óleo ou alinhamento..."
+                        : isClinic
                         ? "Buscar exame, especialidade ou consulta..."
                         : "Buscar no cardápio (ex: picanha, coca, combo)..."
                     }
@@ -1039,9 +1042,12 @@ export default function Storefront() {
               <section id="equipe" className="max-w-6xl mx-auto px-4 py-10">
                 <div className="text-center mb-7">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold mb-2">
-                    <Users className="w-3.5 h-3.5" /> Conheça quem cuida de você
+                    <Users className="w-3.5 h-3.5" />{" "}
+                    {isWorkshop ? "Conheça quem cuida do seu veículo" : "Conheça quem cuida de você"}
                   </div>
-                  <h2 className="text-2xl md:text-3xl font-bold text-slate-900">Nossa Equipe & Especialistas</h2>
+                  <h2 className="text-2xl md:text-3xl font-bold text-slate-900">
+                    {isWorkshop ? "Nossa Equipe Técnica" : "Nossa Equipe & Especialistas"}
+                  </h2>
                 </div>
 
                 <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-6">
@@ -1134,7 +1140,7 @@ export default function Storefront() {
                   className={`fixed bottom-4 left-3 sm:bottom-6 sm:left-6 z-50 max-w-[calc(100vw-5.75rem)] sm:max-w-none ${theme.bg} text-white px-4 py-3 sm:px-5 sm:py-3.5 rounded-full shadow-2xl flex items-center gap-2 font-bold text-xs sm:text-sm hover:scale-105 transition cursor-pointer`}
                 >
                   <CalendarDays className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-                  <span className="truncate">Agendar Horário</span>
+                  <span className="truncate">{isWorkshop ? "Agendar Serviço" : "Agendar Horário"}</span>
                 </button>
               )}
               <BookingDrawer
@@ -1143,6 +1149,7 @@ export default function Storefront() {
                 slug={company.slug}
                 companyName={company.name}
                 phone={company.phone}
+                businessType={company.business_type || "clinic"}
                 initialServiceTitle={bookingService}
                 initialProfessional={bookingProfessional}
                 services={company.services || []}

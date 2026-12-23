@@ -113,7 +113,7 @@ def _serialize_team_members(members) -> str:
 
 def _normalize_business_type(value: str) -> str:
     val = (value or "delivery").strip().lower()
-    return val if val in ("delivery", "retail", "clinic") else "delivery"
+    return val if val in ("delivery", "retail", "clinic", "workshop") else "delivery"
 
 
 def _normalize_layout_style(value: str) -> str:
