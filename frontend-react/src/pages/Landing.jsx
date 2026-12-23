@@ -23,6 +23,7 @@ import {
   TrendingUp,
   Tv,
   UtensilsCrossed,
+  Wrench,
   Zap,
 } from "lucide-react";
 
@@ -36,24 +37,24 @@ const SEGMENTS = [
   },
   {
     icon: Stethoscope,
-    badge: "Atendimento 24h",
+    badge: "Agenda + Guia IA",
     color: "bg-sky-500/15 text-sky-400 border-sky-500/30",
-    title: "Clínicas, Consultórios & Estética",
-    desc: "Site profissional + IA no WhatsApp tirando dúvidas de procedimentos, valores, convênios, horários e encaminhando agendamentos.",
+    title: "Clínicas, Consultórios & Laboratórios",
+    desc: "Site profissional, agenda por especialista, IA que lê foto de guia do SUS / pedido médico e Modo TV na sala de espera sem pen-drive!",
   },
   {
-    icon: Scissors,
-    badge: "Sem perder cliente",
-    color: "bg-violet-500/15 text-violet-400 border-violet-500/30",
-    title: "Barbearias, Salões & Serviços",
-    desc: "Atendimento automático enquanto você está com a mão ocupada — informa tabela de serviços, combos, endereço e horários.",
+    icon: Wrench,
+    badge: "Mãos livres no pátio",
+    color: "bg-orange-500/15 text-orange-400 border-orange-500/30",
+    title: "Oficinas Mecânicas & Auto Centers",
+    desc: "Agendamento de revisões e serviços, IA que analisa foto da luz do painel e aviso automático no WhatsApp quando o carro fica pronto!",
   },
   {
     icon: ShoppingBag,
-    badge: "Catálogo online",
+    badge: "Catálogo & Serviços",
     color: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-    title: "Pet Shops, Lojas & Comércio Geral",
-    desc: "Vitrine digital de produtos, distribuidoras, adegas e lojas locais vendendo pelo site e pelo WhatsApp com IA por texto e áudio.",
+    title: "Salões, Pet Shops, Lojas & Comércio",
+    desc: "Vitrine digital com 4 modelos de layout, Placa QR Code pronta pra imprimir e atendente IA 24h no WhatsApp por texto, áudio e foto.",
   },
 ];
 import { API_BASE_URL } from "../services/api";
@@ -96,14 +97,14 @@ const FEATURES = [
   {
     icon: Store,
     color: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30",
-    title: "Entrega Chave na Mão — Sem Dor de Cabeça",
-    desc: "Não tem tempo pra digitar 80 produtos? Envie fotos do seu cardápio que nossa tecnologia cadastra tudo e entregamos sua loja pronta para vender.",
+    title: "4 Modelos de Layout + Placa QR Code p/ Imprimir",
+    desc: "Troque o visual da página em 1 clique sem perder nenhum dado (Clássico, Capa Impacto, Editorial ou Rápido) e imprima sua Placa QR Code de balcão na hora.",
   },
   {
     icon: ShieldCheck,
     color: "bg-rose-500/15 text-rose-400 border-rose-500/30",
-    title: "Site Próprio com Proteção Anti-Trote",
-    desc: "Cardápio online bonito com botão de GPS, opção de Pix antecipado obrigatório no site, cupons de desconto e trava anti-trote por IP.",
+    title: "IA que Enxerga Fotos + Modo TV na Sala de Espera",
+    desc: "Lê foto de guia médica, pedido de exame ou luz acesa no painel do carro — e ainda transforma qualquer TV da recepção ou salão em painel digital atualizado em nuvem!",
   },
 ];
 
@@ -121,6 +122,7 @@ export default function Landing() {
   const [commissionRate, setCommissionRate] = useState(12);
   const [demoSlug, setDemoSlug] = useState("espetos e compainha");
   const [clinicDemoSlug, setClinicDemoSlug] = useState("");
+  const [workshopDemoSlug, setWorkshopDemoSlug] = useState("");
 
   const [leadForm, setLeadForm] = useState({
     name: "",
@@ -138,10 +140,15 @@ export default function Landing() {
       .then((r) => (r.ok ? r.json() : []))
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
-          const deliveryCo = list.find((c) => c.business_type !== "clinic") || list[0];
+          const deliveryCo =
+            list.find((c) => c.business_type === "delivery") ||
+            list.find((c) => c.business_type !== "clinic" && c.business_type !== "workshop") ||
+            list[0];
           const clinicCo = list.find((c) => c.business_type === "clinic");
+          const workshopCo = list.find((c) => c.business_type === "workshop");
           if (deliveryCo?.slug) setDemoSlug(deliveryCo.slug);
           if (clinicCo?.slug) setClinicDemoSlug(clinicCo.slug);
+          if (workshopCo?.slug) setWorkshopDemoSlug(workshopCo.slug);
         }
       })
       .catch(() => {});
@@ -193,6 +200,7 @@ export default function Landing() {
 
   const demoPath = `/loja/${encodeURIComponent(demoSlug)}`;
   const clinicDemoPath = clinicDemoSlug ? `/loja/${encodeURIComponent(clinicDemoSlug)}` : "";
+  const workshopDemoPath = workshopDemoSlug ? `/loja/${encodeURIComponent(workshopDemoSlug)}` : "";
   const clinicTvPath = clinicDemoSlug ? `/tv/${encodeURIComponent(clinicDemoSlug)}` : "";
 
   return (
@@ -301,6 +309,15 @@ export default function Landing() {
                   className="px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-cyan-500/50 text-white font-bold text-sm sm:text-base transition flex items-center gap-2"
                 >
                   <Stethoscope className="w-4 h-4 text-cyan-400" /> Clínica Modelo
+                </Link>
+              )}
+              {workshopDemoPath && (
+                <Link
+                  to={workshopDemoPath}
+                  target="_blank"
+                  className="px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-amber-500/50 text-white font-bold text-sm sm:text-base transition flex items-center gap-2"
+                >
+                  <Wrench className="w-4 h-4 text-amber-400" /> Oficina Modelo
                 </Link>
               )}
             </div>
@@ -722,6 +739,7 @@ export default function Landing() {
                   <option value="Bares, Espetarias & Restaurantes">Bares, Espetarias & Restaurantes</option>
                   <option value="Pizzaria / Hamburgueria / Delivery">Pizzaria / Hamburgueria / Delivery</option>
                   <option value="Clínica / Consultório / Estética">Clínica / Consultório / Estética</option>
+                  <option value="Oficina Mecânica / Auto Center">Oficina Mecânica / Auto Center</option>
                   <option value="Barbearia / Salão de Beleza">Barbearia / Salão de Beleza</option>
                   <option value="Pet Shop / Loja / Comércio Local">Pet Shop / Loja / Comércio Local</option>
                   <option value="Distribuidora / Bebidas / Conveniência">Distribuidora / Bebidas / Conveniência</option>
@@ -823,6 +841,13 @@ export default function Landing() {
                   <li>
                     <Link to={clinicDemoPath} target="_blank" className="hover:text-cyan-400 transition">
                       Ver Clínica Modelo ao Vivo
+                    </Link>
+                  </li>
+                )}
+                {workshopDemoPath && (
+                  <li>
+                    <Link to={workshopDemoPath} target="_blank" className="hover:text-amber-400 transition">
+                      Ver Oficina Modelo ao Vivo
                     </Link>
                   </li>
                 )}

@@ -690,7 +690,7 @@ export default function CompanyForm({
           <div className="md:col-span-2 p-4 rounded-xl bg-cyan-50/60 border border-cyan-200 grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold uppercase text-cyan-900 mb-1.5">
-                ⏱️ Duração por Horário
+                ⏱️ Tempo por Atendimento (Intervalo da Agenda)
               </label>
               <select
                 value={form.booking_slot_minutes || (isWorkshop ? 60 : 30)}
