@@ -2023,5 +2023,24 @@ async def test_ayla_builder_updates_company_and_enforces_tenant_auth():
             )
             assert open_res.status_code == 200
             assert open_res.json()["company"]["is_open"] is True
+
+            # 4. Comando "acabou a picanha" (pausa sem apagar!) e "ativa a picanha" (reativa!)
+            pause_item = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"message": "Ayla, acabou a picanha!"},
+            )
+            assert pause_item.status_code == 200
+            picanha_off = next(s for s in pause_item.json()["company"]["services"] if "Picanha" in s["title"])
+            assert picanha_off["is_available"] is False
+
+            reactivate_item = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"message": "Ayla, ativa a picanha de novo!"},
+            )
+            assert reactivate_item.status_code == 200
+            picanha_on = next(s for s in reactivate_item.json()["company"]["services"] if "Picanha" in s["title"])
+            assert picanha_on["is_available"] is True
     finally:
         ai_service.client = original_client

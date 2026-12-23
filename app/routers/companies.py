@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import json
+import unicodedata
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
 from pydantic import BaseModel
@@ -789,6 +790,33 @@ async def ai_build_company(
         if added_count > 0:
             action_word = "substituídos" if ai_out.get("replace_services") else "adicionados/atualizados"
             applied_changes.append(f"{added_count} item(ns)/serviço(s) {action_word}")
+
+    # 3b. Pausar / Reativar itens específicos sem apagar foto ou preço ("acabou a picanha" / "ativa a picanha")
+    toggle_services = [
+        t for t in (ai_out.get("toggle_services") or [])
+        if isinstance(t, dict) and str(t.get("query") or t.get("title") or "").strip()
+    ]
+    if toggle_services and company.services:
+        def _norm(txt: str) -> str:
+            return "".join(
+                ch for ch in unicodedata.normalize("NFD", str(txt or "").lower())
+                if unicodedata.category(ch) != "Mn"
+            ).strip()
+
+        for tog in toggle_services[:15]:
+            q_raw = str(tog.get("query") or tog.get("title") or "").strip()
+            q_norm = _norm(q_raw)
+            if not q_norm:
+                continue
+            target_avail = bool(tog.get("is_available", False))
+            matched_titles = []
+            for srv in company.services:
+                if q_norm in _norm(srv.title):
+                    srv.is_available = target_avail
+                    matched_titles.append(srv.title)
+            if matched_titles:
+                status_icon = "🟢 Reativado" if target_avail else "⏸️ Pausado (esgotado)"
+                applied_changes.append(f"{status_icon}: {', '.join(matched_titles)}")
 
     # 4. Promoções / Combos
     add_promos = [

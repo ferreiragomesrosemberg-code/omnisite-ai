@@ -1126,6 +1126,25 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
                 updates["is_open"] = False
             elif any(k in low for k in ("abre a loja", "abrir a loja", "abrir loja", "abre loja", "abrir a clínica", "abrir a clinica", "abrir a oficina", "reabre")):
                 updates["is_open"] = True
+
+            toggle_services: list[dict] = []
+            def _clean_item_query(raw: str) -> str:
+                q = raw.strip(" .,!?")
+                q = re.sub(r"\s+(?:de novo|novamente|agora|hoje|por favor)$", "", q, flags=re.IGNORECASE).strip()
+                return q
+
+            m_off = re.search(
+                r"(?:acabou|pausa(?:r)?|desativa(?:r)?|cancela(?:r)?|esgotou|tira(?:r)?)\s+(?:a|o|as|os|de)?\s*([A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9 \-]{1,35})",
+                low,
+            )
+            if m_off and not any(w in m_off.group(1) for w in ("loja", "clinica", "clínica", "oficina")):
+                toggle_services.append({"query": _clean_item_query(m_off.group(1)), "is_available": False})
+            m_on = re.search(
+                r"(?:ativa(?:r)?|reativa(?:r)?|voltou|chegou|libera(?:r)?)\s+(?:a|o|as|os|de)?\s*([A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9 \-]{1,35})",
+                low,
+            )
+            if m_on and not any(w in m_on.group(1) for w in ("loja", "clinica", "clínica", "oficina", "pix")):
+                toggle_services.append({"query": _clean_item_query(m_on.group(1)), "is_available": True})
             for word, color in [
                 ("verde", "emerald"),
                 ("esmeralda", "emerald"),
@@ -1169,6 +1188,7 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
                 "reply": "Prontinho! Já apliquei suas alterações e deixei tudo salvo para você testar no seu site!",
                 "updates": updates,
                 "add_services": add_services,
+                "toggle_services": toggle_services,
                 "replace_services": False,
                 "add_promotions": [],
                 "add_coupons": [],
@@ -1205,6 +1225,7 @@ REGRAS IMPORTANTES:
    DICA: Se o dono pedir para ABRIR ou FECHAR a loja/clínica/oficina agora, defina "is_open": true ou false em "updates" (e preencha "closed_message" se ele deu um motivo)!
 5. NUNCA inclua campos proibidos ("slug", "business_type", "ai_avatar_name", "ai_avatar_url", "ai_avatar_video_url", "subscription_status").
 6. Por padrão, "replace_services" deve ser false (para ADICIONAR itens em "add_services" sem apagar o que o dono já cadastrou!). Só use "replace_services": true se o dono pedir explicitamente para "substituir todo o cardápio/serviços" ou "limpar tudo e recriar".
+6b. PAUSAR / REATIVAR ITENS ESGOTADOS ("toggle_services"): Se o dono disser "acabou a picanha", "pausa/cancela/esgotou o item X", ou "chegou/ativa/reativa o item X", NÃO apague o item! Use "toggle_services": [{{"query": "picanha", "is_available": false}}] (ou true para reativar), usando o nome do item existente em "existing_services" (ou a palavra-chave dele)!
 7. Escreva "reply" em português brasileiro simpático, curto (2 a 4 frases) e claro, listando o que você já salvou e convidando o dono a testar o site ao vivo!
 
 Responda EXCLUSIVAMENTE em JSON válido neste formato:
@@ -1213,6 +1234,9 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
   "updates": {{}},
   "add_services": [
     {{"title": "Nome do item/serviço", "category": "Categoria", "price": "R$ 35,00", "description": "Descrição curta"}}
+  ],
+  "toggle_services": [
+    {{"query": "Nome ou palavra-chave do item", "is_available": false}}
   ],
   "replace_services": false,
   "add_promotions": [
@@ -1241,6 +1265,7 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
                             "reply": str(parsed.get("reply") or "Alterações aplicadas com sucesso!").strip(),
                             "updates": parsed.get("updates") if isinstance(parsed.get("updates"), dict) else {},
                             "add_services": parsed.get("add_services") if isinstance(parsed.get("add_services"), list) else [],
+                            "toggle_services": parsed.get("toggle_services") if isinstance(parsed.get("toggle_services"), list) else [],
                             "replace_services": bool(parsed.get("replace_services", False)),
                             "add_promotions": parsed.get("add_promotions") if isinstance(parsed.get("add_promotions"), list) else [],
                             "add_coupons": parsed.get("add_coupons") if isinstance(parsed.get("add_coupons"), list) else [],
@@ -1254,6 +1279,7 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
             "reply": "Tive uma instabilidade rapidinha ao processar seu pedido. Pode tentar enviar novamente em alguns segundos?",
             "updates": {},
             "add_services": [],
+            "toggle_services": [],
             "replace_services": False,
             "add_promotions": [],
             "add_coupons": [],
