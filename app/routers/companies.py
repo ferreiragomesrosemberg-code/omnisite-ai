@@ -778,7 +778,7 @@ async def ai_build_company(
                 "price": s.price,
                 "is_available": s.is_available,
             }
-            for s in (company.services or [])[:30]
+            for s in (company.services or [])[:120]
         ],
         "existing_promotions": [
             {"title": p.get("title", ""), "price": p.get("price", "")}
