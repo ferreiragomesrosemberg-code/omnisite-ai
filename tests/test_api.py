@@ -1910,3 +1910,16 @@ async def test_customers_crm_privacy_and_deduplication():
         assert fernanda["interactions_count"] == 2
         assert fernanda["total_spent"] == 80.0
         assert "Centro" in fernanda["extra_info"]
+
+
+@pytest.mark.asyncio
+async def test_dynamic_company_pwa_manifest():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        res = await client.get("/api/companies/loja-a/manifest.webmanifest")
+        assert res.status_code == 200
+        assert "application/manifest+json" in res.headers["content-type"]
+        data = res.json()
+        assert data["display"] == "standalone"
+        assert data["start_url"] == "/loja/loja-a"
+        assert len(data["icons"]) >= 2

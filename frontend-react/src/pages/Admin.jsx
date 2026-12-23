@@ -13,6 +13,7 @@ import CustomersTab from "../components/admin/CustomersTab";
 import LeadsTab from "../components/admin/LeadsTab";
 import ProposalGeneratorTab from "../components/admin/ProposalGeneratorTab";
 import QRCodePlaqueModal from "../components/admin/QRCodePlaqueModal";
+import InstallAppButton from "../components/InstallAppButton";
 
 const DEFAULT_AUTO_SCHEDULE = {
   mon: { enabled: false, open: "18:00", close: "22:40" },
@@ -522,6 +523,7 @@ export default function Admin() {
             >
               <ExternalLink className="w-4 h-4" /> Ver Site Público
             </Link>
+            <InstallAppButton appName="Painel CiberCosmos IA" variant="sidebar" />
             {(auth.companySlug || editingSlug) && (
               <>
                 <Link

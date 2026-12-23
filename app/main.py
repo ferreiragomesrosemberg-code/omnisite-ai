@@ -96,6 +96,18 @@ if os.path.isdir(DIST_DIR):
             candidate = os.path.abspath(os.path.join(DIST_DIR, full_path))
             dist_root = os.path.abspath(DIST_DIR)
             if candidate.startswith(dist_root + os.sep) and os.path.isfile(candidate):
+                if full_path == "sw.js":
+                    return FileResponse(
+                        candidate,
+                        media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache"},
+                    )
+                if full_path.endswith(".webmanifest"):
+                    return FileResponse(
+                        candidate,
+                        media_type="application/manifest+json",
+                        headers={"Cache-Control": "no-cache"},
+                    )
                 return FileResponse(candidate)
         return FileResponse(os.path.join(DIST_DIR, "index.html"))
 else:

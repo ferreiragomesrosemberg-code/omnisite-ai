@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { Clock, Phone, MapPin, Store, Settings, Navigation, Info, Flame, Plus, Minus, ShoppingCart, Moon, Sun, CalendarDays, Users, ShieldCheck, Search, X } from "lucide-react";
-import { fetchCompanies, fetchCompanyBySlug } from "../services/api";
+import { API_BASE_URL, fetchCompanies, fetchCompanyBySlug } from "../services/api";
 import ServiceCard from "../components/ServiceCard";
 import ChatWidget from "../components/ChatWidget";
 import BookingDrawer from "../components/BookingDrawer";
+import InstallAppButton from "../components/InstallAppButton";
 import CartDrawer, { parsePrice, formatBRL, formatDisplayPrice } from "../components/CartDrawer";
 
 const COLOR_MAP = {
@@ -99,8 +100,24 @@ export default function Storefront() {
         setSearchQuery("");
         setDarkOverride(null);
         document.title = `${data.name} - Site Oficial`;
+        const manifestEl = document.getElementById("pwa-manifest-link");
+        if (manifestEl && data.slug) {
+          manifestEl.setAttribute(
+            "href",
+            `${API_BASE_URL}/companies/${encodeURIComponent(data.slug)}/manifest.webmanifest`
+          );
+        }
+        const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+        if (appleTitle && data.name) {
+          appleTitle.setAttribute("content", data.name);
+        }
       })
       .catch((err) => setError(err.message));
+
+    return () => {
+      const manifestEl = document.getElementById("pwa-manifest-link");
+      if (manifestEl) manifestEl.setAttribute("href", "/manifest.webmanifest");
+    };
   }, [activeSlug]);
 
   function handleUpdateQty(service, newQty) {
@@ -281,6 +298,10 @@ export default function Storefront() {
                 <span className="hidden sm:inline">Instagram</span>
               </a>
             )}
+            <InstallAppButton
+              appName={company?.name || "App"}
+              className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200"
+            />
             <button
               type="button"
               onClick={() => setDarkOverride(!isDarkMode)}

@@ -61,6 +61,7 @@ const SEGMENTS = [
 import { API_BASE_URL } from "../services/api";
 import SalesChatWidget from "../components/SalesChatWidget";
 import WelcomeSplashModal from "../components/WelcomeSplashModal";
+import InstallAppButton from "../components/InstallAppButton";
 
 const MONTHLY_PRICE = 100;
 
@@ -263,6 +264,10 @@ export default function Landing() {
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <InstallAppButton
+              appName="CiberCosmos IA"
+              className="border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300"
+            />
             <Link
               to="/admin"
               className="px-2.5 sm:px-3.5 py-2 rounded-xl border border-slate-700 hover:border-slate-500 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition whitespace-nowrap"

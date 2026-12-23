@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import json
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from urllib.parse import quote
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import List
@@ -523,4 +524,60 @@ async def validate_coupon(
         value=val,
         discount_amount=discount,
         message=f"Cupom {code} aplicado ({desc_label})!",
+    )
+
+
+_PWA_COLOR_MAP = {
+    "blue": "#2563eb",
+    "emerald": "#059669",
+    "amber": "#d97706",
+    "rose": "#e11d48",
+    "purple": "#9333ea",
+    "slate": "#0f172a",
+}
+
+
+@router.get("/{slug}/manifest.webmanifest", include_in_schema=False)
+async def get_company_pwa_manifest(slug: str, db: AsyncSession = Depends(get_db)):
+    """Manifesto PWA dinâmico para instalar cada loja/clínica/oficina como App próprio no celular!"""
+    result = await db.execute(select(Company).where(Company.slug == slug))
+    company = result.scalar_one_or_none()
+    if not company:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
+
+    raw_color = (company.primary_color or "emerald").strip()
+    theme_color = raw_color if raw_color.startswith("#") else _PWA_COLOR_MAP.get(raw_color, "#059669")
+    bg_color = "#020617" if (company.theme_mode or "light") == "dark" else "#ffffff"
+    short_name = (company.name or "Loja")[:24].strip()
+
+    manifest = {
+        "name": f"{company.name} — App Oficial",
+        "short_name": short_name,
+        "description": (company.tagline or f"Acesse {company.name} direto do seu celular!").strip(),
+        "start_url": f"/loja/{quote(company.slug, safe='')}",
+        "scope": "/",
+        "display": "standalone",
+        "orientation": "portrait-primary",
+        "background_color": bg_color,
+        "theme_color": theme_color,
+        "lang": "pt-BR",
+        "icons": [
+            {
+                "src": "/icons/icon-192.png",
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+            {
+                "src": "/icons/icon-512.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+        ],
+    }
+    return Response(
+        content=json.dumps(manifest, ensure_ascii=False),
+        media_type="application/manifest+json",
+        headers={"Cache-Control": "no-cache"},
     )
