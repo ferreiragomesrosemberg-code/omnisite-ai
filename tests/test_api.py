@@ -2006,5 +2006,22 @@ async def test_ayla_builder_updates_company_and_enforces_tenant_auth():
             titles = [s["title"] for s in body["company"]["services"]]
             assert any("Picanha" in t for t in titles)
             assert any("Suco Natural" in t for t in titles)
+
+            # 3. Comando de voz/texto: "Ayla, fecha a loja agora" e depois "Ayla, abre a loja"
+            close_res = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"message": "Ayla, fecha a loja agora!"},
+            )
+            assert close_res.status_code == 200
+            assert close_res.json()["company"]["is_open"] is False
+
+            open_res = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"message": "Ayla, abre a loja!"},
+            )
+            assert open_res.status_code == 200
+            assert open_res.json()["company"]["is_open"] is True
     finally:
         ai_service.client = original_client

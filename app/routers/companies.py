@@ -680,6 +680,7 @@ async def ai_build_company(
         "delivery_time_default": ("Tempo de entrega", 60),
         "insurance_plans": ("Convênios / Veículos atendidos", 500),
         "ai_prompt_context": ("Instruções da IA", 2000),
+        "closed_message": ("Aviso de loja fechada", 250),
     }
     for field_key, (label, max_len) in text_fields.items():
         if field_key in updates and updates[field_key] is not None:
@@ -687,6 +688,25 @@ async def ai_build_company(
             if val and getattr(company, field_key, "") != val:
                 setattr(company, field_key, val)
                 applied_changes.append(f"{label} atualizado")
+
+    # 1b. Comandos operacionais rápidos (Abrir/Fechar loja agora, Pix antecipado)
+    if "is_open" in updates and isinstance(updates["is_open"], bool):
+        company.is_open = updates["is_open"]
+        # Desativa temporariamente o horário automático para o comando manual "abre/fecha agora" valer imediatamente!
+        company.auto_hours_enabled = False
+        applied_changes.append(
+            "🟢 Loja ABERTA agora (aceitando pedidos/atendimentos)"
+            if updates["is_open"]
+            else "🔴 Loja FECHADA agora"
+        )
+
+    if "require_prepaid_pix_web" in updates and isinstance(updates["require_prepaid_pix_web"], bool):
+        company.require_prepaid_pix_web = updates["require_prepaid_pix_web"]
+        applied_changes.append(
+            "Pix antecipado ativado no site"
+            if updates["require_prepaid_pix_web"]
+            else "Pix antecipado desativado no site"
+        )
 
     # 2. Campos visuais validados
     if "primary_color" in updates and updates["primary_color"]:

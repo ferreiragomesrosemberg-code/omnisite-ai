@@ -1122,6 +1122,10 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
                 updates["theme_mode"] = "dark"
             elif "claro" in low or "light" in low:
                 updates["theme_mode"] = "light"
+            if any(k in low for k in ("fecha a loja", "fechar a loja", "fechar loja", "fecha loja", "fechar a clínica", "fechar a clinica", "fechar a oficina")):
+                updates["is_open"] = False
+            elif any(k in low for k in ("abre a loja", "abrir a loja", "abrir loja", "abre loja", "abrir a clínica", "abrir a clinica", "abrir a oficina", "reabre")):
+                updates["is_open"] = True
             for word, color in [
                 ("verde", "emerald"),
                 ("esmeralda", "emerald"),
@@ -1197,7 +1201,8 @@ REGRAS IMPORTANTES:
    - "font_family": "sans" | "serif" | "mono"
    - "delivery_fee_mode": "none" | "fixed" | "neighborhood"
 4. Outros campos permitidos em "updates":
-   "name", "tagline", "section_title", "menu_note", "tv_ticker_text", "phone", "email", "address", "hours", "instagram_url", "pix_key", "delivery_fee_fixed", "delivery_time_default", "insurance_plans", "booking_slot_minutes", "ai_prompt_context".
+   "name", "tagline", "section_title", "menu_note", "tv_ticker_text", "phone", "email", "address", "hours", "instagram_url", "pix_key", "delivery_fee_fixed", "delivery_time_default", "insurance_plans", "booking_slot_minutes", "ai_prompt_context", "is_open" (true ou false — para abrir/fechar a loja na hora!), "closed_message" (aviso quando fechada, ex: "Fechamos hoje por causa da chuva, voltamos amanhã às 18h"), "require_prepaid_pix_web" (true ou false).
+   DICA: Se o dono pedir para ABRIR ou FECHAR a loja/clínica/oficina agora, defina "is_open": true ou false em "updates" (e preencha "closed_message" se ele deu um motivo)!
 5. NUNCA inclua campos proibidos ("slug", "business_type", "ai_avatar_name", "ai_avatar_url", "ai_avatar_video_url", "subscription_status").
 6. Por padrão, "replace_services" deve ser false (para ADICIONAR itens em "add_services" sem apagar o que o dono já cadastrou!). Só use "replace_services": true se o dono pedir explicitamente para "substituir todo o cardápio/serviços" ou "limpar tudo e recriar".
 7. Escreva "reply" em português brasileiro simpático, curto (2 a 4 frases) e claro, listando o que você já salvou e convidando o dono a testar o site ao vivo!
