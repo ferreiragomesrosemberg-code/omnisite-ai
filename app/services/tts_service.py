@@ -14,6 +14,8 @@ def _apply_ptbr_pronunciation(text: str) -> str:
     t = text
     # Remove emojis para evitar pausas estranhas na síntese
     t = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf]", " ", t)
+    # Marca oficial em português (evita pronúncia inglesa "Çáiber")
+    t = re.sub(r"\bCiber\s*Cosmos\b", "Cíber Cósmos", t, flags=re.IGNORECASE)
     # Abreviações de cardápio
     t = re.sub(r"\bEspetos\s*&\s*[Cc]ia\b", "Espêtos e Companhia", t, flags=re.IGNORECASE)
     t = re.sub(r"\bespetos\b", "espêtos", t, flags=re.IGNORECASE)

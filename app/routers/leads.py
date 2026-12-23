@@ -37,6 +37,8 @@ RECURSOS REAIS INCLUÍDOS:
 4. Vendedora Inteligente: destaca os itens mais vendidos, promoções/combos da semana, cupons de desconto, taxa por bairro e oferece bebida/acompanhamento com educação sem insistir.
 5. Entrega Chave na Mão: o cliente não precisa digitar tudo — envia fotos do cardápio ou lista de serviços e nossa equipe entrega a loja pronta e configurada.
 6. Proteção Anti-Trote no site: telefone obrigatório, limite de pedidos por IP e opção de aceitar pedidos do site somente com Pix antecipado.
+7. Modo TV para Sala de Espera / Salão (sem pen-drive!): transforma qualquer Smart TV ou monitor em um painel digital atualizado em tempo real pela nuvem, exibindo o vídeo institucional da empresa, fotos/especialidades/horários da equipe (médicos, técnicos), promoções em destaque, catálogo de serviços/cardápio, relógio ao vivo e QR Code interativo para o cliente acessar o site ou agendar pelo celular. (Atenção: não é painel de chamada de senha por alto-falante — é vitrine/mídia digital em nuvem atualizada pelo painel!)
+8. 4 Modelos de Layout trocáveis em 1 clique sem perder dados (Clássico Central, Capa Impacto, Editorial e Cardápio Rápido) + Gerador de Placa QR Code pronta para imprimir em A4/balcão.
 
 SEGMENTOS ATENDIDOS:
 - Bares, Espetarias, Restaurantes, Pizzarias, Hamburguerias, Marmitarias, Açaiterias e Adegas (completo com pedidos online, taxa por bairro, cupons, promoções e comanda térmica com QR Code GPS).
