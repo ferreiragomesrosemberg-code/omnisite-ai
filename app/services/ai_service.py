@@ -1102,6 +1102,159 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
             "summary": "Recebemos a foto da sua guia! Não foi possível ler todos os nomes automaticamente, mas ela ficou anexada e nossa recepção conferirá na hora do atendimento.",
         }
 
+    async def build_company_from_prompt(
+        self,
+        company_snapshot: dict,
+        user_message: str,
+        history: list | None = None,
+    ) -> dict:
+        """Copiloto Ayla Construtora: interpreta pedidos em linguagem natural no Admin e gera atualizações estruturadas seguras para a empresa."""
+        msg = (user_message or "").strip()
+        if not msg:
+            return {"reply": "Me diga o que você quer montar ou alterar no seu site que eu já faço pra você!", "updates": {}}
+
+        if not self.client:
+            # Fallback determinístico para testes / ambiente sem chave Gemini
+            low = msg.lower()
+            updates: dict = {}
+            add_services: list[dict] = []
+            if "escuro" in low or "dark" in low:
+                updates["theme_mode"] = "dark"
+            elif "claro" in low or "light" in low:
+                updates["theme_mode"] = "light"
+            for word, color in [
+                ("verde", "emerald"),
+                ("esmeralda", "emerald"),
+                ("vermelho", "rose"),
+                ("rosa", "rose"),
+                ("âmbar", "amber"),
+                ("ambar", "amber"),
+                ("laranja", "amber"),
+                ("dourado", "amber"),
+                ("roxo", "purple"),
+                ("azul", "blue"),
+            ]:
+                if word in low:
+                    updates["primary_color"] = color
+                    break
+            if "capa impacto" in low or "hero" in low:
+                updates["layout_style"] = "hero_cover"
+            elif "editorial" in low:
+                updates["layout_style"] = "editorial"
+            elif "rápido" in low or "rapido" in low or "compacto" in low:
+                updates["layout_style"] = "compact_menu"
+            elif "clássico" in low or "classico" in low:
+                updates["layout_style"] = "classic"
+
+            # Extrai pares simples "Nome R$ 35,00" ou "Nome por R$ 35"
+            for m in re.finditer(r"([A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9 \-/]{2,40}?)\s+(?:por\s+)?R\$\s*(\d+(?:[.,]\d{1,2})?)", msg):
+                title = m.group(1).strip(" ,.-:;")
+                # Remove verbos introdutórios comuns
+                title = re.sub(r"^(?:adiciona(?:r)?|coloca(?:r)?|cria(?:r)?|inclui(?:r)?|e|com)\s+", "", title, flags=re.IGNORECASE).strip()
+                price_num = m.group(2).replace(".", ",")
+                if "," not in price_num:
+                    price_num = f"{price_num},00"
+                if title:
+                    add_services.append({
+                        "title": title,
+                        "category": "Destaques",
+                        "price": f"R$ {price_num}",
+                        "description": "",
+                    })
+            return {
+                "reply": "Prontinho! Já apliquei suas alterações e deixei tudo salvo para você testar no seu site!",
+                "updates": updates,
+                "add_services": add_services,
+                "replace_services": False,
+                "add_promotions": [],
+                "add_coupons": [],
+                "add_team_members": [],
+            }
+
+        from google.genai import types
+
+        history_text = _format_history(history, limit=8)
+        snapshot_json = json.dumps(company_snapshot, ensure_ascii=False)
+
+        prompt = f"""
+Você é a **Ayla Construtora**, assistente especialista da plataforma CiberCosmos IA dentro do Painel Administrativo.
+Sua missão é ajudar o dono da empresa a MONTAR, PERSONALIZAR ou ATUALIZAR o site dele automaticamente a partir de pedidos simples em português (por texto ou voz).
+
+ESTADO ATUAL DA EMPRESA (JSON):
+{snapshot_json}
+{history_text}
+
+PEDIDO DO DONO AGORA:
+{msg}
+
+REGRAS IMPORTANTES:
+1. Interprete com inteligência tudo o que o dono pediu e devolva APENAS os campos que ele mencionou ou pediu para criar/melhorar em "updates" e nas listas "add_*".
+2. Se o dono pedir algo genérico como "construa um site para minha pizzaria/clínica/oficina" e der o nome ou ramo, você PODE criar uma tagline profissional, avisos, contexto da IA e exemplos iniciais coerentes de serviços/itens (avisando na resposta que ele pode ajustar preços depois!). Se ele não disse nem o ramo nem o nome ainda, faça 1 pergunta curtinha e amigável pedindo nome, ramo e principais itens/serviços.
+3. Valores permitidos para campos visuais em "updates":
+   - "primary_color": "blue" | "emerald" | "amber" | "rose" | "purple" | "slate" (ou hex #RRGGBB se pedir cor específica)
+   - "theme_mode": "light" | "dark"
+   - "layout_style": "classic" | "hero_cover" | "editorial" | "compact_menu"
+   - "font_family": "sans" | "serif" | "mono"
+   - "delivery_fee_mode": "none" | "fixed" | "neighborhood"
+4. Outros campos permitidos em "updates":
+   "name", "tagline", "section_title", "menu_note", "tv_ticker_text", "phone", "email", "address", "hours", "instagram_url", "pix_key", "delivery_fee_fixed", "delivery_time_default", "insurance_plans", "booking_slot_minutes", "ai_prompt_context".
+5. NUNCA inclua campos proibidos ("slug", "business_type", "ai_avatar_name", "ai_avatar_url", "ai_avatar_video_url", "subscription_status").
+6. Por padrão, "replace_services" deve ser false (para ADICIONAR itens em "add_services" sem apagar o que o dono já cadastrou!). Só use "replace_services": true se o dono pedir explicitamente para "substituir todo o cardápio/serviços" ou "limpar tudo e recriar".
+7. Escreva "reply" em português brasileiro simpático, curto (2 a 4 frases) e claro, listando o que você já salvou e convidando o dono a testar o site ao vivo!
+
+Responda EXCLUSIVAMENTE em JSON válido neste formato:
+{{
+  "reply": "Resposta simpática da Ayla contando o que foi feito.",
+  "updates": {{}},
+  "add_services": [
+    {{"title": "Nome do item/serviço", "category": "Categoria", "price": "R$ 35,00", "description": "Descrição curta"}}
+  ],
+  "replace_services": false,
+  "add_promotions": [
+    {{"badge": "Combo da Semana", "title": "Nome da promoção", "description": "Detalhes", "original_price": "R$ 70,00", "price": "R$ 55,00"}}
+  ],
+  "add_coupons": [
+    {{"code": "CUPOM10", "discount_type": "percent", "value": 10, "min_order": 0}}
+  ],
+  "add_team_members": [
+    {{"name": "Nome do profissional", "specialty": "Especialidade", "registration": "CRM / Cargo", "schedule_note": "Seg a Sex 08h-18h", "bio": "Resumo curto"}}
+  ]
+}}
+""".strip()
+
+        for model_name in self.models_to_try:
+            try:
+                response = await self.client.aio.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(response_mime_type="application/json"),
+                )
+                if response and response.text:
+                    parsed = _extract_json_object(response.text)
+                    if isinstance(parsed, dict):
+                        return {
+                            "reply": str(parsed.get("reply") or "Alterações aplicadas com sucesso!").strip(),
+                            "updates": parsed.get("updates") if isinstance(parsed.get("updates"), dict) else {},
+                            "add_services": parsed.get("add_services") if isinstance(parsed.get("add_services"), list) else [],
+                            "replace_services": bool(parsed.get("replace_services", False)),
+                            "add_promotions": parsed.get("add_promotions") if isinstance(parsed.get("add_promotions"), list) else [],
+                            "add_coupons": parsed.get("add_coupons") if isinstance(parsed.get("add_coupons"), list) else [],
+                            "add_team_members": parsed.get("add_team_members") if isinstance(parsed.get("add_team_members"), list) else [],
+                        }
+            except Exception as err:
+                print(f"[Aviso] Modelo {model_name} falhou no Ayla Builder: {err}")
+                continue
+
+        return {
+            "reply": "Tive uma instabilidade rapidinha ao processar seu pedido. Pode tentar enviar novamente em alguns segundos?",
+            "updates": {},
+            "add_services": [],
+            "replace_services": False,
+            "add_promotions": [],
+            "add_coupons": [],
+            "add_team_members": [],
+        }
+
 
 # Instância exportada para as rotas usarem
 ai_service = AIService()

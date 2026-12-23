@@ -1966,3 +1966,45 @@ async def test_vip_avatar_video_locked_to_super_admin():
         assert admin_put.status_code == 200
         assert admin_put.json()["ai_avatar_name"] == "Clara"
         assert admin_put.json()["ai_avatar_video_url"] == "/media/ayla-talking-loop.mp4"
+
+
+@pytest.mark.asyncio
+async def test_ayla_builder_updates_company_and_enforces_tenant_auth():
+    from app.services.ai_service import ai_service
+
+    original_client = ai_service.client
+    ai_service.client = None
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            # 1. Sem login -> 401
+            unauth = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                json={"message": "Muda pro modo escuro"},
+            )
+            assert unauth.status_code == 401
+
+            # 2. Dono da loja-a pede para Ayla Construtora mudar tema, cor, layout e adicionar itens
+            login_owner = await client.post(
+                "/api/auth/login",
+                data={"username": "donoa@test.com", "password": "dono123"},
+            )
+            owner_token = login_owner.json()["access_token"]
+            res = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={
+                    "message": "Muda pro modo escuro, cor âmbar, layout capa impacto e adiciona Picanha na Brasa R$ 79,90 e Suco Natural R$ 12",
+                },
+            )
+            assert res.status_code == 200
+            body = res.json()
+            assert body["company"]["theme_mode"] == "dark"
+            assert body["company"]["primary_color"] == "amber"
+            assert body["company"]["layout_style"] == "hero_cover"
+            assert len(body["applied_changes"]) >= 3
+            titles = [s["title"] for s in body["company"]["services"]]
+            assert any("Picanha" in t for t in titles)
+            assert any("Suco Natural" in t for t in titles)
+    finally:
+        ai_service.client = original_client

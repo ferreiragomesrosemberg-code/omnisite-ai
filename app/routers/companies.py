@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 import json
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import List
@@ -587,3 +588,269 @@ async def get_company_pwa_manifest(slug: str, db: AsyncSession = Depends(get_db)
         media_type="application/manifest+json",
         headers={"Cache-Control": "no-cache"},
     )
+
+
+class AIBuilderHistoryItem(BaseModel):
+    sender: str
+    text: str
+
+
+class AIBuilderRequest(BaseModel):
+    message: str
+    history: List[AIBuilderHistoryItem] = []
+
+
+_VALID_PRIMARY_COLORS = {"blue", "emerald", "amber", "rose", "purple", "slate"}
+_VALID_FONTS = {"sans", "serif", "mono"}
+_VALID_DELIVERY_MODES = {"none", "fixed", "neighborhood"}
+_LAYOUT_LABELS = {
+    "classic": "Clássico Central",
+    "hero_cover": "Capa Impacto",
+    "editorial": "Editorial",
+    "compact_menu": "Cardápio Rápido",
+}
+
+
+@router.post("/{slug}/ai-builder")
+async def ai_build_company(
+    slug: str,
+    payload: AIBuilderRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Copiloto Ayla Construtora: aplica pedidos em linguagem natural no site da empresa e salva automaticamente."""
+    result = await db.execute(select(Company).where(Company.slug == slug))
+    company = result.scalar_one_or_none()
+    if not company:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
+
+    if current_user.role != "admin" and current_user.company_id != company.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Acesso negado: você só pode editar a sua própria empresa.",
+        )
+
+    msg = (payload.message or "").strip()
+    if not msg:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Digite ou fale o que deseja alterar.")
+    if len(msg) > 2500:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Pedido muito longo (máximo 2500 caracteres).")
+
+    company_snapshot = {
+        "name": company.name,
+        "business_type": company.business_type,
+        "tagline": company.tagline,
+        "primary_color": company.primary_color,
+        "theme_mode": company.theme_mode,
+        "layout_style": company.layout_style,
+        "font_family": company.font_family,
+        "section_title": company.section_title,
+        "hours": company.hours,
+        "phone": company.phone,
+        "address": company.address,
+        "instagram_url": company.instagram_url,
+        "pix_key": company.pix_key,
+        "tv_ticker_text": company.tv_ticker_text,
+        "insurance_plans": company.insurance_plans,
+        "services_count": len(company.services or []),
+        "existing_services": [s.title for s in (company.services or [])[:20]],
+        "existing_team": [m.get("name", "") for m in (company.team_members or [])[:10]],
+    }
+
+    history_list = [{"sender": h.sender, "text": h.text} for h in (payload.history or [])[-8:]]
+    ai_out = await ai_service.build_company_from_prompt(company_snapshot, msg, history_list)
+
+    updates = ai_out.get("updates") or {}
+    applied_changes: list[str] = []
+
+    # 1. Campos de texto seguros (NUNCA altera slug, business_type, assinatura ou avatar VIP!)
+    text_fields = {
+        "name": ("Nome da empresa", 100),
+        "tagline": ("Frase/subtítulo", 250),
+        "section_title": ("Título do catálogo", 60),
+        "menu_note": ("Aviso/observação do cardápio", 600),
+        "tv_ticker_text": ("Faixa de avisos do Modo TV", 600),
+        "phone": ("WhatsApp/Telefone", 50),
+        "email": ("E-mail", 100),
+        "address": ("Endereço", 200),
+        "hours": ("Horário de funcionamento", 100),
+        "instagram_url": ("Instagram", 300),
+        "pix_key": ("Chave Pix", 150),
+        "delivery_fee_fixed": ("Taxa fixa de entrega", 40),
+        "delivery_time_default": ("Tempo de entrega", 60),
+        "insurance_plans": ("Convênios / Veículos atendidos", 500),
+        "ai_prompt_context": ("Instruções da IA", 2000),
+    }
+    for field_key, (label, max_len) in text_fields.items():
+        if field_key in updates and updates[field_key] is not None:
+            val = str(updates[field_key]).strip()[:max_len]
+            if val and getattr(company, field_key, "") != val:
+                setattr(company, field_key, val)
+                applied_changes.append(f"{label} atualizado")
+
+    # 2. Campos visuais validados
+    if "primary_color" in updates and updates["primary_color"]:
+        raw_c = str(updates["primary_color"]).strip()
+        if raw_c in _VALID_PRIMARY_COLORS or (raw_c.startswith("#") and len(raw_c) in (4, 7)):
+            company.primary_color = raw_c
+            applied_changes.append(f"Cor principal: {raw_c}")
+
+    if "theme_mode" in updates and updates["theme_mode"]:
+        tm = str(updates["theme_mode"]).strip().lower()
+        if tm in ("light", "dark"):
+            company.theme_mode = tm
+            applied_changes.append("Tema alterado para Modo Escuro" if tm == "dark" else "Tema alterado para Modo Claro")
+
+    if "layout_style" in updates and updates["layout_style"]:
+        ls = _normalize_layout_style(str(updates["layout_style"]))
+        company.layout_style = ls
+        applied_changes.append(f"Layout: {_LAYOUT_LABELS.get(ls, ls)}")
+
+    if "font_family" in updates and updates["font_family"]:
+        ff = str(updates["font_family"]).strip().lower()
+        if ff in _VALID_FONTS:
+            company.font_family = ff
+            applied_changes.append(f"Tipografia: {ff}")
+
+    if "delivery_fee_mode" in updates and updates["delivery_fee_mode"]:
+        dfm = str(updates["delivery_fee_mode"]).strip().lower()
+        if dfm in _VALID_DELIVERY_MODES:
+            company.delivery_fee_mode = dfm
+            applied_changes.append("Modo de taxa de entrega atualizado")
+
+    if "booking_slot_minutes" in updates and updates["booking_slot_minutes"] is not None:
+        try:
+            mins = max(10, min(180, int(updates["booking_slot_minutes"])))
+            company.booking_slot_minutes = mins
+            applied_changes.append(f"Intervalo de agenda: {mins} min")
+        except (TypeError, ValueError):
+            pass
+
+    # 3. Serviços / Produtos do catálogo
+    add_services = ai_out.get("add_services") or []
+    valid_new_services = [
+        s for s in add_services if isinstance(s, dict) and str(s.get("title") or "").strip()
+    ]
+    if valid_new_services:
+        if ai_out.get("replace_services"):
+            company.services.clear()
+        existing_titles = {str(s.title or "").strip().lower() for s in (company.services or [])}
+        added_count = 0
+        for s in valid_new_services[:30]:
+            title = str(s.get("title") or "").strip()[:100]
+            if not title:
+                continue
+            if not ai_out.get("replace_services") and title.lower() in existing_titles:
+                # Atualiza preço/descrição se o item já existir
+                for existing in company.services:
+                    if existing.title.strip().lower() == title.lower():
+                        if s.get("price"):
+                            existing.price = str(s.get("price")).strip()[:40]
+                        if s.get("description"):
+                            existing.description = str(s.get("description")).strip()
+                        if s.get("category"):
+                            existing.category = str(s.get("category")).strip()[:50]
+                        added_count += 1
+                        break
+                continue
+            company.services.append(
+                Service(
+                    title=title,
+                    category=str(s.get("category") or "").strip()[:50],
+                    description=str(s.get("description") or "").strip(),
+                    price=str(s.get("price") or "").strip()[:40],
+                    options_json="[]",
+                    image_url="",
+                    is_available=True,
+                )
+            )
+            existing_titles.add(title.lower())
+            added_count += 1
+        if added_count > 0:
+            action_word = "substituídos" if ai_out.get("replace_services") else "adicionados/atualizados"
+            applied_changes.append(f"{added_count} item(ns)/serviço(s) {action_word}")
+
+    # 4. Promoções / Combos
+    add_promos = [
+        p for p in (ai_out.get("add_promotions") or [])
+        if isinstance(p, dict) and str(p.get("title") or "").strip()
+    ]
+    if add_promos:
+        current_promos = list(company.promotions or [])
+        for p in add_promos[:6]:
+            current_promos.append({
+                "badge": str(p.get("badge") or "Destaque").strip()[:40],
+                "title": str(p.get("title") or "").strip()[:100],
+                "description": str(p.get("description") or "").strip()[:300],
+                "original_price": str(p.get("original_price") or "").strip()[:40],
+                "price": str(p.get("price") or "").strip()[:40],
+                "image_url": "",
+                "is_active": True,
+            })
+        company.promotions_json = json.dumps(current_promos, ensure_ascii=False)
+        applied_changes.append(f"{len(add_promos)} promoção(ões) adicionada(s)")
+
+    # 5. Cupons (somente delivery/comércio)
+    add_coupons = [
+        c for c in (ai_out.get("add_coupons") or [])
+        if isinstance(c, dict) and str(c.get("code") or "").strip()
+    ]
+    if add_coupons and company.business_type not in ("clinic", "workshop"):
+        current_coupons = list(company.coupons or [])
+        existing_codes = {str(c.get("code") or "").upper() for c in current_coupons}
+        added_cp = 0
+        for c in add_coupons[:5]:
+            code = str(c.get("code") or "").strip().upper().replace(" ", "")[:25]
+            if not code or code in existing_codes:
+                continue
+            dtype = "fixed" if c.get("discount_type") == "fixed" else "percent"
+            try:
+                val = max(0.0, float(c.get("value") or 0))
+                min_ord = max(0.0, float(c.get("min_order") or 0))
+            except (TypeError, ValueError):
+                val, min_ord = 10.0, 0.0
+            current_coupons.append({
+                "code": code,
+                "discount_type": dtype,
+                "value": val,
+                "min_order": min_ord,
+                "is_active": True,
+            })
+            existing_codes.add(code)
+            added_cp += 1
+        if added_cp:
+            company.coupons_json = json.dumps(current_coupons, ensure_ascii=False)
+            applied_changes.append(f"{added_cp} cupom(ns) criado(s)")
+
+    # 6. Equipe / Especialistas / Mecânicos
+    add_team = [
+        m for m in (ai_out.get("add_team_members") or [])
+        if isinstance(m, dict) and str(m.get("name") or "").strip()
+    ]
+    if add_team:
+        current_team = list(company.team_members or [])
+        for m in add_team[:10]:
+            current_team.append({
+                "name": str(m.get("name") or "").strip()[:100],
+                "specialty": str(m.get("specialty") or "").strip()[:120],
+                "registration": str(m.get("registration") or "").strip()[:80],
+                "schedule_note": str(m.get("schedule_note") or "").strip()[:160],
+                "bio": str(m.get("bio") or "").strip()[:400],
+                "photo_url": "",
+                "is_active": True,
+            })
+        company.team_members_json = json.dumps(current_team, ensure_ascii=False)
+        applied_changes.append(f"{len(add_team)} profissional(is) adicionado(s) à equipe")
+
+    if applied_changes:
+        await db.commit()
+        await db.refresh(company)
+
+    open_orders = await count_open_orders(db, company.id)
+    company.effective_delivery_time = resolve_delivery_time(company, open_orders)
+
+    return {
+        "reply": ai_out.get("reply") or "Alterações aplicadas e salvas!",
+        "applied_changes": applied_changes,
+        "company": CompanyAdminSchema.model_validate(company).model_dump(mode="json"),
+    }
