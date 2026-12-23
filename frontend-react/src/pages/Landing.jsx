@@ -11,6 +11,7 @@ import {
   MapPin,
   MessageCircle,
   Mic,
+  Play,
   Printer,
   QrCode,
   Scissors,
@@ -59,6 +60,7 @@ const SEGMENTS = [
 ];
 import { API_BASE_URL } from "../services/api";
 import SalesChatWidget from "../components/SalesChatWidget";
+import WelcomeSplashModal from "../components/WelcomeSplashModal";
 
 const MONTHLY_PRICE = 100;
 
@@ -123,6 +125,22 @@ export default function Landing() {
   const [demoSlug, setDemoSlug] = useState("espetos e compainha");
   const [clinicDemoSlug, setClinicDemoSlug] = useState("");
   const [workshopDemoSlug, setWorkshopDemoSlug] = useState("");
+  const [splashOpen, setSplashOpen] = useState(() => {
+    try {
+      return !sessionStorage.getItem("cibercosmos_intro_seen");
+    } catch {
+      return true;
+    }
+  });
+
+  function closeSplash() {
+    setSplashOpen(false);
+    try {
+      sessionStorage.setItem("cibercosmos_intro_seen", "1");
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   const [leadForm, setLeadForm] = useState({
     name: "",
@@ -289,13 +307,20 @@ export default function Landing() {
             </p>
 
             <div className="pt-2 space-y-4">
-              <div className="flex justify-center">
+              <div className="flex flex-wrap items-center justify-center gap-3">
                 <a
                   href="#teste-gratis"
-                  className="px-8 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm sm:text-base shadow-xl shadow-emerald-500/25 transition flex items-center gap-2"
+                  className="px-7 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm sm:text-base shadow-xl shadow-emerald-500/25 transition flex items-center gap-2"
                 >
                   Quero Testar 15 Dias Grátis <ArrowRight className="w-4 h-4" />
                 </a>
+                <button
+                  type="button"
+                  onClick={() => setSplashOpen(true)}
+                  className="px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-emerald-500/50 text-white font-bold text-sm sm:text-base shadow-lg transition flex items-center gap-2 cursor-pointer"
+                >
+                  <Play className="w-4 h-4 text-emerald-400 fill-emerald-400" /> Apresentação com a Ayla (37s)
+                </button>
               </div>
 
               {/* Caixinha de Demonstrações ao Vivo (3 Frentes + Modo TV) */}
@@ -912,6 +937,14 @@ export default function Landing() {
         </div>
       </footer>
       {/* Consultor Virtual IA flutuante */}
+      <WelcomeSplashModal
+        isOpen={splashOpen}
+        onClose={closeSplash}
+        onStartTrial={() => {
+          document.getElementById("teste-gratis")?.scrollIntoView({ behavior: "smooth" });
+        }}
+      />
+
       <SalesChatWidget />
     </div>
   );
