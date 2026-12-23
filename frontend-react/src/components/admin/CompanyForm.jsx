@@ -989,6 +989,23 @@ export default function CompanyForm({
           </div>
         </div>
 
+        {/* Faixa de Avisos do Modo TV (Rodapé estilo TV de Hospital / Concessionária) */}
+        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <label className="block text-xs font-extrabold uppercase text-slate-700">
+            📺 Faixa de Avisos do Modo TV (Rodapé Rolante — opcional)
+          </label>
+          <input
+            type="text"
+            value={form.tv_ticker_text || ""}
+            onChange={(e) => setForm({ ...form, tv_ticker_text: e.target.value })}
+            placeholder="Ex: Wi-Fi Grátis: MinhaLoja_5G • Aceitamos Pix e Cartões • Agende ou peça pelo QR Code ao lado!"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm outline-none focus:border-emerald-500"
+          />
+          <p className="text-[11px] text-slate-500">
+            Dica: separe vários avisos usando <strong>•</strong> (bolinha) ou <strong>|</strong>. Atualiza na TV da sala de espera / salão automaticamente pela nuvem, sem pen-drive!
+          </p>
+        </div>
+
         {/* Avatar Personalizado da IA — Bônus Exclusivo Super-Admin */}
         {isSuperAdmin && (
           <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-50/90 via-white to-emerald-50/70 border border-indigo-200 flex flex-col sm:flex-row items-start sm:items-center gap-4">

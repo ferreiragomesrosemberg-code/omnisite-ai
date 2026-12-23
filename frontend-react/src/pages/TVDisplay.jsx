@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useParams } from "react-router-dom";
 import QRCode from "qrcode";
 import {
@@ -17,11 +17,17 @@ import {
   ShieldCheck,
   Volume2,
   VolumeX,
+  Gauge,
+  Megaphone,
 } from "lucide-react";
 import { fetchCompanyBySlug } from "../services/api";
 import { formatDisplayPrice } from "../components/CartDrawer";
 
-const SLIDE_DURATION_MS = 9000;
+const SPEED_OPTIONS = [
+  { ms: 6000, label: "6s" },
+  { ms: 9000, label: "9s" },
+  { ms: 15000, label: "15s" },
+];
 
 function formatClock(now) {
   return now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -45,6 +51,9 @@ export default function TVDisplay() {
   const [paused, setPaused] = useState(false);
   const [videoMuted, setVideoMuted] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [slideDurationMs, setSlideDurationMs] = useState(9000);
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const idleTimerRef = useRef(null);
 
   // Relógio ao vivo
   useEffect(() => {
@@ -125,15 +134,53 @@ export default function TVDisplay() {
     if (paused || slides.length <= 1 || activeSlideType === "video") return;
     const timer = setInterval(() => {
       setSlideIdx((prev) => (prev + 1) % slides.length);
-    }, SLIDE_DURATION_MS);
+    }, slideDurationMs);
     return () => clearInterval(timer);
-  }, [paused, slides.length, activeSlideType]);
+  }, [paused, slides.length, activeSlideType, slideDurationMs]);
 
   useEffect(() => {
     if (slideIdx >= slides.length && slides.length > 0) {
       setSlideIdx(0);
     }
   }, [slides.length, slideIdx]);
+
+  // Sincroniza estado ao sair de Tela Cheia com ESC e oculta controles após 4s no Modo Cinema
+  useEffect(() => {
+    function onFsChange() {
+      const fs = Boolean(document.fullscreenElement);
+      setIsFullscreen(fs);
+      setControlsVisible(true);
+    }
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  useEffect(() => {
+    if (!isFullscreen) {
+      setControlsVisible(true);
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      return;
+    }
+    const scheduleHide = () => {
+      setControlsVisible(true);
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = setTimeout(() => setControlsVisible(false), 4000);
+    };
+    scheduleHide();
+    window.addEventListener("mousemove", scheduleHide);
+    window.addEventListener("touchstart", scheduleHide);
+    return () => {
+      window.removeEventListener("mousemove", scheduleHide);
+      window.removeEventListener("touchstart", scheduleHide);
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    };
+  }, [isFullscreen]);
+
+  function cycleSpeed() {
+    const idx = SPEED_OPTIONS.findIndex((o) => o.ms === slideDurationMs);
+    const next = SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length];
+    setSlideDurationMs(next.ms);
+  }
 
   function toggleFullscreen() {
     if (!document.fullscreenElement) {
@@ -142,6 +189,34 @@ export default function TVDisplay() {
       document.exitFullscreen?.().then(() => setIsFullscreen(false)).catch(() => {});
     }
   }
+
+  // Monta os avisos da faixa rolante do rodapé (antes de qualquer return condicional — Rules of Hooks!)
+  const tickerItems = useMemo(() => {
+    if (!company) return [];
+    const workshop = company.business_type === "workshop";
+    const clinic = company.business_type === "clinic" || workshop;
+    const customRaw = (company.tv_ticker_text || "").trim();
+    if (customRaw) {
+      return customRaw
+        .split(/[•|\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    const auto = [];
+    if (company.hours) auto.push(`🕒 Horário: ${company.hours}`);
+    if (company.phone) auto.push(`💬 WhatsApp IA 24h: ${company.phone}`);
+    if (workshop && company.insurance_plans) auto.push(`🔧 Atendemos: ${company.insurance_plans}`);
+    else if (clinic && company.insurance_plans) auto.push(`🩺 Convênios & Planos: ${company.insurance_plans}`);
+    if (company.address) auto.push(`📍 ${company.address}`);
+    auto.push(
+      workshop
+        ? "📱 Aponte a câmera para o QR Code abaixo e agende sua revisão sem fila!"
+        : clinic
+        ? "📱 Aponte a câmera para o QR Code abaixo e agende consultas ou exames pelo celular!"
+        : "📱 Aponte a câmera para o QR Code abaixo e faça seu pedido direto pelo celular!"
+    );
+    return auto;
+  }, [company]);
 
   if (error) {
     return (
@@ -167,9 +242,14 @@ export default function TVDisplay() {
   const currentSlide = slides[slideIdx] || { type: "welcome" };
   const isOpenNow =
     company.effective_is_open !== undefined ? Boolean(company.effective_is_open) : company.is_open !== false;
+  const activeSpeedLabel = SPEED_OPTIONS.find((o) => o.ms === slideDurationMs)?.label || "9s";
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-slate-950 text-white flex flex-col justify-between select-none relative">
+    <div
+      className={`h-screen w-screen overflow-hidden bg-slate-950 text-white flex flex-col justify-between select-none relative ${
+        isFullscreen && !controlsVisible ? "cursor-none" : ""
+      }`}
+    >
       {/* Fundo com brilho suave */}
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(16,185,129,0.16),_transparent_55%),radial-gradient(ellipse_at_bottom_left,_rgba(59,130,246,0.14),_transparent_55%)]" />
 
@@ -199,8 +279,12 @@ export default function TVDisplay() {
             <p className="text-xs text-slate-400 capitalize mt-0.5">{formatDateLong(now)}</p>
           </div>
 
-          {/* Controles discretos para o dono/recepção */}
-          <div className="flex items-center gap-1.5 bg-slate-800/80 p-1.5 rounded-xl border border-slate-700/80">
+          {/* Controles discretos para o dono/recepção (ocultam sozinhos no Modo Cinema!) */}
+          <div
+            className={`flex items-center gap-1.5 bg-slate-800/85 p-1.5 rounded-xl border border-slate-700/80 transition-opacity duration-500 ${
+              isFullscreen && !controlsVisible ? "opacity-0 pointer-events-none" : "opacity-100"
+            }`}
+          >
             <button
               type="button"
               onClick={() => setSlideIdx((prev) => (prev - 1 + slides.length) % slides.length)}
@@ -227,6 +311,14 @@ export default function TVDisplay() {
             </button>
             <button
               type="button"
+              onClick={cycleSpeed}
+              className="px-2 py-1 rounded-lg hover:bg-slate-700 text-slate-200 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+              title="Alterar velocidade dos slides (6s / 9s / 15s)"
+            >
+              <Gauge className="w-3.5 h-3.5 text-cyan-400" /> {activeSpeedLabel}
+            </button>
+            <button
+              type="button"
               onClick={() => setVideoMuted((m) => !m)}
               className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-300 cursor-pointer"
               title={videoMuted ? "Ativar som dos vídeos" : "Deixar TV muda"}
@@ -236,10 +328,18 @@ export default function TVDisplay() {
             <button
               type="button"
               onClick={toggleFullscreen}
-              className="p-1.5 rounded-lg hover:bg-slate-700 text-emerald-300 cursor-pointer"
-              title="Tela Cheia (Fullscreen)"
+              className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+              title="Modo Cinema (Tela Cheia Real)"
             >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              {isFullscreen ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5" /> <span className="hidden md:inline">Sair</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5" /> <span className="hidden md:inline">Cinema</span>
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -447,6 +547,29 @@ export default function TVDisplay() {
           </div>
         )}
       </main>
+
+      {/* Faixa de Avisos Rolante (Ticker estilo TV de Hospital / Concessionária) */}
+      {tickerItems.length > 0 && (
+        <div className="relative z-10 border-t border-emerald-500/30 bg-slate-950/95 flex items-center overflow-hidden h-10 shrink-0">
+          <div className="shrink-0 z-10 h-full px-4 bg-emerald-500 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-lg">
+            <Megaphone className="w-3.5 h-3.5" /> Avisos
+          </div>
+          <div className="flex-1 overflow-hidden">
+            <div className="tv-marquee-track items-center text-sm font-bold text-slate-100">
+              {[0, 1].map((dup) => (
+                <div key={dup} className="inline-flex items-center">
+                  {tickerItems.map((item, idx) => (
+                    <span key={`${dup}-${idx}`} className="inline-flex items-center whitespace-nowrap px-6">
+                      <span>{item}</span>
+                      <span className="ml-12 text-emerald-400">✦</span>
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Rodapé da TV com QR Code Interativo */}
       <footer className="relative z-10 px-6 md:px-10 py-3.5 border-t border-slate-800/80 bg-slate-900/85 backdrop-blur-md flex items-center justify-between gap-4">

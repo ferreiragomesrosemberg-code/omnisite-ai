@@ -157,3 +157,23 @@
 .theme-dark .bg-slate-900.text-white {
   color: #f8fafc !important;
 }
+
+/* Faixa de avisos rolante contínua do Modo TV (CiberCosmos IA) */
+@keyframes tv-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.tv-marquee-track {
+  display: inline-flex;
+  width: max-content;
+  animation: tv-marquee 30s linear infinite;
+}
+
+.tv-marquee-track:hover {
+  animation-play-state: paused;
+}
