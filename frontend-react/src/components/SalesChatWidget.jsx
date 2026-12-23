@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, MessageCircle, Send, Sparkles, Square, Volume2, X, ArrowDownRight, Mic, MicOff } from "lucide-react";
+import { Send, Sparkles, Square, Volume2, VolumeX, X, ArrowDownRight, Mic, MicOff, Video, VideoOff } from "lucide-react";
 import { API_BASE_URL } from "../services/api";
 
 const QUICK_QUESTIONS = [
@@ -21,10 +21,24 @@ export default function SalesChatWidget() {
   const [loading, setLoading] = useState(false);
   const [speakingIdx, setSpeakingIdx] = useState(null);
   const [listening, setListening] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [showLiveStage, setShowLiveStage] = useState(true);
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
   const recognitionRef = useRef(null);
   const messagesEndRef = useRef(null);
+  const talkingVideoRef = useRef(null);
+  const isSpeaking = speakingIdx !== null;
+
+  useEffect(() => {
+    const vid = talkingVideoRef.current;
+    if (!vid) return;
+    if (isSpeaking) {
+      vid.play().catch(() => {});
+    } else {
+      vid.pause();
+    }
+  }, [isSpeaking, isOpen, showLiveStage]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -181,7 +195,15 @@ export default function SalesChatWidget() {
           { sender: "ai", text: data.detail || "Tive uma instabilidade rapidinha. Tente novamente!" },
         ]);
       } else {
-        setMessages((prev) => [...prev, { sender: "ai", text: data.reply }]);
+        const replyText = data.reply || "";
+        let newIdx = 0;
+        setMessages((prev) => {
+          newIdx = prev.length;
+          return [...prev, { sender: "ai", text: replyText }];
+        });
+        if (autoSpeak && replyText) {
+          setTimeout(() => speakText(newIdx, replyText), 40);
+        }
       }
     } catch {
       setMessages((prev) => [
@@ -232,21 +254,183 @@ export default function SalesChatWidget() {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                stopAudio();
-                setIsOpen(false);
-              }}
-              className="p-1.5 rounded-xl hover:bg-black/15 text-white transition cursor-pointer"
-              aria-label="Fechar chat"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !autoSpeak;
+                  setAutoSpeak(next);
+                  if (!next) stopAudio();
+                }}
+                className={`p-1.5 rounded-xl transition cursor-pointer ${
+                  autoSpeak ? "bg-black/20 text-white" : "hover:bg-black/15 text-emerald-100/75"
+                }`}
+                title={autoSpeak ? "Voz automática ativada (clique p/ silenciar)" : "Ativar voz automática da Ayla"}
+                aria-label="Alternar voz automática"
+              >
+                {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLiveStage((prev) => !prev)}
+                className={`p-1.5 rounded-xl transition cursor-pointer ${
+                  showLiveStage ? "bg-black/20 text-white" : "hover:bg-black/15 text-emerald-100/75"
+                }`}
+                title={showLiveStage ? "Recolher avatar ao vivo" : "Mostrar avatar ao vivo da Ayla"}
+                aria-label="Alternar avatar ao vivo"
+              >
+                {showLiveStage ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  stopAudio();
+                  stopListening();
+                  setIsOpen(false);
+                }}
+                className="p-1.5 rounded-xl hover:bg-black/15 text-white transition cursor-pointer"
+                aria-label="Fechar chat"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
+          {/* Palco Ao Vivo da Ayla (Avatar Interativo por Voz — Estilo Ficção Científica!) */}
+          {showLiveStage && (
+            <div className="px-4 py-3 bg-gradient-to-b from-slate-900 to-slate-950 border-b border-slate-800/90 flex items-center gap-3.5">
+              <div
+                onClick={() => (isSpeaking ? stopAudio() : handleToggleMic())}
+                title={isSpeaking ? "Clique para pausar a fala" : "Clique para falar com a Ayla"}
+                className={`relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden shrink-0 cursor-pointer transition-all duration-300 ${
+                  listening
+                    ? "ring-3 ring-rose-500 shadow-lg shadow-rose-500/30"
+                    : isSpeaking
+                    ? "ring-3 ring-emerald-400 shadow-lg shadow-emerald-500/35"
+                    : loading
+                    ? "ring-2 ring-cyan-400 shadow-md shadow-cyan-500/25"
+                    : "ring-2 ring-emerald-500/40 shadow-md"
+                }`}
+              >
+                {/* Loop Calmo (Piscando & Sorrindo) */}
+                <video
+                  src="/media/ayla-idle-loop.mp4"
+                  poster="/media/ayla-avatar.jpg"
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
+                    isSpeaking ? "opacity-0" : "opacity-100"
+                  }`}
+                />
+                {/* Loop Falando & Gesticulando */}
+                <video
+                  ref={talkingVideoRef}
+                  src="/media/ayla-talking-loop.mp4"
+                  loop
+                  muted
+                  playsInline
+                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
+                    isSpeaking ? "opacity-100" : "opacity-0"
+                  }`}
+                />
+                {/* Ondinhas de voz neon na base quando está falando */}
+                {isSpeaking && (
+                  <div className="absolute bottom-1.5 inset-x-2 py-1 px-2 rounded-full bg-slate-950/75 backdrop-blur-xs flex items-center justify-center gap-1">
+                    {[0, 1, 2, 3, 4, 5, 6].map((b) => (
+                      <span
+                        key={b}
+                        className="w-1 rounded-full bg-emerald-400 animate-pulse"
+                        style={{
+                          height: `${b % 2 === 0 ? 12 : 7}px`,
+                          animationDelay: `${b * 90}ms`,
+                          animationDuration: "520ms",
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0 space-y-2">
+                <div>
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+                      listening
+                        ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                        : isSpeaking
+                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                        : loading
+                        ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40"
+                        : "bg-slate-800 text-slate-300 border border-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        listening
+                          ? "bg-rose-400 animate-ping"
+                          : isSpeaking
+                          ? "bg-emerald-400 animate-pulse"
+                          : loading
+                          ? "bg-cyan-400 animate-bounce"
+                          : "bg-emerald-400"
+                      }`}
+                    />
+                    {listening
+                      ? "Ouvindo você..."
+                      : isSpeaking
+                      ? "Ayla falando..."
+                      : loading
+                      ? "Pensando..."
+                      : "Pronta pra conversar"}
+                  </span>
+                  <p className="text-[11px] text-slate-400 mt-1 leading-snug">
+                    {listening
+                      ? "Pode falar sua dúvida normalmente no microfone!"
+                      : isSpeaking
+                      ? "Clique em Parar ou pergunte algo novo a qualquer momento."
+                      : "Aperte Falar e converse por voz com a Ayla ao vivo!"}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleToggleMic}
+                    disabled={loading}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                      listening
+                        ? "bg-rose-600 hover:bg-rose-500 text-white shadow"
+                        : "bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow"
+                    }`}
+                  >
+                    {listening ? (
+                      <>
+                        <MicOff className="w-3.5 h-3.5" /> Parar
+                      </>
+                    ) : (
+                      <>
+                        <Mic className="w-3.5 h-3.5" /> Falar com Ayla
+                      </>
+                    )}
+                  </button>
+                  {isSpeaking && (
+                    <button
+                      type="button"
+                      onClick={stopAudio}
+                      className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Square className="w-3 h-3 fill-current" /> Silenciar
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Mensagens */}
-          <div className="p-3.5 sm:p-4 space-y-3 h-[min(45vh,340px)] overflow-y-auto bg-slate-950/90">
+          <div className={`p-3.5 sm:p-4 space-y-3 ${showLiveStage ? "h-[min(32vh,225px)]" : "h-[min(45vh,340px)]"} overflow-y-auto bg-slate-950/90`}>
             {messages.map((m, idx) => (
               <div key={idx} className={`flex flex-col ${m.sender === "user" ? "items-end" : "items-start"}`}>
                 <div
@@ -306,7 +490,7 @@ export default function SalesChatWidget() {
             {loading && (
               <div className="inline-flex items-center gap-2 text-xs text-slate-400 bg-slate-800/70 px-3 py-2 rounded-2xl">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-bounce" />
-                <span>Consultor IA digitando...</span>
+                <span>Ayla pensando...</span>
               </div>
             )}
             <div ref={messagesEndRef} />
