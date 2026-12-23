@@ -424,8 +424,8 @@ export default function Landing() {
                 <div className="relative w-[290px] h-[325px] sm:w-[340px] sm:h-[380px] flex items-center justify-center">
                   <div className="pointer-events-none absolute inset-6 rounded-full bg-emerald-500/20 blur-3xl group-hover:bg-emerald-400/30 transition duration-500" />
                   <video
-                    src="/media/ayla-stage-idle.mp4"
-                    poster="/media/ayla-stage-poster.jpg"
+                    src="/media/ayla-stage-idle.mp4?v=2"
+                    poster="/media/ayla-stage-poster.jpg?v=2"
                     preload="auto"
                     autoPlay
                     loop

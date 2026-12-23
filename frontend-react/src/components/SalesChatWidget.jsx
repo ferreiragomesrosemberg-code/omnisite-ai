@@ -457,8 +457,8 @@ export default function SalesChatWidget() {
 
               {/* Vídeo Idle (respirando/sorrindo) fundido no fundo da tela */}
               <video
-                src="/media/ayla-stage-idle.mp4"
-                poster="/media/ayla-stage-poster.jpg"
+                src="/media/ayla-stage-idle.mp4?v=2"
+                poster="/media/ayla-stage-poster.jpg?v=2"
                 preload="auto"
                 autoPlay
                 loop
@@ -813,7 +813,7 @@ export default function SalesChatWidget() {
                 }`}
               >
                 <video
-                  src="/media/ayla-idle-loop.mp4"
+                  src="/media/ayla-idle-loop.mp4?v=2"
                   poster="/media/ayla-avatar.jpg"
                   preload="auto"
                   autoPlay
