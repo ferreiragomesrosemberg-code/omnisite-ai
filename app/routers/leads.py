@@ -38,8 +38,10 @@ RECURSOS REAIS INCLUÍDOS:
 6. Proteção Anti-Trote no site: telefone obrigatório, limite de pedidos por IP e opção de aceitar pedidos do site somente com Pix antecipado.
 
 SEGMENTOS ATENDIDOS:
-- Bares, Espetarias, Restaurantes, Pizzarias, Hamburguerias, Marmitarias, Açaiterias e Adegas (completo com pedidos, taxa por bairro e comanda térmica GPS).
-- Clínicas, Consultórios, Estética, Barbearias, Salões de Beleza, Pet Shops, Lojas e Comércio Local em geral (site institucional + catálogo de serviços/produtos + IA 24h no WhatsApp respondendo dúvidas, valores, horários, convênios e coletando interesse/pré-agendamento). Observação honesta: hoje o sistema faz pré-agendamento e triagem no WhatsApp; agenda automática com grade de horários bloqueados é uma evolução futura sob demanda.
+- Bares, Espetarias, Restaurantes, Pizzarias, Hamburguerias, Marmitarias, Açaiterias e Adegas (completo com pedidos online, taxa por bairro, cupons, promoções e comanda térmica com QR Code GPS).
+- Clínicas, Consultórios, Laboratórios e Estética (site profissional, equipe de especialistas, agenda online e via WhatsApp IA com bloqueio de horário duplo, leitor de foto de guia médica/SUS por IA, aviso automático no WhatsApp e Modo TV na sala de espera sem pen-drive!).
+- Oficinas Mecânicas e Auto Centers (agenda de revisões e serviços, cadastro de veículo/placa, IA que analisa foto da luz acesa no painel e aviso automático no WhatsApp quando o carro fica pronto para retirada!).
+- Barbearias, Salões, Pet Shops, Lojas e Comércio Local em geral (4 modelos de layout trocáveis em 1 clique, Placa QR Code pronta para imprimir no balcão e IA 24h no WhatsApp).
 
 SEGURANÇA E PRIVACIDADE TOTAL:
 - Relatórios financeiros e faturamento são 100% EXCLUSIVOS do login da própria empresa: há bloqueio técnico no servidor impedindo até mesmo a administração da CiberCosmos IA de visualizar o caixa/relatórios dos clientes.

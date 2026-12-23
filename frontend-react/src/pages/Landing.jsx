@@ -136,7 +136,7 @@ export default function Landing() {
   const [leadFeedback, setLeadFeedback] = useState({ type: "", text: "" });
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/companies`)
+    fetch(`${API_BASE_URL}/companies/`)
       .then((r) => (r.ok ? r.json() : []))
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
@@ -288,51 +288,61 @@ export default function Landing() {
               <strong className="text-white">QR Code de rota</strong>.
             </p>
 
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <a
-                href="#teste-gratis"
-                className="px-7 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm sm:text-base shadow-xl shadow-emerald-500/25 transition flex items-center gap-2"
-              >
-                Quero Testar 15 Dias Grátis <ArrowRight className="w-4 h-4" />
-              </a>
-              <Link
-                to={demoPath}
-                target="_blank"
-                className="px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold text-sm sm:text-base transition flex items-center gap-2"
-              >
-                <Store className="w-4 h-4 text-emerald-400" /> Delivery Modelo
-              </Link>
-              {clinicDemoPath && (
-                <Link
-                  to={clinicDemoPath}
-                  target="_blank"
-                  className="px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-cyan-500/50 text-white font-bold text-sm sm:text-base transition flex items-center gap-2"
+            <div className="pt-2 space-y-4">
+              <div className="flex justify-center">
+                <a
+                  href="#teste-gratis"
+                  className="px-8 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm sm:text-base shadow-xl shadow-emerald-500/25 transition flex items-center gap-2"
                 >
-                  <Stethoscope className="w-4 h-4 text-cyan-400" /> Clínica Modelo
-                </Link>
-              )}
-              {workshopDemoPath && (
-                <Link
-                  to={workshopDemoPath}
-                  target="_blank"
-                  className="px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-amber-500/50 text-white font-bold text-sm sm:text-base transition flex items-center gap-2"
-                >
-                  <Wrench className="w-4 h-4 text-amber-400" /> Oficina Modelo
-                </Link>
-              )}
-            </div>
-
-            {clinicTvPath && (
-              <div className="pt-1">
-                <Link
-                  to={clinicTvPath}
-                  target="_blank"
-                  className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-slate-300 hover:text-emerald-300 transition"
-                >
-                  <Tv className="w-3.5 h-3.5 text-emerald-400" /> Ver também: Modo TV Sala de Espera ao Vivo (sem pen-drive!)
-                </Link>
+                  Quero Testar 15 Dias Grátis <ArrowRight className="w-4 h-4" />
+                </a>
               </div>
-            )}
+
+              {/* Caixinha de Demonstrações ao Vivo (3 Frentes + Modo TV) */}
+              <div className="max-w-2xl mx-auto p-3.5 sm:p-4 rounded-2xl bg-slate-900/80 border border-slate-800/90 shadow-xl space-y-2.5">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  ✨ Teste nossos modelos reais ao vivo agora:
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <Link
+                    to={demoPath}
+                    target="_blank"
+                    className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-emerald-500/40 text-white font-bold text-xs sm:text-sm transition flex items-center gap-2"
+                  >
+                    <Store className="w-4 h-4 text-emerald-400" /> Delivery Modelo
+                  </Link>
+                  {clinicDemoPath && (
+                    <Link
+                      to={clinicDemoPath}
+                      target="_blank"
+                      className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-cyan-500/50 text-white font-bold text-xs sm:text-sm transition flex items-center gap-2"
+                    >
+                      <Stethoscope className="w-4 h-4 text-cyan-400" /> Clínica Modelo
+                    </Link>
+                  )}
+                  {workshopDemoPath && (
+                    <Link
+                      to={workshopDemoPath}
+                      target="_blank"
+                      className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-amber-500/50 text-white font-bold text-xs sm:text-sm transition flex items-center gap-2"
+                    >
+                      <Wrench className="w-4 h-4 text-amber-400" /> Mecânica Modelo
+                    </Link>
+                  )}
+                </div>
+                {clinicTvPath && (
+                  <div className="pt-0.5">
+                    <Link
+                      to={clinicTvPath}
+                      target="_blank"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400 hover:text-emerald-300 transition"
+                    >
+                      <Tv className="w-3.5 h-3.5" /> Ver também: Modo TV Sala de Espera ao Vivo (sem pen-drive!)
+                    </Link>
+                  </div>
+                )}
+              </div>
+            </div>
 
             <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-4 text-xs sm:text-sm text-slate-400 font-medium">
               <span className="flex items-center gap-1.5">
