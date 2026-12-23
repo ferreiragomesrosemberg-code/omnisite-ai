@@ -1074,7 +1074,8 @@ async def ai_build_company(
 
     if applied_changes:
         await db.commit()
-        await db.refresh(company)
+        refreshed = await db.execute(select(Company).where(Company.id == company.id))
+        company = refreshed.scalar_one()
 
     open_orders = await count_open_orders(db, company.id)
     company.effective_delivery_time = resolve_delivery_time(company, open_orders)

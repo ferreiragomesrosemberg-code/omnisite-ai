@@ -95,7 +95,7 @@ export default function AdminAylaBuilder({
         marketingCopy: "",
       },
     ]);
-  }, [slug, companyName]);
+  }, [slug]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -309,18 +309,30 @@ export default function AdminAylaBuilder({
           ];
         });
         if (data.company && onCompanyUpdated) {
-          onCompanyUpdated(data.company);
+          try {
+            onCompanyUpdated(data.company);
+          } catch {
+            // não interrompe a resposta da Ayla se o refresh da tela oscilar
+          }
         }
         if (autoSpeak && replyText) {
           setTimeout(() => speakText(newIdx, replyText), 40);
         }
       }
     } catch {
+      // Mesmo se o sinal do celular oscilar na volta, recarrega a empresa caso o servidor já tenha salvo!
+      if (slug && onCompanyUpdated) {
+        try {
+          onCompanyUpdated({ slug });
+        } catch {
+          // ignore
+        }
+      }
       setMessages((prev) => [
         ...prev,
         {
           sender: "ai",
-          text: "Erro de conexão ao falar com a Ayla Construtora.",
+          text: "A conexão do celular oscilou na resposta — atualizei o painel aqui pra você conferir se a alteração já foi salva (se não salvou, é só enviar de novo!).",
           changes: [],
           marketingCopy: "",
         },
