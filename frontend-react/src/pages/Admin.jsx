@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus, Moon, Sun, Menu, X, CalendarDays, Tv, ArrowUp } from "lucide-react";
+import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus, Moon, Sun, Menu, X, CalendarDays, Tv, ArrowUp, QrCode } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../services/api";
 import LoginForm from "../components/admin/LoginForm";
 import UsersTab from "../components/admin/UsersTab";
@@ -10,6 +10,7 @@ import AppointmentsTab from "../components/admin/AppointmentsTab";
 import WhatsAppTab from "../components/admin/WhatsAppTab";
 import ReportsTab from "../components/admin/ReportsTab";
 import LeadsTab from "../components/admin/LeadsTab";
+import QRCodePlaqueModal from "../components/admin/QRCodePlaqueModal";
 
 const DEFAULT_AUTO_SCHEDULE = {
   mon: { enabled: false, open: "18:00", close: "22:40" },
@@ -90,6 +91,7 @@ export default function Admin() {
   const [feedback, setFeedback] = useState({ type: "", text: "" });
   const [ownerSubscription, setOwnerSubscription] = useState(null);
   const [subUpdatingSlug, setSubUpdatingSlug] = useState("");
+  const [qrPlaqueCompany, setQrPlaqueCompany] = useState(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const mainRef = useRef(null);
 
@@ -496,13 +498,34 @@ export default function Admin() {
               <ExternalLink className="w-4 h-4" /> Ver Site Público
             </Link>
             {(auth.companySlug || editingSlug) && (
-              <Link
-                to={`/tv/${encodeURIComponent(auth.companySlug || editingSlug)}`}
-                target="_blank"
-                className="flex items-center gap-3 px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium text-sm transition"
-              >
-                <Tv className="w-4 h-4 text-emerald-400" /> Modo TV (Sala/Salão)
-              </Link>
+              <>
+                <Link
+                  to={`/tv/${encodeURIComponent(auth.companySlug || editingSlug)}`}
+                  target="_blank"
+                  className="flex items-center gap-3 px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium text-sm transition"
+                >
+                  <Tv className="w-4 h-4 text-emerald-400" /> Modo TV (Sala/Salão)
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setQrPlaqueCompany({
+                      slug: auth.companySlug || editingSlug,
+                      name: form.name || editingSlug,
+                      tagline: form.tagline || "",
+                      logo_url: form.logo_url || "",
+                      primary_color: form.primary_color || "blue",
+                      business_type: form.business_type || "delivery",
+                      phone: form.phone || "",
+                      instagram_url: form.instagram_url || "",
+                    });
+                  }}
+                  className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium text-sm transition cursor-pointer"
+                >
+                  <QrCode className="w-4 h-4 text-sky-400" /> Placa QR Code
+                </button>
+              </>
             )}
           </nav>
         </div>
@@ -644,6 +667,14 @@ export default function Admin() {
                               📺 TV
                             </Link>
                             <button
+                              type="button"
+                              onClick={() => setQrPlaqueCompany(c)}
+                              className="text-xs px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 font-semibold cursor-pointer"
+                              title="Gerar placa QR Code para imprimir"
+                            >
+                              🖨️ QR
+                            </button>
+                            <button
                               onClick={() => loadCompanyIntoForm(c.slug)}
                               className="text-xs px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 font-semibold cursor-pointer"
                             >
@@ -768,6 +799,12 @@ export default function Admin() {
           <ArrowUp className="w-4 h-4" /> Topo
         </button>
       )}
+
+      <QRCodePlaqueModal
+        isOpen={Boolean(qrPlaqueCompany)}
+        onClose={() => setQrPlaqueCompany(null)}
+        company={qrPlaqueCompany}
+      />
     </div>
   );
 }

@@ -8,7 +8,7 @@ from sqlalchemy import select, desc
 from typing import List
 
 from app.database import get_db
-from app.models import Company, Order, User, WhatsAppMessage
+from app.models import Appointment, Company, Order, User, WhatsAppMessage
 from app.schemas import OrderCreate, OrderStatusUpdate, OrderOut
 from app.routers.auth import get_current_user
 from app.routers.whatsapp import get_or_create_conversation
@@ -331,8 +331,71 @@ async def get_company_reports(
     avg_ticket = round(total_revenue / total_orders, 2) if total_orders > 0 else 0.0
     total_revenue = round(total_revenue, 2)
 
+    btype = (getattr(company, "business_type", "delivery") or "delivery").strip().lower()
+    appointments_report = None
+    if btype in ("clinic", "workshop"):
+        appts_res = await db.execute(
+            select(Appointment).where(Appointment.company_id == company.id).order_by(desc(Appointment.id))
+        )
+        all_appts = list(appts_res.scalars().all())
+        if days > 0:
+            cutoff = now_utc - timedelta(days=days)
+            filtered_appts = []
+            for a in all_appts:
+                created = a.created_at
+                if created is None:
+                    filtered_appts.append(a)
+                    continue
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=timezone.utc)
+                if created >= cutoff:
+                    filtered_appts.append(a)
+        else:
+            filtered_appts = all_appts
+
+        valid_appts = [a for a in filtered_appts if a.status != "cancelado"]
+        cancelled_appts = len(filtered_appts) - len(valid_appts)
+        completed_appts = sum(1 for a in valid_appts if a.status == "concluido")
+        confirmed_appts = sum(1 for a in valid_appts if a.status in ("confirmado", "em_atendimento"))
+        with_photo = sum(1 for a in valid_appts if (a.attachment_url or "").strip())
+
+        appt_by_source = {"whatsapp": 0, "web": 0, "manual": 0}
+        srv_counter: Counter[str] = Counter()
+        prof_counter: Counter[str] = Counter()
+        plan_counter: Counter[str] = Counter()
+        for a in valid_appts:
+            src = (a.source or "web").strip().lower()
+            if src not in appt_by_source:
+                src = "web"
+            appt_by_source[src] += 1
+            if (a.service_title or "").strip():
+                srv_counter[a.service_title.strip()] += 1
+            if (a.professional_name or "").strip():
+                prof_counter[a.professional_name.strip()] += 1
+            if (a.insurance_plan or "").strip():
+                plan_counter[a.insurance_plan.strip()] += 1
+
+        total_appts_all = len(filtered_appts)
+        attendance_rate = round((len(valid_appts) / total_appts_all) * 100) if total_appts_all > 0 else 100
+        auto_appts = appt_by_source["whatsapp"] + appt_by_source["web"]
+        appointments_report = {
+            "total_appointments": len(valid_appts),
+            "completed_appointments": completed_appts,
+            "confirmed_appointments": confirmed_appts,
+            "cancelled_appointments": cancelled_appts,
+            "attendance_rate": attendance_rate,
+            "automated_appointments": auto_appts,
+            "estimated_minutes_saved": auto_appts * 6,
+            "with_photo_attachment": with_photo,
+            "by_source": appt_by_source,
+            "top_services": [{"name": n, "qty": q} for n, q in srv_counter.most_common(8)],
+            "top_professionals": [{"name": n, "qty": q} for n, q in prof_counter.most_common(8)],
+            "by_plan": dict(plan_counter.most_common(6)),
+        }
+
     return {
         "company_name": company.name,
+        "business_type": btype,
         "days": days,
         "total_orders": total_orders,
         "cancelled_orders": cancelled_orders,
@@ -349,4 +412,5 @@ async def get_company_reports(
         ],
         "ifood_savings_15": round(total_revenue * 0.15, 2),
         "ifood_savings_23": round(total_revenue * 0.23, 2),
+        "appointments_report": appointments_report,
     }

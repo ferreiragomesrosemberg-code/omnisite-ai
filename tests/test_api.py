@@ -1782,5 +1782,65 @@ async def test_workshop_mode_booking_photo_and_whatsapp_ai():
             assert wa_img.status_code == 200
             assert wa_img.json()["handled"] is True
             assert "veículo" in wa_img.json()["reply"].lower() or "painel" in wa_img.json()["reply"].lower()
+
+            # 5. Mudar status para 'concluido' dispara notificação automática de "PRONTO PARA RETIRADA" no WhatsApp!
+            await client.put(
+                "/api/companies/oficina-teste/whatsapp/config",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                json={"whatsapp_enabled": True, "whatsapp_provider": "simulator"},
+            )
+            appt_id = book.json()["id"]
+            done_res = await client.put(
+                f"/api/appointments/{appt_id}/status",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                json={"status": "concluido"},
+            )
+            assert done_res.status_code == 200
+            convs_res = await client.get(
+                "/api/companies/oficina-teste/whatsapp/conversations",
+                headers={"Authorization": f"Bearer {admin_token}"},
+            )
+            assert convs_res.status_code == 200
+            driver_conv = next(
+                (c for c in convs_res.json() if "999887766" in (c.get("customer_phone") or "")),
+                None,
+            )
+            assert driver_conv is not None
+            msgs_res = await client.get(
+                f"/api/companies/oficina-teste/whatsapp/conversations/{driver_conv['id']}/messages",
+                headers={"Authorization": f"Bearer {admin_token}"},
+            )
+            assert msgs_res.status_code == 200
+            assert any(
+                m["sender"] == "system" and "PRONTO PARA RETIRADA" in m["text"]
+                for m in msgs_res.json()
+            )
+
+            # 6. Cria dono da oficina e valida o relatório dedicado de Agenda / Oficina
+            async with TestSessionLocal() as sess:
+                sess.add(
+                    User(
+                        email="dono_oficina@test.com",
+                        hashed_password=get_password_hash("oficina123"),
+                        role="owner",
+                        company_id=created.json()["id"],
+                    )
+                )
+                await sess.commit()
+            ow_login = await client.post(
+                "/api/auth/login",
+                data={"username": "dono_oficina@test.com", "password": "oficina123"},
+            )
+            ow_token = ow_login.json()["access_token"]
+            rep_w = await client.get(
+                "/api/companies/oficina-teste/reports?days=30",
+                headers={"Authorization": f"Bearer {ow_token}"},
+            )
+            assert rep_w.status_code == 200
+            rbody = rep_w.json()
+            assert rbody["business_type"] == "workshop"
+            assert rbody["appointments_report"]["total_appointments"] >= 1
+            assert rbody["appointments_report"]["completed_appointments"] >= 1
+            assert rbody["appointments_report"]["with_photo_attachment"] >= 1
     finally:
         ai_service.client = original_client

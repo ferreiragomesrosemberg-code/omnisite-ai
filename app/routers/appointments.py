@@ -12,6 +12,7 @@ from app.models import (
     Appointment,
     Company,
     User,
+    WhatsAppMessage,
     WEEKDAY_KEYS,
     _get_brazil_tz,
     _parse_hhmm,
@@ -20,6 +21,7 @@ from app.routers.auth import get_current_user
 from app.routers.upload import save_media_bytes
 from app.schemas import AppointmentCreate, AppointmentOut, AppointmentStatusUpdate
 from app.services.ai_service import ai_service
+from app.services.whatsapp_service import whatsapp_service
 
 router = APIRouter(tags=["Agenda & Agendamentos"])
 
@@ -507,6 +509,61 @@ async def list_company_appointments(
     return appts_res.scalars().all()
 
 
+def build_appointment_status_message(company: Company, appt: Appointment) -> str:
+    """Monta mensagem automática de WhatsApp adaptada para Clínica ou Oficina."""
+    btype = (getattr(company, "business_type", "clinic") or "clinic").strip().lower()
+    date_br = "/".join(reversed(appt.appointment_date.split("-"))) if "-" in (appt.appointment_date or "") else (appt.appointment_date or "")
+    name = appt.patient_name or "Cliente"
+    srv = appt.service_title or "Atendimento"
+    prof_txt = f" com *{appt.professional_name}*" if appt.professional_name else ""
+    vehicle = appt.insurance_plan or "seu veículo"
+
+    if btype == "workshop":
+        if appt.status == "confirmado":
+            return (
+                f"Olá {name}! 🔧 Seu veículo (*{vehicle}*) está confirmado na *{company.name}* "
+                f"para *{srv}* ({date_br} às {appt.appointment_time}). Avisaremos por aqui sobre o andamento!"
+            )
+        if appt.status == "em_atendimento":
+            return (
+                f"Olá {name}! 🛠️ Seu veículo (*{vehicle}*) já entrou *em manutenção* na *{company.name}* "
+                f"(*{srv}*). Assim que finalizar, te avisamos aqui!"
+            )
+        if appt.status == "concluido":
+            return (
+                f"Ótima notícia, {name}! 🚗✅ O serviço *{srv}* no seu veículo (*{vehicle}*) "
+                f"na *{company.name}* já está *PRONTO PARA RETIRADA*!"
+            )
+        if appt.status == "cancelado":
+            return (
+                f"Olá {name}, informamos que o agendamento #{appt.id} (*{srv}* em {date_br} às {appt.appointment_time}) "
+                f"na *{company.name}* foi cancelado. Se quiser remarcar, é só responder por aqui!"
+            )
+        return ""
+
+    # Clínica / Agenda padrão
+    if appt.status == "confirmado":
+        return (
+            f"Olá {name}! ✅ Seu agendamento na *{company.name}* para *{srv}*{prof_txt} "
+            f"no dia *{date_br} às {appt.appointment_time}* está *CONFIRMADO*! Esperamos você."
+        )
+    if appt.status == "em_atendimento":
+        return (
+            f"Olá {name}! Estamos prontos para o seu atendimento de *{srv}*{prof_txt} na *{company.name}*. 😊"
+        )
+    if appt.status == "concluido":
+        return (
+            f"Obrigado por escolher a *{company.name}*, {name}! 💙 "
+            f"Esperamos que seu atendimento de *{srv}* tenha sido excelente. Precisando de novo agendamento, é só chamar por aqui!"
+        )
+    if appt.status == "cancelado":
+        return (
+            f"Olá {name}, informamos que o agendamento #{appt.id} (*{srv}* em {date_br} às {appt.appointment_time}) "
+            f"na *{company.name}* foi cancelado. Se desejar reagendar, é só responder por aqui!"
+        )
+    return ""
+
+
 @router.put("/appointments/{appointment_id}/status", response_model=AppointmentOut)
 async def update_appointment_status(
     appointment_id: int,
@@ -528,6 +585,32 @@ async def update_appointment_status(
     appt.status = next_status
     await db.commit()
     await db.refresh(appt)
+
+    # Notificação automática no WhatsApp (Clínica e Oficina) quando o cliente tem telefone cadastrado
+    if appt.patient_phone and next_status in {"confirmado", "em_atendimento", "concluido", "cancelado"}:
+        comp_res = await db.execute(select(Company).where(Company.id == appt.company_id))
+        company = comp_res.scalar_one_or_none()
+        if company and (company.whatsapp_enabled or company.whatsapp_provider == "simulator"):
+            status_msg = build_appointment_status_message(company, appt)
+            if status_msg:
+                try:
+                    from app.routers.whatsapp import get_or_create_conversation
+                    await whatsapp_service.send_text(company, appt.patient_phone, status_msg)
+                    conv = await get_or_create_conversation(
+                        db, company.id, appt.patient_phone, appt.patient_name
+                    )
+                    db.add(
+                        WhatsAppMessage(
+                            conversation_id=conv.id,
+                            sender="system",
+                            message_type="text",
+                            text=status_msg,
+                        )
+                    )
+                    await db.commit()
+                except Exception as err:
+                    print(f"[Aviso] Falha ao notificar status do agendamento #{appt.id} no WhatsApp: {err}")
+
     return appt
 
 
