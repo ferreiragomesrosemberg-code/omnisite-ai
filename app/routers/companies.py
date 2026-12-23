@@ -247,6 +247,7 @@ async def create_company(
         tv_ticker_text=(payload.tv_ticker_text or "").strip()[:600],
         ai_avatar_name=(payload.ai_avatar_name or "").strip()[:60],
         ai_avatar_url=(payload.ai_avatar_url or "").strip()[:300],
+        ai_avatar_video_url=(payload.ai_avatar_video_url or "").strip()[:300],
         email=payload.email,
         phone=payload.phone,
         address=payload.address,
@@ -342,6 +343,8 @@ async def update_company(
             company.ai_avatar_name = payload.ai_avatar_name.strip()[:60]
         if payload.ai_avatar_url is not None:
             company.ai_avatar_url = payload.ai_avatar_url.strip()[:300]
+        if payload.ai_avatar_video_url is not None:
+            company.ai_avatar_video_url = payload.ai_avatar_video_url.strip()[:300]
     if payload.email is not None:
         company.email = payload.email
     if payload.phone is not None:

@@ -40,6 +40,7 @@ async def migrate_columns(conn):
             ("team_members_json", "TEXT DEFAULT '[]'"),
             ("ai_avatar_name", "VARCHAR(60) DEFAULT ''"),
             ("ai_avatar_url", "VARCHAR(300) DEFAULT ''"),
+            ("ai_avatar_video_url", "VARCHAR(300) DEFAULT ''"),
             ("instagram_url", "VARCHAR(300) DEFAULT ''"),
             ("maps_url", "VARCHAR(300) DEFAULT ''"),
             ("whatsapp_enabled", "BOOLEAN DEFAULT FALSE"),

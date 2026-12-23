@@ -1045,6 +1045,22 @@ export default function CompanyForm({
                   <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFieldUpload(e, "ai_avatar_url")} />
                 </label>
               </div>
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center pt-1">
+                <input
+                  type="text"
+                  placeholder="🎬 Vídeo curto falando em loop (MP4/WebM — VIP opcional, libera Palco Ao Vivo no chat!)"
+                  value={form.ai_avatar_video_url || ""}
+                  onChange={(e) => setForm({ ...form, ai_avatar_video_url: e.target.value })}
+                  className="md:col-span-9 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs outline-none"
+                />
+                <label className="md:col-span-3 inline-flex items-center justify-center gap-1.5 text-xs bg-purple-600 hover:bg-purple-700 text-white px-3 py-2 rounded-xl font-bold cursor-pointer shadow-xs transition">
+                  <Video className="w-3.5 h-3.5" /> Enviar Vídeo IA
+                  <input type="file" accept="video/mp4,video/webm" className="hidden" onChange={(e) => handleFieldUpload(e, "ai_avatar_video_url")} />
+                </label>
+              </div>
+              <p className="text-[11px] text-indigo-900/75">
+                Quando o vídeo estiver preenchido, o chat desta empresa libera o <strong>Palco Ao Vivo por Voz</strong> (só o Super Admin pode ativar!).
+              </p>
             </div>
           </div>
         )}

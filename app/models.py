@@ -139,6 +139,7 @@ class Company(Base):
     tv_ticker_text = Column(Text, default="")
     ai_avatar_name = Column(String(60), default="")
     ai_avatar_url = Column(String(300), default="")
+    ai_avatar_video_url = Column(String(300), default="")
 
     # Contatos
     email = Column(String(100), default="")

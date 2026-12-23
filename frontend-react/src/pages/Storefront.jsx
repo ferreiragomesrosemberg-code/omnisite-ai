@@ -1209,6 +1209,7 @@ export default function Storefront() {
             isClinic={isClinic}
             aiAvatarName={company.ai_avatar_name || ""}
             aiAvatarUrl={company.ai_avatar_url || ""}
+            aiAvatarVideoUrl={company.ai_avatar_video_url || ""}
             themeBg={theme.bg}
             themeBgStyle={theme.bgStyle}
             cartSummary={cartSummary}

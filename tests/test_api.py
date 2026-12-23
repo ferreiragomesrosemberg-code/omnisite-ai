@@ -1923,3 +1923,46 @@ async def test_dynamic_company_pwa_manifest():
         assert data["display"] == "standalone"
         assert data["start_url"] == "/loja/loja-a"
         assert len(data["icons"]) >= 2
+
+
+@pytest.mark.asyncio
+async def test_vip_avatar_video_locked_to_super_admin():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Dono comum tenta ativar vídeo VIP no próprio cadastro -> ignorado pelo backend!
+        login_owner = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        owner_token = login_owner.json()["access_token"]
+        owner_put = await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {owner_token}"},
+            json={
+                "ai_avatar_name": "Tentativa",
+                "ai_avatar_video_url": "https://cdn.example.com/hack.mp4",
+                "tv_ticker_text": "Wi-Fi: LojaA_5G • Aceitamos Pix!",
+            },
+        )
+        assert owner_put.status_code == 200
+        assert owner_put.json()["ai_avatar_video_url"] == ""
+        assert owner_put.json()["tv_ticker_text"] == "Wi-Fi: LojaA_5G • Aceitamos Pix!"
+
+        # 2. Super-Admin libera o Avatar VIP em vídeo -> salvo e retornado normalmente!
+        login_admin = await client.post(
+            "/api/auth/login",
+            data={"username": "admin@test.com", "password": "admin123"},
+        )
+        admin_token = login_admin.json()["access_token"]
+        admin_put = await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={
+                "ai_avatar_name": "Clara",
+                "ai_avatar_url": "/media/ayla-avatar.jpg",
+                "ai_avatar_video_url": "/media/ayla-talking-loop.mp4",
+            },
+        )
+        assert admin_put.status_code == 200
+        assert admin_put.json()["ai_avatar_name"] == "Clara"
+        assert admin_put.json()["ai_avatar_video_url"] == "/media/ayla-talking-loop.mp4"
