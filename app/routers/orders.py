@@ -8,7 +8,7 @@ from sqlalchemy import select, desc
 from typing import List
 
 from app.database import get_db
-from app.models import Appointment, Company, Order, User, WhatsAppMessage
+from app.models import Appointment, Company, Order, User, WhatsAppConversation, WhatsAppMessage
 from app.schemas import OrderCreate, OrderStatusUpdate, OrderOut
 from app.routers.auth import get_current_user
 from app.routers.whatsapp import get_or_create_conversation
@@ -413,4 +413,188 @@ async def get_company_reports(
         "ifood_savings_15": round(total_revenue * 0.15, 2),
         "ifood_savings_23": round(total_revenue * 0.23, 2),
         "appointments_report": appointments_report,
+    }
+
+
+def _normalize_customer_phone_key(raw_phone: str) -> str:
+    digits = re.sub(r"\D", "", str(raw_phone or ""))
+    if not digits:
+        return ""
+    if digits.startswith("55") and len(digits) >= 12:
+        digits = digits[2:]
+    return digits[-11:] if len(digits) > 11 else digits
+
+
+def _ensure_utc(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+@router.get("/companies/{slug}/customers")
+async def get_company_customers(
+    slug: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Base de Clientes (CRM) consolidada e 100% privada do login da própria empresa."""
+    res = await db.execute(select(Company).where(Company.slug == slug))
+    company = res.scalar_one_or_none()
+    if not company:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
+
+    if current_user.company_id != company.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="A base de clientes (CRM) é exclusiva do login da própria empresa.",
+        )
+
+    btype = (getattr(company, "business_type", "delivery") or "delivery").strip().lower()
+
+    orders_res = await db.execute(
+        select(Order).where(Order.company_id == company.id).order_by(desc(Order.id))
+    )
+    all_orders = list(orders_res.scalars().all())
+
+    appts_res = await db.execute(
+        select(Appointment).where(Appointment.company_id == company.id).order_by(desc(Appointment.id))
+    )
+    all_appts = list(appts_res.scalars().all())
+
+    conv_res = await db.execute(
+        select(WhatsAppConversation)
+        .where(WhatsAppConversation.company_id == company.id)
+        .order_by(desc(WhatsAppConversation.updated_at))
+    )
+    all_convs = list(conv_res.scalars().all())
+
+    customers: dict[str, dict] = {}
+
+    def get_entry(name: str, phone: str) -> dict | None:
+        clean_name = (name or "").strip()
+        clean_phone = (phone or "").strip()
+        phone_key = _normalize_customer_phone_key(clean_phone)
+        if phone_key:
+            key = f"p:{phone_key}"
+        elif clean_name:
+            key = f"n:{clean_name.lower()}"
+        else:
+            return None
+
+        entry = customers.get(key)
+        if not entry:
+            entry = {
+                "key": key,
+                "name": clean_name or "Cliente sem nome",
+                "phone": clean_phone,
+                "orders_count": 0,
+                "appointments_count": 0,
+                "total_spent": 0.0,
+                "last_visit": None,
+                "last_summary": "",
+                "extra_info": "",
+                "channels": set(),
+            }
+            customers[key] = entry
+        else:
+            if clean_name and (entry["name"] in ("Cliente sem nome", "Cliente WhatsApp", "") or len(clean_name) > len(entry["name"])):
+                entry["name"] = clean_name
+            if clean_phone and not entry["phone"]:
+                entry["phone"] = clean_phone
+        return entry
+
+    def touch_visit(entry: dict, dt: datetime | None, summary: str = "", extra: str = ""):
+        dt_utc = _ensure_utc(dt)
+        if dt_utc and (entry["last_visit"] is None or dt_utc > entry["last_visit"]):
+            entry["last_visit"] = dt_utc
+            if summary:
+                entry["last_summary"] = summary
+            if extra:
+                entry["extra_info"] = extra
+        else:
+            if summary and not entry["last_summary"]:
+                entry["last_summary"] = summary
+            if extra and not entry["extra_info"]:
+                entry["extra_info"] = extra
+
+    # 1. Pedidos válidos
+    for o in all_orders:
+        if (o.status or "").lower() == "cancelado":
+            continue
+        entry = get_entry(o.customer_name, o.customer_phone)
+        if not entry:
+            continue
+        entry["orders_count"] += 1
+        entry["total_spent"] += _parse_brl_amount(o.total_display)
+        src = "whatsapp" if (o.source or "").lower() == "whatsapp" else "web"
+        entry["channels"].add(src)
+        first_item = next((ln.strip().lstrip("•-*").strip() for ln in (o.items_text or "").splitlines() if ln.strip()), "")
+        touch_visit(entry, o.created_at, summary=first_item[:90], extra=(o.address or "").strip()[:100])
+
+    # 2. Agendamentos válidos (Clínicas & Oficinas)
+    for a in all_appts:
+        if (a.status or "").lower() == "cancelado":
+            continue
+        entry = get_entry(a.patient_name, a.patient_phone)
+        if not entry:
+            continue
+        entry["appointments_count"] += 1
+        src = (a.source or "web").strip().lower()
+        entry["channels"].add(src if src in ("whatsapp", "web", "manual") else "web")
+        summary = (a.service_title or "").strip()
+        if (a.professional_name or "").strip():
+            summary = f"{summary} ({a.professional_name.strip()})"
+        touch_visit(entry, a.created_at, summary=summary[:100], extra=(a.insurance_plan or "").strip()[:80])
+
+    # 3. Conversas WhatsApp IA (captura também contatos que conversaram no Zap)
+    for conv in all_convs:
+        entry = get_entry(conv.customer_name or "Cliente WhatsApp", conv.customer_phone)
+        if not entry:
+            continue
+        entry["channels"].add("whatsapp")
+        touch_visit(entry, conv.updated_at or conv.created_at, summary="Contato via WhatsApp IA")
+
+    now_utc = datetime.now(timezone.utc)
+    result_list = []
+    for entry in customers.values():
+        interactions = entry["orders_count"] + entry["appointments_count"]
+        last_dt = entry["last_visit"]
+        days_since = max(0, int((now_utc - last_dt).total_seconds() // 86400)) if last_dt else None
+        result_list.append({
+            "key": entry["key"],
+            "name": entry["name"],
+            "phone": entry["phone"],
+            "orders_count": entry["orders_count"],
+            "appointments_count": entry["appointments_count"],
+            "interactions_count": interactions,
+            "total_spent": round(entry["total_spent"], 2),
+            "last_visit": last_dt.isoformat() if last_dt else None,
+            "days_since_last_visit": days_since,
+            "last_summary": entry["last_summary"],
+            "extra_info": entry["extra_info"],
+            "channels": sorted(entry["channels"]),
+        })
+
+    result_list.sort(
+        key=lambda c: (c["interactions_count"], c["total_spent"], c["last_visit"] or ""),
+        reverse=True,
+    )
+
+    total_customers = len(result_list)
+    recurring_customers = sum(1 for c in result_list if c["interactions_count"] >= 2)
+    whatsapp_customers = sum(1 for c in result_list if "whatsapp" in c["channels"] or bool(c["phone"]))
+    inactive_15d = sum(1 for c in result_list if c["days_since_last_visit"] is not None and c["days_since_last_visit"] >= 15)
+    total_spent_all = round(sum(c["total_spent"] for c in result_list), 2)
+
+    return {
+        "company_name": company.name,
+        "business_type": btype,
+        "summary": {
+            "total_customers": total_customers,
+            "recurring_customers": recurring_customers,
+            "whatsapp_customers": whatsapp_customers,
+            "inactive_15d": inactive_15d,
+            "total_spent_all": total_spent_all,
+        },
+        "customers": result_list,
     }

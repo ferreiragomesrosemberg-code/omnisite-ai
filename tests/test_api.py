@@ -1852,3 +1852,61 @@ async def test_workshop_mode_booking_photo_and_whatsapp_ai():
             assert rbody["appointments_report"]["with_photo_attachment"] >= 1
     finally:
         ai_service.client = original_client
+
+
+@pytest.mark.asyncio
+async def test_customers_crm_privacy_and_deduplication():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Super-Admin NÃO pode ver a base de clientes (CRM) de uma empresa -> 403
+        login_admin = await client.post(
+            "/api/auth/login",
+            data={"username": "admin@test.com", "password": "admin123"},
+        )
+        admin_token = login_admin.json()["access_token"]
+        forb = await client.get(
+            "/api/companies/loja-a/customers",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert forb.status_code == 403
+
+        # 2. Cria 2 pedidos para o mesmo telefone com formatações diferentes (55 vs sem 55)
+        for idx, phone_fmt in enumerate(["(65) 98765-4321", "5565987654321"]):
+            p = await client.post(
+                "/api/companies/loja-a/orders",
+                headers={"X-Forwarded-For": f"10.22.0.{idx + 1}"},
+                json={
+                    "customer_name": "Fernanda Lima",
+                    "customer_phone": phone_fmt,
+                    "delivery_type": "Entrega",
+                    "address": "Rua das Flores, 50 - Centro",
+                    "payment_method": "Pix",
+                    "items_text": "1x Espeto Completo (R$ 40,00)",
+                    "total_display": "R$ 40,00",
+                },
+            )
+            assert p.status_code == 201
+
+        # 3. Dono da loja acessa o CRM e vê Fernanda unificada como cliente VIP (2 pedidos, R$ 80,00)
+        login_owner = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        owner_token = login_owner.json()["access_token"]
+        crm = await client.get(
+            "/api/companies/loja-a/customers",
+            headers={"Authorization": f"Bearer {owner_token}"},
+        )
+        assert crm.status_code == 200
+        body = crm.json()
+        assert body["summary"]["total_customers"] >= 1
+        assert body["summary"]["recurring_customers"] >= 1
+        fernanda = next(
+            (c for c in body["customers"] if "Fernanda" in c["name"]),
+            None,
+        )
+        assert fernanda is not None
+        assert fernanda["orders_count"] == 2
+        assert fernanda["interactions_count"] == 2
+        assert fernanda["total_spent"] == 80.0
+        assert "Centro" in fernanda["extra_info"]

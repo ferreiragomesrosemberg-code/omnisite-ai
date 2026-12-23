@@ -9,6 +9,7 @@ import OrdersTab from "../components/admin/OrdersTab";
 import AppointmentsTab from "../components/admin/AppointmentsTab";
 import WhatsAppTab from "../components/admin/WhatsAppTab";
 import ReportsTab from "../components/admin/ReportsTab";
+import CustomersTab from "../components/admin/CustomersTab";
 import LeadsTab from "../components/admin/LeadsTab";
 import ProposalGeneratorTab from "../components/admin/ProposalGeneratorTab";
 import QRCodePlaqueModal from "../components/admin/QRCodePlaqueModal";
@@ -464,14 +465,25 @@ export default function Admin() {
             </button>
 
             {auth.role !== "admin" && (
-              <button
-                onClick={() => selectTab("reports")}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
-                  activeTab === "reports" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
-                }`}
-              >
-                <BarChart3 className="w-4 h-4" /> Relatórios
-              </button>
+              <>
+                <button
+                  onClick={() => selectTab("customers")}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
+                    activeTab === "customers" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
+                  }`}
+                >
+                  <Users className="w-4 h-4" />{" "}
+                  {form.business_type === "clinic" ? "Pacientes (CRM)" : "Clientes (CRM)"}
+                </button>
+                <button
+                  onClick={() => selectTab("reports")}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
+                    activeTab === "reports" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
+                  }`}
+                >
+                  <BarChart3 className="w-4 h-4" /> Relatórios
+                </button>
+              </>
             )}
 
             {auth.role === "admin" && (
@@ -784,6 +796,10 @@ export default function Admin() {
             defaultSlug={auth.companySlug || editingSlug}
             role={auth.role}
           />
+        )}
+
+        {activeTab === "customers" && auth.role !== "admin" && (
+          <CustomersTab defaultSlug={auth.companySlug || editingSlug} />
         )}
 
         {activeTab === "reports" && auth.role !== "admin" && (
