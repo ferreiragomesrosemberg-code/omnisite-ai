@@ -2084,5 +2084,25 @@ async def test_ayla_builder_updates_company_and_enforces_tenant_auth():
             assert post_res.status_code == 200
             assert len(post_res.json()["marketing_copy"]) > 20
             assert "/loja/loja-a" in post_res.json()["marketing_copy"]
+
+            # 8. Superpoder Visão: enviar foto do cardápio e foto de banner direto pra Ayla
+            menu_img_res = await client.post(
+                "/api/companies/loja-a/ai-builder/image",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                data={"action": "menu", "instruction": "Cadastra esse cardápio"},
+                files={"file": ("cardapio.jpg", b"\xff\xd8\xfffakejpg", "image/jpeg")},
+            )
+            assert menu_img_res.status_code == 200
+            assert len(menu_img_res.json()["applied_changes"]) >= 1
+            assert len(menu_img_res.json()["company"]["services"]) >= 2
+
+            banner_img_res = await client.post(
+                "/api/companies/loja-a/ai-builder/image",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                data={"action": "banner", "instruction": "Coloca como banner"},
+                files={"file": ("fachada.jpg", b"\xff\xd8\xfffakejpg", "image/jpeg")},
+            )
+            assert banner_img_res.status_code == 200
+            assert banner_img_res.json()["company"]["banner_url"] != ""
     finally:
         ai_service.client = original_client

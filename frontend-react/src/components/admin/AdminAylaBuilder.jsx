@@ -17,6 +17,7 @@ import {
   Copy,
   Check,
   Megaphone,
+  Camera,
 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 
@@ -61,8 +62,12 @@ export default function AdminAylaBuilder({
   const [loadingAudioIdx, setLoadingAudioIdx] = useState(null);
   const [speakingIdx, setSpeakingIdx] = useState(null);
   const [copiedPostIdx, setCopiedPostIdx] = useState(null);
+  const [pendingFile, setPendingFile] = useState(null);
+  const [pendingPreviewUrl, setPendingPreviewUrl] = useState("");
+  const [imageAction, setImageAction] = useState("menu"); // menu | banner | logo | product
 
   const recognitionRef = useRef(null);
+  const fileInputRef = useRef(null);
   const bottomRef = useRef(null);
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
@@ -250,6 +255,128 @@ export default function AdminAylaBuilder({
       rec.start();
     } catch {
       setListening(false);
+    }
+  }
+
+  function clearPendingImage() {
+    if (pendingPreviewUrl) {
+      URL.revokeObjectURL(pendingPreviewUrl);
+    }
+    setPendingFile(null);
+    setPendingPreviewUrl("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function handlePickFile(e) {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    if (pendingPreviewUrl) URL.revokeObjectURL(pendingPreviewUrl);
+    setPendingFile(f);
+    setPendingPreviewUrl(URL.createObjectURL(f));
+    setImageAction("menu");
+  }
+
+  async function sendPendingImage() {
+    if (!pendingFile || !slug || loading) return;
+    stopAudio();
+
+    const actionLabels = {
+      menu: "📋 Ler foto do cardápio/tabela e cadastrar itens",
+      banner: "🖼️ Usar foto como Banner de Capa",
+      logo: "🏷️ Usar foto como Logo da empresa",
+      product: "📸 Aplicar foto em produto/serviço",
+    };
+    const userNote = input.trim();
+    const userDisplay = userNote
+      ? `${actionLabels[imageAction] || "📷 Foto enviada"}\n"${userNote}"`
+      : actionLabels[imageAction] || "📷 Foto enviada";
+
+    const fileToSend = pendingFile;
+    const actionToSend = imageAction;
+
+    setMessages((prev) => [...prev, { sender: "user", text: userDisplay }]);
+    setInput("");
+    clearPendingImage();
+    setLoading(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", fileToSend);
+      formData.append("instruction", userNote);
+      formData.append("action", actionToSend);
+
+      const token = localStorage.getItem("omnisite_token");
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+
+      const res = await fetch(
+        `${API_BASE_URL}/companies/${encodeURIComponent(slug)}/ai-builder/image`,
+        {
+          method: "POST",
+          headers,
+          body: formData,
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            sender: "ai",
+            text:
+              data.detail ||
+              "Não consegui processar essa imagem agora. Tente novamente!",
+            changes: [],
+            marketingCopy: "",
+          },
+        ]);
+      } else {
+        const replyText = data.reply || "Imagem processada e salva com sucesso!";
+        const changes = Array.isArray(data.applied_changes)
+          ? data.applied_changes
+          : [];
+        let newIdx = 0;
+        setMessages((prev) => {
+          newIdx = prev.length;
+          return [
+            ...prev,
+            {
+              sender: "ai",
+              text: replyText,
+              changes,
+              marketingCopy: "",
+            },
+          ];
+        });
+        if (data.company && onCompanyUpdated) {
+          try {
+            onCompanyUpdated(data.company);
+          } catch {
+            // ignore
+          }
+        }
+        if (autoSpeak && replyText) {
+          setTimeout(() => speakText(newIdx, replyText), 40);
+        }
+      }
+    } catch {
+      if (slug && onCompanyUpdated) {
+        try {
+          onCompanyUpdated({ slug });
+        } catch {
+          // ignore
+        }
+      }
+      setMessages((prev) => [
+        ...prev,
+        {
+          sender: "ai",
+          text: "A conexão oscilou ao enviar a foto — atualizei o painel pra você conferir se já foi salva!",
+          changes: [],
+          marketingCopy: "",
+        },
+      ]);
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -685,15 +812,92 @@ export default function AdminAylaBuilder({
             <div ref={bottomRef} />
           </div>
 
-          {/* Entrada texto + microfone */}
+          {/* Prévia de Foto Selecionada (Cardápio OCR, Banner, Logo ou Produto) */}
+          {pendingFile && (
+            <div className="px-3 py-2.5 bg-slate-900 border-t border-emerald-500/40 space-y-2">
+              <div className="flex items-center gap-2.5">
+                {pendingPreviewUrl && (
+                  <img
+                    src={pendingPreviewUrl}
+                    alt="Prévia"
+                    className="w-12 h-12 rounded-xl object-cover border border-slate-700 shrink-0"
+                  />
+                )}
+                <div className="flex-1 min-w-0">
+                  <p className="text-[11px] font-extrabold text-emerald-300 truncate">
+                    📷 O que a Ayla deve fazer com esta foto?
+                  </p>
+                  <p className="text-[10px] text-slate-400 truncate">
+                    {pendingFile.name}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={clearPendingImage}
+                  className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                  title="Remover foto"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {[
+                  { id: "menu", label: "📋 Ler Cardápio" },
+                  { id: "banner", label: "🖼️ Banner" },
+                  { id: "logo", label: "🏷️ Logo" },
+                  { id: "product", label: "📸 Foto Item" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setImageAction(opt.id)}
+                    className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      imageAction === opt.id
+                        ? "bg-emerald-500 text-slate-950 shadow"
+                        : "bg-slate-800 hover:bg-slate-700 text-slate-300"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Entrada texto + foto + microfone */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               stopListening();
-              sendInstruction();
+              if (pendingFile) {
+                sendPendingImage();
+              } else {
+                sendInstruction();
+              }
             }}
-            className="p-3 bg-slate-900 border-t border-slate-800 flex items-center gap-2"
+            className="p-3 bg-slate-900 border-t border-slate-800 flex items-center gap-1.5"
           >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handlePickFile}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={loading}
+              className={`p-2.5 rounded-xl font-bold transition cursor-pointer ${
+                pendingFile
+                  ? "bg-emerald-500 text-slate-950"
+                  : "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+              }`}
+              title="Enviar foto de cardápio impresso, logo, banner ou produto"
+              aria-label="Enviar foto para a Ayla"
+            >
+              <Camera className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={handleToggleMic}
@@ -711,15 +915,19 @@ export default function AdminAylaBuilder({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={
-                listening
+                pendingFile
+                  ? imageAction === "product"
+                    ? "Digite o nome do item (ex: Picanha)..."
+                    : "Opcional: observação — clique Enviar!"
+                  : listening
                   ? "🎙️ Pode falar seu comando agora..."
-                  : "Fale ou digite qualquer comando pra Ayla..."
+                  : "Fale, digite ou mande foto (📷)..."
               }
-              className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-xs sm:text-sm text-white"
+              className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-xs sm:text-sm text-white"
             />
             <button
               type="submit"
-              disabled={loading || !input.trim()}
+              disabled={loading || (!input.trim() && !pendingFile)}
               className="p-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black transition cursor-pointer"
               aria-label="Enviar pedido para Ayla"
             >

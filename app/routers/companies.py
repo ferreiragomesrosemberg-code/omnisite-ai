@@ -1,6 +1,7 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 import json
+import os
 import re
 import unicodedata
 from urllib.parse import quote
@@ -22,6 +23,7 @@ from app.schemas import (
     SubscriptionActionRequest,
 )
 from app.routers.auth import get_current_user, require_admin
+from app.routers.upload import save_media_bytes
 from app.services.ai_service import ai_service, count_open_orders, resolve_delivery_time
 
 router = APIRouter(prefix="/companies", tags=["Empresas Multi-tenant"])
@@ -1084,5 +1086,167 @@ async def ai_build_company(
         "reply": ai_out.get("reply") or "Alterações aplicadas e salvas!",
         "applied_changes": applied_changes,
         "marketing_copy": str(ai_out.get("marketing_copy") or "").strip(),
+        "company": CompanyAdminSchema.model_validate(company).model_dump(mode="json"),
+    }
+
+
+@router.post("/{slug}/ai-builder/image")
+async def ai_build_company_from_image(
+    slug: str,
+    file: UploadFile = File(...),
+    instruction: str = Form(""),
+    action: str = Form("auto"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Ayla Gerente IA com Visão: lê foto de cardápio/tabela e cadastra itens, ou sobe foto direto como Logo, Banner ou Foto de Produto."""
+    result = await db.execute(select(Company).where(Company.slug == slug))
+    company = result.scalar_one_or_none()
+    if not company:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
+
+    if current_user.role != "admin" and current_user.company_id != company.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Acesso negado: você só pode editar a sua própria empresa.",
+        )
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Imagem vazia.")
+    if len(content) > 12 * 1024 * 1024:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Imagem muito grande (máximo 12 MB).")
+
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+        ext = ".jpg"
+
+    instr = (instruction or "").strip()
+    instr_norm = _norm_text(instr)
+    act = (action or "auto").strip().lower()
+
+    # Decide ação automaticamente se action == "auto"
+    matched_product_srv = None
+    if act == "auto":
+        if any(w in instr_norm for w in ("logo", "logomarca", "logotipo")):
+            act = "logo"
+        elif any(w in instr_norm for w in ("banner", "capa", "fachada")):
+            act = "banner"
+        elif any(w in instr_norm for w in ("cardapio", "tabela", "lista", "importa", "cadastra", "menu")):
+            act = "menu"
+        else:
+            # Verifica se o usuário citou algum produto/serviço existente (ex: "coloca essa foto na picanha")
+            if instr_norm and company.services:
+                for srv in company.services:
+                    s_norm = _norm_text(srv.title)
+                    if s_norm and (s_norm in instr_norm or any(tok in s_norm for tok in instr_norm.split() if len(tok) >= 4)):
+                        matched_product_srv = srv
+                        act = "product"
+                        break
+            if act == "auto":
+                act = "menu"
+
+    applied_changes: list[str] = []
+    reply = ""
+
+    if act == "logo":
+        url = await save_media_bytes(content, ext=ext, folder="omnisite_ai")
+        company.logo_url = url
+        applied_changes.append("🏷️ Nova logo salva no site")
+        reply = f"Prontinho! Já subi sua nova logo e apliquei em {company.name}. Clique abaixo para ver ao vivo!"
+    elif act == "banner":
+        url = await save_media_bytes(content, ext=ext, folder="omnisite_ai")
+        company.banner_url = url
+        applied_changes.append("🖼️ Novo banner de capa salvo no site")
+        reply = f"Ficou lindo! Já subi a foto e atualizei o banner de capa de {company.name}."
+    elif act == "product":
+        if not matched_product_srv and company.services and instr_norm:
+            for srv in company.services:
+                s_norm = _norm_text(srv.title)
+                if s_norm and (s_norm in instr_norm or any(tok in s_norm for tok in instr_norm.split() if len(tok) >= 4)):
+                    matched_product_srv = srv
+                    break
+        if not matched_product_srv:
+            return {
+                "reply": "Não encontrei qual produto/serviço deve receber essa foto. Me diga o nome exato do item (ex: 'coloca na Picanha')!",
+                "applied_changes": [],
+                "marketing_copy": "",
+                "company": CompanyAdminSchema.model_validate(company).model_dump(mode="json"),
+            }
+        url = await save_media_bytes(content, ext=ext, folder="omnisite_ai")
+        matched_product_srv.image_url = url
+        applied_changes.append(f"📸 Foto aplicada em: {matched_product_srv.title}")
+        reply = f"Prontinho! Apliquei a foto em {matched_product_srv.title} e já deixei salvo no site!"
+    else:
+        # Leitura de Cardápio / Tabela de Preços por IA (Gemini Vision)
+        extracted = await ai_service.parse_menu_from_image(
+            content,
+            mime_type=file.content_type or "image/jpeg",
+            default_category="",
+        )
+        if not extracted:
+            return {
+                "reply": "Não consegui ler itens nessa foto. Tente tirar uma foto mais nítida e iluminada do cardápio ou tabela de preços!",
+                "applied_changes": [],
+                "marketing_copy": "",
+                "company": CompanyAdminSchema.model_validate(company).model_dump(mode="json"),
+            }
+        existing_titles = {str(s.title or "").strip().lower() for s in (company.services or [])}
+        added_count = 0
+        for item in extracted[:50]:
+            title = str(item.get("title") or "").strip()[:100]
+            if not title:
+                continue
+            opts_raw = item.get("options") if isinstance(item.get("options"), list) else []
+            opts_clean = [
+                {
+                    "name": str(o.get("name") or "").strip(),
+                    "price": str(o.get("price") or "").strip(),
+                    "description": str(o.get("description") or "").strip(),
+                }
+                for o in opts_raw
+                if isinstance(o, dict) and str(o.get("name") or "").strip()
+            ]
+            if title.lower() in existing_titles:
+                for existing in company.services:
+                    if existing.title.strip().lower() == title.lower():
+                        if item.get("price"):
+                            existing.price = str(item.get("price")).strip()[:40]
+                        if item.get("description"):
+                            existing.description = str(item.get("description")).strip()
+                        if opts_clean:
+                            existing.options_json = json.dumps(opts_clean, ensure_ascii=False)
+                        added_count += 1
+                        break
+                continue
+            company.services.append(
+                Service(
+                    title=title,
+                    category=str(item.get("category") or "").strip()[:50],
+                    description=str(item.get("description") or "").strip(),
+                    price=str(item.get("price") or "").strip()[:40],
+                    options_json=json.dumps(opts_clean, ensure_ascii=False),
+                    image_url="",
+                    is_available=True,
+                )
+            )
+            existing_titles.add(title.lower())
+            added_count += 1
+
+        applied_changes.append(f"📋 {added_count} item(ns) lidos da foto e salvos no catálogo")
+        reply = f"Incrível! Li a foto do seu cardápio e já cadastrei {added_count} item(ns) com preços em {company.name}. Clique abaixo para ver ao vivo!"
+
+    if applied_changes:
+        await db.commit()
+        refreshed = await db.execute(select(Company).where(Company.id == company.id))
+        company = refreshed.scalar_one()
+
+    open_orders = await count_open_orders(db, company.id)
+    company.effective_delivery_time = resolve_delivery_time(company, open_orders)
+
+    return {
+        "reply": reply,
+        "applied_changes": applied_changes,
+        "marketing_copy": "",
         "company": CompanyAdminSchema.model_validate(company).model_dump(mode="json"),
     }
