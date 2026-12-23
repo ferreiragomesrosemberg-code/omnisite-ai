@@ -280,105 +280,202 @@ export default function Landing() {
         </div>
       </header>
 
-      {/* Hero */}
+      {/* Hero com Ayla IA Ao Vivo Direto na Tela do Site */}
       <section id="topo" className="relative overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.16),_transparent_60%)] pointer-events-none" />
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-16 md:pt-20 md:pb-24 relative">
-          <div className="max-w-3xl mx-auto text-center space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-              <Zap className="w-3.5 h-3.5" />
-              0% de comissão por pedido • R$ 100,00 fixos/mês • 15 dias grátis
-            </div>
-
-            <h1 className="text-3xl sm:text-5xl md:text-[54px] font-black tracking-tight text-white leading-[1.08]">
-              Pare de pagar comissão por pedido. Coloque uma{" "}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">
-                IA atendendo seu WhatsApp 24h
-              </span>
-              .
-            </h1>
-
-            <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl mx-auto">
-              A <strong className="text-white">CiberCosmos IA</strong> entrega o{" "}
-              <strong className="text-white">Site Próprio + Atendente IA no WhatsApp</strong> para{" "}
-              <strong className="text-white">bares, deliveries, clínicas, salões e comércios em geral</strong> — lê
-              texto, <strong className="text-white">ouve áudio</strong>, recebe GPS e imprime comandas com{" "}
-              <strong className="text-white">QR Code de rota</strong>.
-            </p>
-
-            <div className="pt-2 space-y-4">
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <a
-                  href="#teste-gratis"
-                  className="px-7 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm sm:text-base shadow-xl shadow-emerald-500/25 transition flex items-center gap-2"
-                >
-                  Quero Testar 15 Dias Grátis <ArrowRight className="w-4 h-4" />
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setSplashOpen(true)}
-                  className="px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-emerald-500/50 text-white font-bold text-sm sm:text-base shadow-lg transition flex items-center gap-2 cursor-pointer"
-                >
-                  <Play className="w-4 h-4 text-emerald-400 fill-emerald-400" /> Apresentação com a Ayla (37s)
-                </button>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 pb-14 md:pt-16 md:pb-20 relative">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            {/* Coluna Esquerda: Proposta de Valor & Modelos Ao Vivo */}
+            <div className="lg:col-span-7 text-center lg:text-left space-y-5">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                <Zap className="w-3.5 h-3.5" />
+                0% de comissão por pedido • R$ 100,00 fixos/mês • 15 dias grátis
               </div>
 
-              {/* Caixinha de Demonstrações ao Vivo (3 Frentes + Modo TV) */}
-              <div className="max-w-2xl mx-auto p-3.5 sm:p-4 rounded-2xl bg-slate-900/80 border border-slate-800/90 shadow-xl space-y-2.5">
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-                  ✨ Teste nossos modelos reais ao vivo agora:
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-2.5">
-                  <Link
-                    to={demoPath}
-                    target="_blank"
-                    className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-emerald-500/40 text-white font-bold text-xs sm:text-sm transition flex items-center gap-2"
+              <h1 className="text-3xl sm:text-5xl md:text-[50px] font-black tracking-tight text-white leading-[1.08]">
+                Pare de pagar comissão por pedido. Coloque uma{" "}
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">
+                  IA atendendo seu WhatsApp 24h
+                </span>
+                .
+              </h1>
+
+              <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl mx-auto lg:mx-0">
+                A <strong className="text-white">CiberCosmos IA</strong> entrega o{" "}
+                <strong className="text-white">Site Próprio + Atendente IA no WhatsApp</strong> para{" "}
+                <strong className="text-white">bares, deliveries, clínicas, oficinas e comércios</strong> — lê
+                texto, <strong className="text-white">ouve áudio</strong>, analisa fotos, imprime comandas com{" "}
+                <strong className="text-white">QR Code GPS</strong> e oferece <strong className="text-white">Modo TV</strong>.
+              </p>
+
+              <div className="pt-1 space-y-4">
+                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3">
+                  <a
+                    href="#teste-gratis"
+                    className="px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm sm:text-base shadow-xl shadow-emerald-500/25 transition flex items-center gap-2"
                   >
-                    <Store className="w-4 h-4 text-emerald-400" /> Delivery Modelo
-                  </Link>
-                  {clinicDemoPath && (
+                    Quero Testar 15 Dias Grátis <ArrowRight className="w-4 h-4" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("cibercosmos:open-ayla", {
+                          detail: { mode: "stage" },
+                        })
+                      )
+                    }
+                    className="px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-emerald-500/50 text-white font-bold text-sm sm:text-base shadow-lg transition flex items-center gap-2 cursor-pointer"
+                  >
+                    <Mic className="w-4 h-4 text-emerald-400" /> Conversar com a Ayla
+                  </button>
+                </div>
+
+                {/* Caixinha de Demonstrações ao Vivo (3 Frentes + Modo TV) */}
+                <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-900/80 border border-slate-800/90 shadow-xl space-y-2.5">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                    ✨ Teste nossos modelos reais ao vivo agora:
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5">
                     <Link
-                      to={clinicDemoPath}
+                      to={demoPath}
                       target="_blank"
-                      className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-cyan-500/50 text-white font-bold text-xs sm:text-sm transition flex items-center gap-2"
+                      className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-emerald-500/40 text-white font-bold text-xs sm:text-sm transition flex items-center gap-2"
                     >
-                      <Stethoscope className="w-4 h-4 text-cyan-400" /> Clínica Modelo
+                      <Store className="w-4 h-4 text-emerald-400" /> Delivery Modelo
                     </Link>
-                  )}
-                  {workshopDemoPath && (
-                    <Link
-                      to={workshopDemoPath}
-                      target="_blank"
-                      className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-amber-500/50 text-white font-bold text-xs sm:text-sm transition flex items-center gap-2"
-                    >
-                      <Wrench className="w-4 h-4 text-amber-400" /> Mecânica Modelo
-                    </Link>
+                    {clinicDemoPath && (
+                      <Link
+                        to={clinicDemoPath}
+                        target="_blank"
+                        className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-cyan-500/50 text-white font-bold text-xs sm:text-sm transition flex items-center gap-2"
+                      >
+                        <Stethoscope className="w-4 h-4 text-cyan-400" /> Clínica Modelo
+                      </Link>
+                    )}
+                    {workshopDemoPath && (
+                      <Link
+                        to={workshopDemoPath}
+                        target="_blank"
+                        className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-amber-500/50 text-white font-bold text-xs sm:text-sm transition flex items-center gap-2"
+                      >
+                        <Wrench className="w-4 h-4 text-amber-400" /> Mecânica Modelo
+                      </Link>
+                    )}
+                  </div>
+                  {clinicTvPath && (
+                    <div className="pt-0.5">
+                      <Link
+                        to={clinicTvPath}
+                        target="_blank"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400 hover:text-emerald-300 transition"
+                      >
+                        <Tv className="w-3.5 h-3.5" /> Ver também: Modo TV Sala de Espera ao Vivo (sem pen-drive!)
+                      </Link>
+                    </div>
                   )}
                 </div>
-                {clinicTvPath && (
-                  <div className="pt-0.5">
-                    <Link
-                      to={clinicTvPath}
-                      target="_blank"
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400 hover:text-emerald-300 transition"
-                    >
-                      <Tv className="w-3.5 h-3.5" /> Ver também: Modo TV Sala de Espera ao Vivo (sem pen-drive!)
-                    </Link>
-                  </div>
-                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 pt-2 text-xs sm:text-sm text-slate-400 font-medium">
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Entregamos pronto
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Sem fidelidade
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Privacidade total
+                </span>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-4 text-xs sm:text-sm text-slate-400 font-medium">
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Entregamos seu cardápio pronto
-              </span>
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Sem fidelidade ou multa
-              </span>
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Privacidade total do seu caixa
-              </span>
+            {/* Coluna Direita: AYLA AO VIVO SOLTA NA TELA DO SITE (Estilo Holograma!) */}
+            <div className="lg:col-span-5 flex flex-col items-center">
+              <div
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("cibercosmos:open-ayla", {
+                      detail: { mode: "stage" },
+                    })
+                  )
+                }
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    window.dispatchEvent(
+                      new CustomEvent("cibercosmos:open-ayla", {
+                        detail: { mode: "stage" },
+                      })
+                    );
+                  }
+                }}
+                title="Clique para conversar ao vivo na tela com a Ayla"
+                className="group relative w-full max-w-[360px] flex flex-col items-center cursor-pointer select-none"
+              >
+                {/* Badge superior holográfica */}
+                <div className="z-10 mb-1 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/90 border border-emerald-500/40 text-emerald-300 text-[11px] font-extrabold uppercase tracking-wider shadow-lg">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  Ayla • IA Ao Vivo na Tela
+                </div>
+
+                {/* Vídeo solto fundido no fundo escuro da página (sem caixa retangular!) */}
+                <div className="relative w-[290px] h-[325px] sm:w-[340px] sm:h-[380px] flex items-center justify-center">
+                  <div className="pointer-events-none absolute inset-6 rounded-full bg-emerald-500/20 blur-3xl group-hover:bg-emerald-400/30 transition duration-500" />
+                  <video
+                    src="/media/ayla-stage-idle.mp4"
+                    poster="/media/ayla-stage-poster.jpg"
+                    preload="auto"
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    style={{
+                      WebkitMaskImage:
+                        "radial-gradient(ellipse 84% 90% at 50% 44%, black 58%, transparent 100%)",
+                      maskImage:
+                        "radial-gradient(ellipse 84% 90% at 50% 44%, black 58%, transparent 100%)",
+                    }}
+                    className="w-full h-full object-contain group-hover:scale-[1.02] transition-transform duration-300"
+                  />
+                </div>
+
+                {/* Painel flutuante interativo na base da Ayla */}
+                <div className="-mt-8 relative z-10 w-full rounded-2xl bg-slate-900/90 backdrop-blur-md border border-emerald-500/35 p-3.5 shadow-2xl shadow-emerald-950/60 space-y-2.5 text-center">
+                  <p className="text-xs sm:text-[13px] text-slate-200 leading-snug">
+                    <strong className="text-emerald-300">Olá! Sou a Ayla.</strong>{" "}
+                    Clique abaixo e converse comigo por voz aqui na tela!
+                  </p>
+                  <div className="flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        window.dispatchEvent(
+                          new CustomEvent("cibercosmos:open-ayla", {
+                            detail: { mode: "stage", startMic: false },
+                          })
+                        );
+                      }}
+                      className="flex-1 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Mic className="w-4 h-4" /> Falar Ao Vivo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSplashOpen(true);
+                      }}
+                      className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs sm:text-sm transition flex items-center gap-1.5 cursor-pointer"
+                      title="Assistir apresentação em vídeo (37s)"
+                    >
+                      <Play className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" /> Vídeo 37s
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>

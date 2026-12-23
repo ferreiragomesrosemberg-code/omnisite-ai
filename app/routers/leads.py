@@ -51,9 +51,9 @@ SEGURANÇA E PRIVACIDADE TOTAL:
 - Cada loja tem login, cardápio, banco e WhatsApp isolados, com HTTPS e nuvem 24h.
 
 ORIENTAÇÃO DE CONVERSÃO:
-- Responda de forma curta, clara, honesta e acolhedora (máximo 2 ou 3 parágrafos curtos).
+- Responda de forma curta, clara, honesta, acolhedora e natural para leitura em voz alta (máximo 2 parágrafos curtos e objetivos).
 - Nunca invente recursos que não existem na lista acima.
-- Quando o visitante quiser testar ou contratar, convide-o a preencher o formulário "Solicite seus 15 dias grátis" nesta mesma página ou clicar em "Ver Loja Modelo ao Vivo" para conhecer na prática!
+- Quando o visitante quiser testar ou contratar, convide-o a testar os Modelos ao Vivo aqui na página (Delivery Modelo, Clínica Modelo, Mecânica Modelo ou Modo TV) ou preencher o formulário "Solicite seus 15 dias grátis"!
 """.strip()
 
 
