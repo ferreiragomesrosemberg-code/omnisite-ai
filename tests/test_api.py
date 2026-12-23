@@ -2106,3 +2106,56 @@ async def test_ayla_builder_updates_company_and_enforces_tenant_auth():
             assert banner_img_res.json()["company"]["banner_url"] != ""
     finally:
         ai_service.client = original_client
+
+
+@pytest.mark.asyncio
+async def test_dual_whatsapp_instances_routing(monkeypatch):
+    from app.services.ai_service import ai_service
+    from app.services.whatsapp_service import whatsapp_service
+
+    original_client = ai_service.client
+    ai_service.client = None
+    captured_qr_instances = []
+
+    async def fake_connect_qr(company, webhook_url="", instance_override=""):
+        captured_qr_instances.append(instance_override)
+        return {"ok": True, "instance": instance_override or company.slug, "qrcode_base64": "data:image/png;base64,AAA"}
+
+    monkeypatch.setattr(whatsapp_service, "connect_evolution_qr", fake_connect_qr)
+
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            login_owner = await client.post(
+                "/api/auth/login",
+                data={"username": "donoa@test.com", "password": "dono123"},
+            )
+            owner_token = login_owner.json()["access_token"]
+
+            # 1. Gera QR Code do 2º número (slot=2) -> cria automaticamente instância 'loja-a-2'
+            qr2 = await client.post(
+                "/api/companies/loja-a/whatsapp/evolution/qrcode?slot=2",
+                headers={"Authorization": f"Bearer {owner_token}"},
+            )
+            assert qr2.status_code == 200
+            assert qr2.json()["slot"] == 2
+            assert captured_qr_instances[-1].endswith("-2")
+
+            # 2. Webhook chegando pelo 2º número ('loja-a-2') responde pela MESMA instância 'loja-a-2'!
+            evo2 = await client.post(
+                "/api/whatsapp/webhook/evolution/loja-a",
+                json={
+                    "event": "messages.upsert",
+                    "instance": captured_qr_instances[-1],
+                    "data": {
+                        "key": {"remoteJid": "5565998887766@s.whatsapp.net", "fromMe": False},
+                        "pushName": "Cliente Fixo",
+                        "message": {"conversation": "Olá, qual o horário?"},
+                    },
+                },
+            )
+            assert evo2.status_code == 200
+            assert evo2.json()["handled"] is True
+            assert evo2.json()["delivery"]["instance"] == captured_qr_instances[-1]
+    finally:
+        ai_service.client = original_client

@@ -46,6 +46,7 @@ async def migrate_columns(conn):
             ("whatsapp_enabled", "BOOLEAN DEFAULT FALSE"),
             ("whatsapp_provider", "VARCHAR(20) DEFAULT 'simulator'"),
             ("whatsapp_instance", "VARCHAR(100) DEFAULT ''"),
+            ("whatsapp_instance_2", "VARCHAR(100) DEFAULT ''"),
             ("whatsapp_evolution_url", "VARCHAR(300) DEFAULT ''"),
             ("whatsapp_evolution_key", "VARCHAR(200) DEFAULT ''"),
             ("whatsapp_phone_number_id", "VARCHAR(100) DEFAULT ''"),
@@ -68,6 +69,9 @@ async def migrate_columns(conn):
         ],
         "appointments": [
             ("attachment_url", "VARCHAR(400) DEFAULT ''"),
+        ],
+        "whatsapp_conversations": [
+            ("whatsapp_instance", "VARCHAR(100) DEFAULT ''"),
         ],
     }
 

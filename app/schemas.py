@@ -293,6 +293,7 @@ class WhatsAppConfigOut(BaseModel):
     whatsapp_enabled: bool = False
     whatsapp_provider: str = "simulator"
     whatsapp_instance: str = ""
+    whatsapp_instance_2: str = ""
     whatsapp_evolution_url: str = ""
     whatsapp_evolution_key: str = ""
     whatsapp_phone_number_id: str = ""
@@ -309,6 +310,7 @@ class WhatsAppConfigUpdate(BaseModel):
     whatsapp_enabled: Optional[bool] = None
     whatsapp_provider: Optional[str] = None
     whatsapp_instance: Optional[str] = None
+    whatsapp_instance_2: Optional[str] = None
     whatsapp_evolution_url: Optional[str] = None
     whatsapp_evolution_key: Optional[str] = None
     whatsapp_phone_number_id: Optional[str] = None

@@ -50,6 +50,7 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
     whatsapp_enabled: false,
     whatsapp_provider: "simulator",
     whatsapp_instance: "",
+    whatsapp_instance_2: "",
     whatsapp_evolution_url: "",
     whatsapp_evolution_key: "",
     whatsapp_phone_number_id: "",
@@ -215,6 +216,7 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
           whatsapp_enabled: config.whatsapp_enabled,
           whatsapp_provider: config.whatsapp_provider,
           whatsapp_instance: config.whatsapp_instance,
+          whatsapp_instance_2: config.whatsapp_instance_2 || "",
           whatsapp_evolution_url: config.whatsapp_evolution_url,
           whatsapp_evolution_key: config.whatsapp_evolution_key,
           whatsapp_phone_number_id: config.whatsapp_phone_number_id,
@@ -238,14 +240,25 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
     }
   }
 
-  async function handleGenerateQR() {
-    setQrData({ loading: true, message: "Conectando à Evolution API..." });
-    const res = await fetch(`${API_BASE_URL}/companies/${selectedSlug}/whatsapp/evolution/qrcode`, {
-      method: "POST",
-      headers: getAuthHeaders(),
+  async function handleGenerateQR(slot = 1) {
+    setQrData({
+      loading: true,
+      slot,
+      message:
+        slot === 2
+          ? "Gerando QR Code do 2º WhatsApp (Fixo / 2º Número)..."
+          : "Conectando WhatsApp Principal à Evolution API...",
     });
+    const res = await fetch(
+      `${API_BASE_URL}/companies/${encodeURIComponent(selectedSlug)}/whatsapp/evolution/qrcode?slot=${slot}`,
+      {
+        method: "POST",
+        headers: getAuthHeaders(),
+      }
+    );
     const data = await res.json();
-    setQrData(data);
+    setQrData({ ...data, slot });
+    loadConfig();
     loadStatus();
   }
 
@@ -603,13 +616,22 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
           <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-4">
             {role === "admin" ? (
               <>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1">Nome da Instância</label>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Instância 1 (Principal)</label>
                     <input
                       value={config.whatsapp_instance}
                       onChange={(e) => setConfig({ ...config, whatsapp_instance: e.target.value })}
                       placeholder={selectedSlug}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Instância 2 (Fixo / 2º Zap)</label>
+                    <input
+                      value={config.whatsapp_instance_2 || ""}
+                      onChange={(e) => setConfig({ ...config, whatsapp_instance_2: e.target.value })}
+                      placeholder="Auto (opcional)"
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
                     />
                   </div>
@@ -649,36 +671,103 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
                     </button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleGenerateQR}
-                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-2"
-                  >
-                    <QrCode className="w-4 h-4" /> Gerar QR Code da Loja
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleGenerateQR(1)}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-2 cursor-pointer"
+                    >
+                      <QrCode className="w-4 h-4" /> QR Code • Número 1
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleGenerateQR(2)}
+                      className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold flex items-center gap-2 cursor-pointer"
+                      title="Conectar um 2º número simultâneo (ex: número fixo no WhatsApp Business)"
+                    >
+                      <QrCode className="w-4 h-4" /> QR Code • 2º Número (Fixo/Extra)
+                    </button>
+                  </div>
                 </div>
               </>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <p className="text-sm font-bold text-slate-900">Conexão do WhatsApp da Loja</p>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    Clique em <strong>Gerar QR Code</strong> e escaneie pelo WhatsApp da loja em{" "}
-                    <strong>Aparelhos conectados → Conectar aparelho</strong>.
-                  </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {/* Cartão WhatsApp 1 (Principal) */}
+                <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-extrabold text-slate-900">📱 WhatsApp 1 (Principal)</p>
+                      {statusInfo && (
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                            statusInfo.connected
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {statusInfo.connected ? "● Conectado" : "● Aguardando"}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Escaneie no WhatsApp principal em <strong>Aparelhos conectados → Conectar aparelho</strong>.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleGenerateQR(1)}
+                    className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <QrCode className="w-4 h-4" /> Gerar QR Code (Número 1)
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleGenerateQR}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow flex items-center gap-2"
-                >
-                  <QrCode className="w-4 h-4" /> Gerar QR Code da Loja
-                </button>
+
+                {/* Cartão WhatsApp 2 (2º Número Simultâneo — Fixo ou 2º Celular) */}
+                <div className="bg-white rounded-xl border border-cyan-200 p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-extrabold text-slate-900">☎️ WhatsApp 2 (Fixo / Extra)</p>
+                      <span
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                          statusInfo?.secondary?.connected
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {statusInfo?.secondary?.connected ? "● Conectado" : "Opcional"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Quer a mesma IA atendendo em <strong>2 números ao mesmo tempo</strong> (ex: celular + fixo)? Gere o 2º QR Code aqui!
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleGenerateQR(2)}
+                    className="w-full py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-extrabold shadow flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <QrCode className="w-4 h-4" /> Gerar QR Code (2º Número)
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {statusInfo?.secondary && role === "admin" && (
+              <div className="text-xs font-semibold flex items-center gap-2 text-slate-700 bg-white px-3 py-2 rounded-lg border border-cyan-200">
+                <span className={statusInfo.secondary.connected ? "text-emerald-600" : "text-amber-600"}>
+                  ● 2º Número ({statusInfo.secondary.instance}):
+                </span>
+                <span>{statusInfo.secondary.message}</span>
               </div>
             )}
 
             {qrData && (
-              <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col items-center gap-2 text-center">
+              <div className="bg-white rounded-xl border-2 border-emerald-200 p-4 flex flex-col items-center gap-2 text-center">
+                <span className="px-3 py-0.5 rounded-full bg-slate-900 text-emerald-300 text-[11px] font-extrabold">
+                  {qrData.slot === 2
+                    ? "☎️ QR Code do 2º WhatsApp (Fixo / Número Extra)"
+                    : "📱 QR Code do WhatsApp 1 (Principal)"}
+                </span>
                 <p className="text-xs font-semibold text-slate-700">{qrData.message}</p>
                 {qrData.qrcode_base64 && (
                   <img src={qrData.qrcode_base64} alt="QR Code WhatsApp" className="w-52 h-52 border rounded-lg" />

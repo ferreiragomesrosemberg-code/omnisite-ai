@@ -149,6 +149,7 @@ async def process_incoming_whatsapp_event(
     image_bytes: Optional[bytes] = None,
     image_mime_type: str = "image/jpeg",
     enforce_enabled: bool = True,
+    instance_override: str = "",
 ) -> dict[str, Any]:
     """Pipeline central para processar texto, áudio, imagem (ex: guia de exame) ou ligação no WhatsApp."""
     clean_phone = normalize_phone(customer_phone)
@@ -156,6 +157,9 @@ async def process_incoming_whatsapp_event(
         return {"handled": False, "reason": "invalid_phone"}
 
     conv = await get_or_create_conversation(db, company.id, clean_phone, customer_name)
+    if instance_override:
+        conv.whatsapp_instance = instance_override
+    reply_instance = instance_override or getattr(conv, "whatsapp_instance", "") or ""
 
     # 1. Evento de ligação recebida -> envia auto-resposta convidando para áudio/texto
     if event_type == "call":
@@ -176,7 +180,7 @@ async def process_incoming_whatsapp_event(
             or "Olá! Não atendemos ligações por aqui, mas pode mandar um áudio ou texto que eu anoto seu pedido em segundos!"
         )
         _remember_ai_text(company.id, clean_phone, auto_reply)
-        send_res = await whatsapp_service.send_text(company, clean_phone, auto_reply)
+        send_res = await whatsapp_service.send_text(company, clean_phone, auto_reply, instance_override=reply_instance)
         db.add(
             WhatsAppMessage(
                 conversation_id=conv.id,
@@ -423,7 +427,7 @@ async def process_incoming_whatsapp_event(
 
     # 8. Envia resposta pelo provedor da empresa e salva no histórico
     _remember_ai_text(company.id, clean_phone, reply_text)
-    delivery_res = await whatsapp_service.send_text(company, clean_phone, reply_text)
+    delivery_res = await whatsapp_service.send_text(company, clean_phone, reply_text, instance_override=reply_instance)
 
     # 8b. Se configurado na empresa, envia também nota de voz (áudio neural PT-BR)
     audio_mode = (getattr(company, "whatsapp_audio_reply_mode", "never") or "never").strip().lower()
@@ -436,7 +440,9 @@ async def process_incoming_whatsapp_event(
             mp3_bytes = await synthesize_speech_mp3(reply_text)
             if mp3_bytes:
                 _remember_ai_audio(company.id, clean_phone)
-                audio_delivery = await whatsapp_service.send_audio(company, clean_phone, mp3_bytes)
+                audio_delivery = await whatsapp_service.send_audio(
+                    company, clean_phone, mp3_bytes, instance_override=reply_instance
+                )
         except Exception as err:
             audio_delivery = {"sent": False, "detail": str(err)}
 
@@ -476,6 +482,7 @@ def _serialize_whatsapp_config(company: Company, is_admin: bool) -> WhatsAppConf
         whatsapp_enabled=bool(company.whatsapp_enabled),
         whatsapp_provider=company.whatsapp_provider or "simulator",
         whatsapp_instance=company.whatsapp_instance or company.slug,
+        whatsapp_instance_2=(getattr(company, "whatsapp_instance_2", "") or ""),
         whatsapp_evolution_url=(company.whatsapp_evolution_url or "") if is_admin else "",
         whatsapp_evolution_key=(company.whatsapp_evolution_key or "") if is_admin else "",
         whatsapp_phone_number_id=(company.whatsapp_phone_number_id or "") if is_admin else "",
@@ -523,6 +530,8 @@ async def update_whatsapp_config(
             company.whatsapp_provider = prov
         if payload.whatsapp_instance is not None:
             company.whatsapp_instance = payload.whatsapp_instance.strip()
+        if payload.whatsapp_instance_2 is not None:
+            company.whatsapp_instance_2 = payload.whatsapp_instance_2.strip()
         if payload.whatsapp_evolution_url is not None:
             company.whatsapp_evolution_url = payload.whatsapp_evolution_url.strip()
         if payload.whatsapp_evolution_key is not None:
@@ -562,6 +571,14 @@ async def get_whatsapp_status(
     _check_company_access(current_user, company)
     status_data = await whatsapp_service.get_connection_status(company)
     status_data["whatsapp_enabled"] = bool(company.whatsapp_enabled)
+    inst2 = (getattr(company, "whatsapp_instance_2", "") or "").strip()
+    if (company.whatsapp_provider or "").strip().lower() == "evolution" and inst2:
+        status_data["secondary"] = await whatsapp_service.get_connection_status(
+            company, instance_override=inst2
+        )
+        status_data["secondary"]["instance"] = inst2
+    else:
+        status_data["secondary"] = None
     return status_data
 
 
@@ -569,6 +586,7 @@ async def get_whatsapp_status(
 async def generate_evolution_qrcode(
     slug: str,
     request: Request,
+    slot: int = Query(default=1, ge=1, le=2),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -581,7 +599,24 @@ async def generate_evolution_qrcode(
         if forwarded_proto == "https" and public_base.startswith("http://"):
             public_base = "https://" + public_base[len("http://"):]
     webhook_url = f"{public_base}/api/whatsapp/webhook/evolution/{quote(company.slug, safe='')}"
-    return await whatsapp_service.connect_evolution_qr(company, webhook_url=webhook_url)
+
+    instance_override = ""
+    if slot == 2:
+        inst2 = (getattr(company, "whatsapp_instance_2", "") or "").strip()
+        if not inst2:
+            _, _, primary_clean = whatsapp_service._evolution_config(company)
+            inst2 = f"{primary_clean or 'loja'}-2"
+            company.whatsapp_instance_2 = inst2
+            await db.commit()
+        instance_override = inst2
+
+    qr_res = await whatsapp_service.connect_evolution_qr(
+        company,
+        webhook_url=webhook_url,
+        instance_override=instance_override,
+    )
+    qr_res["slot"] = slot
+    return qr_res
 
 
 @router.get("/companies/{slug}/whatsapp/conversations", response_model=List[WhatsAppConversationOut])
@@ -828,7 +863,12 @@ async def resume_ai_and_continue_order(
     delivery_res = {"sent": False}
     if reply_text:
         _remember_ai_text(company.id, conv.customer_phone, reply_text)
-        delivery_res = await whatsapp_service.send_text(company, conv.customer_phone, reply_text)
+        delivery_res = await whatsapp_service.send_text(
+            company,
+            conv.customer_phone,
+            reply_text,
+            instance_override=getattr(conv, "whatsapp_instance", "") or "",
+        )
         db.add(
             WhatsAppMessage(
                 conversation_id=conv.id,
@@ -877,7 +917,12 @@ async def send_manual_human_reply(
     if not text:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Mensagem não pode ser vazia.")
 
-    delivery = await whatsapp_service.send_text(company, conv.customer_phone, text)
+    delivery = await whatsapp_service.send_text(
+        company,
+        conv.customer_phone,
+        text,
+        instance_override=getattr(conv, "whatsapp_instance", "") or "",
+    )
     pause_mins = max(1, int(company.whatsapp_pause_minutes or 30))
     conv.ai_paused_until = _utcnow() + timedelta(minutes=pause_mins)
     conv.updated_at = _utcnow()
@@ -1008,6 +1053,7 @@ async def evolution_webhook(
 
     event = str(body.get("event") or "").lower()
     data = body.get("data") or {}
+    incoming_instance = str(body.get("instance") or "").strip()
 
     # Evento de chamada de voz/vídeo no WhatsApp
     if "call" in event:
@@ -1020,6 +1066,7 @@ async def evolution_webhook(
             customer_phone=caller,
             event_type="call",
             enforce_enabled=True,
+            instance_override=incoming_instance,
         )
 
     # Ignora eventos que não são de mensagem (ex: qrcode.updated, connection.update, messages.update)
@@ -1115,11 +1162,14 @@ async def evolution_webhook(
             message_text=loc_text,
             event_type="location",
             enforce_enabled=True,
+            instance_override=incoming_instance,
         )
 
     # Mensagem de áudio (PTT / voice note)
     if "audioMessage" in message_obj:
-        audio_bytes, mime_type = await whatsapp_service.download_evolution_audio(company, data)
+        audio_bytes, mime_type = await whatsapp_service.download_evolution_audio(
+            company, data, instance_override=incoming_instance
+        )
         return await process_incoming_whatsapp_event(
             db=db,
             company=company,
@@ -1129,11 +1179,14 @@ async def evolution_webhook(
             audio_bytes=audio_bytes,
             audio_mime_type=mime_type,
             enforce_enabled=True,
+            instance_override=incoming_instance,
         )
 
     # Mensagem de imagem (ex: foto de pedido médico / guia de exames do SUS)
     if "imageMessage" in message_obj:
-        img_bytes, mime_type = await whatsapp_service.download_evolution_image(company, data)
+        img_bytes, mime_type = await whatsapp_service.download_evolution_image(
+            company, data, instance_override=incoming_instance
+        )
         caption = str((message_obj.get("imageMessage") or {}).get("caption") or "").strip()
         if img_bytes:
             return await process_incoming_whatsapp_event(
@@ -1146,6 +1199,7 @@ async def evolution_webhook(
                 image_bytes=img_bytes,
                 image_mime_type=mime_type,
                 enforce_enabled=True,
+                instance_override=incoming_instance,
             )
 
     if not text_body:
@@ -1159,6 +1213,7 @@ async def evolution_webhook(
         message_text=text_body,
         event_type="text",
         enforce_enabled=True,
+        instance_override=incoming_instance,
     )
 
 

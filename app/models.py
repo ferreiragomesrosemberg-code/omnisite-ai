@@ -177,6 +177,7 @@ class Company(Base):
     whatsapp_enabled = Column(Boolean, default=False)
     whatsapp_provider = Column(String(20), default="simulator")  # simulator, evolution, cloud_api
     whatsapp_instance = Column(String(100), default="")
+    whatsapp_instance_2 = Column(String(100), default="")
     whatsapp_evolution_url = Column(String(300), default="")
     whatsapp_evolution_key = Column(String(200), default="")
     whatsapp_phone_number_id = Column(String(100), default="")
@@ -347,6 +348,7 @@ class WhatsAppConversation(Base):
     company_id = Column(Integer, ForeignKey("companies.id"), index=True, nullable=False)
     customer_phone = Column(String(50), index=True, nullable=False)
     customer_name = Column(String(100), default="")
+    whatsapp_instance = Column(String(100), default="")
     ai_paused_until = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))

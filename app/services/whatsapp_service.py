@@ -41,14 +41,14 @@ def build_order_status_message(company_name: str, order) -> str:
 class WhatsAppService:
     """Adaptador multi-tenant para envio/recebimento via Evolution API, Meta Cloud API ou Simulador."""
 
-    def _evolution_config(self, company) -> Tuple[str, str, str]:
+    def _evolution_config(self, company, instance_override: str = "") -> Tuple[str, str, str]:
         base_url = (company.whatsapp_evolution_url or os.getenv("EVOLUTION_API_URL", "")).strip().rstrip("/")
         api_key = (company.whatsapp_evolution_key or os.getenv("EVOLUTION_API_KEY", "")).strip()
-        raw_instance = (company.whatsapp_instance or company.slug or "").strip()
+        raw_instance = (instance_override or company.whatsapp_instance or company.slug or "").strip()
         instance = re.sub(r"[^a-zA-Z0-9_-]+", "-", raw_instance).strip("-")
         return base_url, api_key, instance
 
-    async def send_text(self, company, phone: str, text: str) -> dict[str, Any]:
+    async def send_text(self, company, phone: str, text: str, instance_override: str = "") -> dict[str, Any]:
         """Envia mensagem de texto pelo provedor configurado para a empresa."""
         provider = (company.whatsapp_provider or "simulator").strip().lower()
         clean_phone = normalize_phone(phone)
@@ -57,10 +57,10 @@ class WhatsAppService:
             return {"sent": False, "provider": provider, "detail": "Telefone ou texto vazio."}
 
         if provider == "simulator":
-            return {"sent": True, "provider": "simulator", "to": clean_phone}
+            return {"sent": True, "provider": "simulator", "to": clean_phone, "instance": instance_override or ""}
 
         if provider == "evolution":
-            base_url, api_key, instance = self._evolution_config(company)
+            base_url, api_key, instance = self._evolution_config(company, instance_override=instance_override)
             if not base_url or not api_key or not instance:
                 return {
                     "sent": False,
@@ -119,6 +119,7 @@ class WhatsAppService:
         phone: str,
         audio_bytes: bytes,
         mime_type: str = "audio/mpeg",
+        instance_override: str = "",
     ) -> dict[str, Any]:
         """Envia nota de voz / áudio pelo provedor configurado para a empresa."""
         provider = (company.whatsapp_provider or "simulator").strip().lower()
@@ -131,7 +132,7 @@ class WhatsAppService:
             return {"sent": True, "provider": "simulator", "to": clean_phone, "type": "audio"}
 
         if provider == "evolution":
-            base_url, api_key, instance = self._evolution_config(company)
+            base_url, api_key, instance = self._evolution_config(company, instance_override=instance_override)
             if not base_url or not api_key or not instance:
                 return {"sent": False, "provider": "evolution", "detail": "Credenciais Evolution incompletas."}
             url = f"{base_url}/message/sendWhatsAppAudio/{instance}"
@@ -191,7 +192,7 @@ class WhatsAppService:
 
         return {"sent": False, "provider": provider, "detail": f"Provedor desconhecido: {provider}"}
 
-    async def get_connection_status(self, company) -> dict[str, Any]:
+    async def get_connection_status(self, company, instance_override: str = "") -> dict[str, Any]:
         provider = (company.whatsapp_provider or "simulator").strip().lower()
 
         if provider == "simulator":
@@ -216,7 +217,7 @@ class WhatsAppService:
             }
 
         if provider == "evolution":
-            base_url, api_key, instance = self._evolution_config(company)
+            base_url, api_key, instance = self._evolution_config(company, instance_override=instance_override)
             if not base_url or not api_key or not instance:
                 return {
                     "provider": "evolution",
@@ -262,9 +263,9 @@ class WhatsAppService:
 
         return {"provider": provider, "connected": False, "state": "unknown", "message": "Provedor inválido."}
 
-    async def connect_evolution_qr(self, company, webhook_url: str = "") -> dict[str, Any]:
+    async def connect_evolution_qr(self, company, webhook_url: str = "", instance_override: str = "") -> dict[str, Any]:
         """Cria (se necessário) a instância na Evolution API e retorna o QR Code em base64."""
-        base_url, api_key, instance = self._evolution_config(company)
+        base_url, api_key, instance = self._evolution_config(company, instance_override=instance_override)
         if not base_url or not api_key or not instance:
             return {
                 "ok": False,
@@ -330,7 +331,7 @@ class WhatsAppService:
         except Exception as err:
             return {"ok": False, "message": f"Erro ao falar com a Evolution API: {err}"}
 
-    async def download_evolution_audio(self, company, data_block: dict[str, Any]) -> Tuple[Optional[bytes], str]:
+    async def download_evolution_audio(self, company, data_block: dict[str, Any], instance_override: str = "") -> Tuple[Optional[bytes], str]:
         """Obtém os bytes do áudio recebido na Evolution API (inline base64 ou via endpoint)."""
         message_obj = data_block.get("message") or {}
         audio_msg = message_obj.get("audioMessage") or {}
@@ -344,7 +345,7 @@ class WhatsAppService:
             except Exception:
                 pass
 
-        base_url, api_key, instance = self._evolution_config(company)
+        base_url, api_key, instance = self._evolution_config(company, instance_override=instance_override)
         key = data_block.get("key")
         if not base_url or not api_key or not instance or not key:
             return None, mime_type
@@ -364,7 +365,7 @@ class WhatsAppService:
             print(f"[Aviso] Falha ao baixar áudio Evolution: {err}")
         return None, mime_type
 
-    async def download_evolution_image(self, company, data_block: dict[str, Any]) -> Tuple[Optional[bytes], str]:
+    async def download_evolution_image(self, company, data_block: dict[str, Any], instance_override: str = "") -> Tuple[Optional[bytes], str]:
         """Obtém os bytes da imagem (ex: pedido médico/guia) recebida na Evolution API."""
         message_obj = data_block.get("message") or {}
         img_msg = message_obj.get("imageMessage") or {}
@@ -378,7 +379,7 @@ class WhatsAppService:
             except Exception:
                 pass
 
-        base_url, api_key, instance = self._evolution_config(company)
+        base_url, api_key, instance = self._evolution_config(company, instance_override=instance_override)
         key = data_block.get("key")
         if not base_url or not api_key or not instance or not key:
             return None, mime_type
