@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus, Moon, Sun, Menu, X, CalendarDays, Tv, ArrowUp, QrCode } from "lucide-react";
+import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus, Moon, Sun, Menu, X, CalendarDays, Tv, ArrowUp, QrCode, FileText } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../services/api";
 import LoginForm from "../components/admin/LoginForm";
 import UsersTab from "../components/admin/UsersTab";
@@ -10,6 +10,7 @@ import AppointmentsTab from "../components/admin/AppointmentsTab";
 import WhatsAppTab from "../components/admin/WhatsAppTab";
 import ReportsTab from "../components/admin/ReportsTab";
 import LeadsTab from "../components/admin/LeadsTab";
+import ProposalGeneratorTab from "../components/admin/ProposalGeneratorTab";
 import QRCodePlaqueModal from "../components/admin/QRCodePlaqueModal";
 
 const DEFAULT_AUTO_SCHEDULE = {
@@ -484,6 +485,14 @@ export default function Admin() {
                   <UserPlus className="w-4 h-4" /> Interessados (Leads)
                 </button>
                 <button
+                  onClick={() => selectTab("proposal")}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
+                    activeTab === "proposal" ? "bg-emerald-600 text-white" : "text-slate-300 hover:bg-slate-800"
+                  }`}
+                >
+                  <FileText className="w-4 h-4 text-emerald-400" /> Proposta PDF (Kit)
+                </button>
+                <button
                   onClick={() => selectTab("users")}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                     activeTab === "users" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
@@ -786,6 +795,10 @@ export default function Admin() {
         )}
 
         {activeTab === "leads" && auth.role === "admin" && <LeadsTab />}
+
+        {activeTab === "proposal" && auth.role === "admin" && (
+          <ProposalGeneratorTab companies={companies} />
+        )}
 
         {activeTab === "users" && auth.role === "admin" && (
           <UsersTab companies={companies} />
