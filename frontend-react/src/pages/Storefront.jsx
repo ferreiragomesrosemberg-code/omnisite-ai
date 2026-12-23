@@ -774,7 +774,12 @@ export default function Storefront() {
                   {youtubeUrl ? (
                     <iframe className="w-full h-full" src={youtubeUrl} allowFullScreen title="Vídeo" />
                   ) : (
-                    <video className="w-full h-full object-cover" controls src={company.video_url} />
+                    <video
+                      className="w-full h-full object-cover"
+                      controls
+                      poster={company.banner_url || undefined}
+                      src={company.video_url}
+                    />
                   )}
                 </div>
               </section>

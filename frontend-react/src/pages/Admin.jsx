@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus, Moon, Sun, Menu, X, CalendarDays, Tv } from "lucide-react";
+import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus, Moon, Sun, Menu, X, CalendarDays, Tv, ArrowUp } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../services/api";
 import LoginForm from "../components/admin/LoginForm";
 import UsersTab from "../components/admin/UsersTab";
@@ -90,6 +90,31 @@ export default function Admin() {
   const [feedback, setFeedback] = useState({ type: "", text: "" });
   const [ownerSubscription, setOwnerSubscription] = useState(null);
   const [subUpdatingSlug, setSubUpdatingSlug] = useState("");
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  const mainRef = useRef(null);
+
+  useEffect(() => {
+    const mainEl = mainRef.current;
+    const handleScroll = () => {
+      const winY = window.scrollY || document.documentElement.scrollTop || 0;
+      const mainY = mainEl ? mainEl.scrollTop : 0;
+      setShowScrollTop(winY > 280 || mainY > 280);
+    };
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    if (mainEl) mainEl.addEventListener("scroll", handleScroll, { passive: true });
+    handleScroll();
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (mainEl) mainEl.removeEventListener("scroll", handleScroll);
+    };
+  }, [auth.token, activeTab]);
+
+  function scrollToTop() {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (mainRef.current) {
+      mainRef.current.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
 
   useEffect(() => {
     if (!auth.token) return;
@@ -502,7 +527,7 @@ export default function Admin() {
       </aside>
 
       {/* Conteúdo */}
-      <main className={`flex-1 min-w-0 p-4 sm:p-6 md:p-10 max-w-5xl overflow-y-auto ${adminDark ? "theme-dark" : ""}`}>
+      <main ref={mainRef} className={`flex-1 min-w-0 p-4 sm:p-6 md:p-10 max-w-5xl overflow-y-auto ${adminDark ? "theme-dark" : ""}`}>
         {/* Banner de Assinatura / Teste Grátis para o Dono da Empresa */}
         {auth.role !== "admin" && ownerSubscription && (ownerSubscription.isBlocked || ownerSubscription.status === "trial" || (ownerSubscription.daysLeft !== null && ownerSubscription.daysLeft <= 3)) && (
           <div
@@ -730,6 +755,18 @@ export default function Admin() {
           <UsersTab companies={companies} />
         )}
       </main>
+
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={scrollToTop}
+          title="Voltar ao topo"
+          aria-label="Voltar ao topo"
+          className="fixed bottom-5 right-5 z-50 bg-slate-900 hover:bg-blue-600 text-white px-4 py-2.5 rounded-full shadow-2xl border border-slate-700/70 flex items-center gap-1.5 text-xs font-extrabold transition hover:scale-105 cursor-pointer"
+        >
+          <ArrowUp className="w-4 h-4" /> Topo
+        </button>
+      )}
     </div>
   );
 }

@@ -17,7 +17,8 @@
 .theme-dark .bg-slate-50,
 .theme-dark .bg-slate-50\/60,
 .theme-dark .bg-slate-50\/50,
-.theme-dark .bg-slate-100 {
+.theme-dark .bg-slate-100,
+.theme-dark .bg-slate-200 {
   background-color: #1e293b !important;
 }
 
