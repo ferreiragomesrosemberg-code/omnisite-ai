@@ -2042,5 +2042,47 @@ async def test_ayla_builder_updates_company_and_enforces_tenant_auth():
             assert reactivate_item.status_code == 200
             picanha_on = next(s for s in reactivate_item.json()["company"]["services"] if "Picanha" in s["title"])
             assert picanha_on["is_available"] is True
+
+            # 5. Superpoder: Alterar preço pontual ("muda o preço da Picanha para R$ 89,90")
+            price_res = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"message": "Ayla, muda o preço da Picanha para R$ 89,90"},
+            )
+            assert price_res.status_code == 200
+            picanha_p = next(s for s in price_res.json()["company"]["services"] if "Picanha" in s["title"])
+            assert picanha_p["price"] == "R$ 89,90"
+
+            # 6. Superpoder: Ayla Analista (dono vê vendas; Super-Admin recebe aviso de privacidade!)
+            stats_owner = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"message": "Ayla, quanto eu vendi hoje?"},
+            )
+            assert stats_owner.status_code == 200
+            assert "pedido" in stats_owner.json()["reply"].lower()
+
+            login_admin = await client.post(
+                "/api/auth/login",
+                data={"username": "admin@test.com", "password": "admin123"},
+            )
+            admin_token = login_admin.json()["access_token"]
+            stats_admin = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                json={"message": "Ayla, quanto eu vendi hoje?"},
+            )
+            assert stats_admin.status_code == 200
+            assert "privado" in stats_admin.json()["reply"].lower()
+
+            # 7. Superpoder: Ayla Criadora de Post pro Instagram & Status
+            post_res = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"message": "Ayla, cria um post pro meu Instagram divulgando o cardápio"},
+            )
+            assert post_res.status_code == 200
+            assert len(post_res.json()["marketing_copy"]) > 20
+            assert "/loja/loja-a" in post_res.json()["marketing_copy"]
     finally:
         ai_service.client = original_client

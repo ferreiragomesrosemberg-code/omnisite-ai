@@ -1,15 +1,17 @@
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 import json
+import re
 import unicodedata
 from urllib.parse import quote
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import desc, select
 from typing import List
 
 from app.database import get_db
-from app.models import Company, Service, User
+from app.models import Appointment, Company, Order, Service, User
 from app.schemas import (
     CompanySchema,
     CompanyAdminSchema,
@@ -612,14 +614,43 @@ _LAYOUT_LABELS = {
 }
 
 
+def _parse_price_num(text: str) -> float:
+    if not text:
+        return 0.0
+    cleaned = re.sub(r"[^\d.,]", "", str(text))
+    if not cleaned:
+        return 0.0
+    if "," in cleaned and "." in cleaned:
+        cleaned = cleaned.replace(".", "").replace(",", ".") if cleaned.rfind(",") > cleaned.rfind(".") else cleaned.replace(",", "")
+    elif "," in cleaned:
+        cleaned = cleaned.replace(",", ".")
+    try:
+        return float(cleaned)
+    except ValueError:
+        return 0.0
+
+
+def _fmt_brl(val: float) -> str:
+    safe = max(0.0, round(float(val), 2))
+    return f"R$ {safe:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _norm_text(txt: str) -> str:
+    return "".join(
+        ch for ch in unicodedata.normalize("NFD", str(txt or "").lower())
+        if unicodedata.category(ch) != "Mn"
+    ).strip()
+
+
 @router.post("/{slug}/ai-builder")
 async def ai_build_company(
     slug: str,
     payload: AIBuilderRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Copiloto Ayla Construtora: aplica pedidos em linguagem natural no site da empresa e salva automaticamente."""
+    """Copiloto Ayla Construtora: aplica pedidos em linguagem natural no site da empresa, analisa vendas/agenda privadas e cria posts."""
     result = await db.execute(select(Company).where(Company.slug == slug))
     company = result.scalar_one_or_none()
     if not company:
@@ -637,15 +668,101 @@ async def ai_build_company(
     if len(msg) > 2500:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Pedido muito longo (máximo 2500 caracteres).")
 
+    # Analytics ao vivo — ESTRITAMENTE PRIVADO ao login da própria empresa!
+    live_analytics: dict
+    if current_user.company_id == company.id:
+        now_utc = datetime.now(timezone.utc)
+        today_str = (now_utc - timedelta(hours=4)).strftime("%Y-%m-%d")
+        week_cutoff = now_utc - timedelta(days=7)
+        month_cutoff = now_utc - timedelta(days=30)
+
+        ord_res = await db.execute(
+            select(Order).where(Order.company_id == company.id).order_by(desc(Order.id))
+        )
+        all_orders = [o for o in ord_res.scalars().all() if (o.status or "").lower() != "cancelado"]
+
+        today_orders = 0
+        today_rev = 0.0
+        week_orders = 0
+        week_rev = 0.0
+        month_orders = 0
+        month_rev = 0.0
+        item_counts: Counter[str] = Counter()
+        for o in all_orders:
+            dt = o.created_at
+            if dt and dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            val = _parse_price_num(o.total_display)
+            if dt and dt >= month_cutoff:
+                month_orders += 1
+                month_rev += val
+                for ln in (o.items_text or "").splitlines():
+                    clean_ln = ln.strip().lstrip("•-*").strip()
+                    if not clean_ln or clean_ln.lower().startswith(("taxa", "cupom", "desconto")):
+                        continue
+                    m_qty = re.match(r"^(\d+)\s*[xX]\s+(.+)$", clean_ln)
+                    qty = int(m_qty.group(1)) if m_qty else 1
+                    nm = (m_qty.group(2) if m_qty else clean_ln)
+                    nm = re.sub(r"\s*\((?:R\$\s*)?\d+(?:[.,:]\d{1,2})?\)\s*$", "", nm).strip()
+                    if nm:
+                        item_counts[nm] += max(1, qty)
+            if dt and dt >= week_cutoff:
+                week_orders += 1
+                week_rev += val
+            if dt and (dt - timedelta(hours=4)).strftime("%Y-%m-%d") == today_str:
+                today_orders += 1
+                today_rev += val
+
+        appt_res = await db.execute(
+            select(Appointment).where(Appointment.company_id == company.id).order_by(desc(Appointment.id))
+        )
+        all_appts = [a for a in appt_res.scalars().all() if (a.status or "").lower() != "cancelado"]
+        today_appts = [a for a in all_appts if (a.appointment_date or "") == today_str]
+        month_appts = [
+            a for a in all_appts
+            if a.created_at and (a.created_at if a.created_at.tzinfo else a.created_at.replace(tzinfo=timezone.utc)) >= month_cutoff
+        ]
+
+        live_analytics = {
+            "today_orders": today_orders,
+            "today_revenue": round(today_rev, 2),
+            "week_orders": week_orders,
+            "week_revenue": round(week_rev, 2),
+            "month_orders": month_orders,
+            "month_revenue": round(month_rev, 2),
+            "top_items": [{"name": k, "qty": v} for k, v in item_counts.most_common(5)],
+            "today_appointments_count": len(today_appts),
+            "today_appointments": [
+                {
+                    "time": a.appointment_time,
+                    "patient": a.patient_name,
+                    "service": a.service_title,
+                    "professional": a.professional_name,
+                    "status": a.status,
+                }
+                for a in today_appts[:10]
+            ],
+            "month_appointments_count": len(month_appts),
+        }
+    else:
+        live_analytics = {
+            "private_note": "Os números de faturamento e agenda de clientes são 100% privados do login da própria empresa."
+        }
+
+    base_origin = str(request.base_url).rstrip("/")
+    store_url = f"{base_origin}/loja/{quote(company.slug, safe='')}"
+
     company_snapshot = {
         "name": company.name,
         "business_type": company.business_type,
+        "store_url": store_url,
         "tagline": company.tagline,
         "primary_color": company.primary_color,
         "theme_mode": company.theme_mode,
         "layout_style": company.layout_style,
         "font_family": company.font_family,
         "section_title": company.section_title,
+        "is_open": company.is_open,
         "hours": company.hours,
         "phone": company.phone,
         "address": company.address,
@@ -654,8 +771,26 @@ async def ai_build_company(
         "tv_ticker_text": company.tv_ticker_text,
         "insurance_plans": company.insurance_plans,
         "services_count": len(company.services or []),
-        "existing_services": [s.title for s in (company.services or [])[:20]],
+        "existing_services": [
+            {
+                "title": s.title,
+                "category": s.category,
+                "price": s.price,
+                "is_available": s.is_available,
+            }
+            for s in (company.services or [])[:30]
+        ],
+        "existing_promotions": [
+            {"title": p.get("title", ""), "price": p.get("price", "")}
+            for p in (company.promotions or [])[:6]
+        ],
+        "existing_coupons": [
+            {"code": c.get("code", ""), "value": c.get("value", 0), "type": c.get("discount_type", "percent")}
+            for c in (company.coupons or [])[:6]
+            if c.get("is_active", True)
+        ],
         "existing_team": [m.get("name", "") for m in (company.team_members or [])[:10]],
+        "live_analytics": live_analytics,
     }
 
     history_list = [{"sender": h.sender, "text": h.text} for h in (payload.history or [])[-8:]]
@@ -818,6 +953,53 @@ async def ai_build_company(
                 status_icon = "🟢 Reativado" if target_avail else "⏸️ Pausado (esgotado)"
                 applied_changes.append(f"{status_icon}: {', '.join(matched_titles)}")
 
+    # 3c. Alteração de preços pontual ou em massa por categoria ("aumenta bebidas em R$ 2" / "muda preço do X-Bacon para R$ 35")
+    update_prices = [
+        u for u in (ai_out.get("update_prices") or [])
+        if isinstance(u, dict)
+    ]
+    if update_prices and company.services:
+        for op in update_prices[:15]:
+            q_item = _norm_text(op.get("query") or op.get("title") or "")
+            q_cat = _norm_text(op.get("category") or "")
+            new_price_str = str(op.get("new_price") or "").strip()[:40]
+            delta_val = op.get("delta")
+            pct_val = op.get("percent")
+            changed_items = []
+
+            for srv in company.services:
+                matched = False
+                if q_item and q_item in _norm_text(srv.title):
+                    matched = True
+                elif q_cat:
+                    if q_cat in ("all", "todos", "tudo", "geral", "cardapio"):
+                        matched = True
+                    elif q_cat in _norm_text(srv.category) or q_cat in _norm_text(srv.title):
+                        matched = True
+                if not matched:
+                    continue
+
+                if new_price_str:
+                    srv.price = new_price_str
+                    changed_items.append(f"{srv.title} ({new_price_str})")
+                elif delta_val is not None:
+                    cur = _parse_price_num(srv.price)
+                    if cur > 0:
+                        updated_p = _fmt_brl(cur + float(delta_val))
+                        srv.price = updated_p
+                        changed_items.append(f"{srv.title} → {updated_p}")
+                elif pct_val is not None:
+                    cur = _parse_price_num(srv.price)
+                    if cur > 0:
+                        updated_p = _fmt_brl(cur * (1.0 + float(pct_val) / 100.0))
+                        srv.price = updated_p
+                        changed_items.append(f"{srv.title} → {updated_p}")
+
+            if changed_items:
+                preview = ", ".join(changed_items[:4])
+                extra = f" (+{len(changed_items) - 4})" if len(changed_items) > 4 else ""
+                applied_changes.append(f"💲 Preço atualizado: {preview}{extra}")
+
     # 4. Promoções / Combos
     add_promos = [
         p for p in (ai_out.get("add_promotions") or [])
@@ -900,5 +1082,6 @@ async def ai_build_company(
     return {
         "reply": ai_out.get("reply") or "Alterações aplicadas e salvas!",
         "applied_changes": applied_changes,
+        "marketing_copy": str(ai_out.get("marketing_copy") or "").strip(),
         "company": CompanyAdminSchema.model_validate(company).model_dump(mode="json"),
     }

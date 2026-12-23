@@ -1169,30 +1169,97 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
             elif "clássico" in low or "classico" in low:
                 updates["layout_style"] = "classic"
 
-            # Extrai pares simples "Nome R$ 35,00" ou "Nome por R$ 35"
-            for m in re.finditer(r"([A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9 \-/]{2,40}?)\s+(?:por\s+)?R\$\s*(\d+(?:[.,]\d{1,2})?)", msg):
-                title = m.group(1).strip(" ,.-:;")
-                # Remove verbos introdutórios comuns
-                title = re.sub(r"^(?:adiciona(?:r)?|coloca(?:r)?|cria(?:r)?|inclui(?:r)?|e|com)\s+", "", title, flags=re.IGNORECASE).strip()
-                price_num = m.group(2).replace(".", ",")
-                if "," not in price_num:
-                    price_num = f"{price_num},00"
-                if title:
-                    add_services.append({
-                        "title": title,
-                        "category": "Destaques",
-                        "price": f"R$ {price_num}",
-                        "description": "",
-                    })
+            # Extrai atualização de preço pontual: "muda/altera o preço da X para R$ 85"
+            update_prices: list[dict] = []
+            m_price = re.search(
+                r"(?:muda(?:r)?|altera(?:r)?|ajusta(?:r)?|coloca(?:r)?)\s+(?:o\s+)?pre[çc]o\s+(?:da|do|de|das|dos)?\s*([A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9 \-]{1,35}?)\s+(?:para|pra|em)\s+R\$\s*(\d+(?:[.,]\d{1,2})?)",
+                msg,
+                flags=re.IGNORECASE,
+            )
+            if m_price:
+                p_num = m_price.group(2).replace(".", ",")
+                if "," not in p_num:
+                    p_num = f"{p_num},00"
+                update_prices.append({"query": m_price.group(1).strip(), "new_price": f"R$ {p_num}"})
+
+            # Extrai aumento em massa por categoria: "aumenta (todas as) bebidas em R$ 2"
+            m_bulk = re.search(
+                r"(aumenta(?:r)?|sobe|subir|reduz(?:ir)?|diminui(?:r)?|baixa(?:r)?)\s+(?:o\s+pre[çc]o\s+)?(?:de\s+|da\s+|do\s+|das\s+|dos\s+)?(?:tod[ao]s\s+(?:os|as)\s+)?([A-Za-zÀ-ÿ0-9 ]{2,25}?)\s+em\s+R\$\s*(\d+(?:[.,]\d{1,2})?)",
+                low,
+            )
+            if m_bulk:
+                verb = m_bulk.group(1)
+                cat = m_bulk.group(2).strip()
+                val = float(m_bulk.group(3).replace(",", "."))
+                if any(v in verb for v in ("reduz", "diminui", "baixa")):
+                    val = -val
+                update_prices.append({"category": cat, "delta": val})
+
+            # Extrai pares simples "Nome R$ 35,00" ou "Nome por R$ 35" (somente se não for comando de troca de preço)
+            if not update_prices:
+                for m in re.finditer(r"([A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9 \-/]{2,40}?)\s+(?:por\s+)?R\$\s*(\d+(?:[.,]\d{1,2})?)", msg):
+                    title = m.group(1).strip(" ,.-:;")
+                    title = re.sub(r"^(?:adiciona(?:r)?|coloca(?:r)?|cria(?:r)?|inclui(?:r)?|e|com)\s+", "", title, flags=re.IGNORECASE).strip()
+                    price_num = m.group(2).replace(".", ",")
+                    if "," not in price_num:
+                        price_num = f"{price_num},00"
+                    if title:
+                        add_services.append({
+                            "title": title,
+                            "category": "Destaques",
+                            "price": f"R$ {price_num}",
+                            "description": "",
+                        })
+
+            marketing_copy = ""
+            reply_text = "Prontinho! Já apliquei suas alterações e deixei tudo salvo para você testar no seu site!"
+
+            # Consulta de vendas / agenda ao vivo no modo offline
+            analytics = company_snapshot.get("live_analytics") or {}
+            if any(k in low for k in ("quanto vendi", "quanto eu vendi", "vendi", "vendas", "faturamento", "resumo", "agenda hoje", "agendamentos", "mais vendido")):
+                if analytics.get("private_note"):
+                    reply_text = analytics["private_note"]
+                else:
+                    t_ord = analytics.get("today_orders", 0)
+                    t_rev = analytics.get("today_revenue", 0.0)
+                    w_ord = analytics.get("week_orders", 0)
+                    w_rev = analytics.get("week_revenue", 0.0)
+                    t_appt = analytics.get("today_appointments_count", 0)
+                    top_list = analytics.get("top_items") or []
+                    top_str = f" O item mais pedido é {top_list[0]['name']} ({top_list[0]['qty']}x)." if top_list else ""
+                    if company_snapshot.get("business_type") in ("clinic", "workshop"):
+                        reply_text = f"Hoje você tem {t_appt} agendamento(s) confirmado(s)/ativo(s) e {analytics.get('month_appointments_count', 0)} nos últimos 30 dias!"
+                    else:
+                        rev_t = f"R$ {t_rev:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+                        rev_w = f"R$ {w_rev:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+                        reply_text = f"Hoje você registrou {t_ord} pedido(s) ({rev_t}) e {w_ord} pedido(s) nos últimos 7 dias ({rev_w}).{top_str}"
+            elif any(k in low for k in ("post", "instagram", "status", "divulga", "legenda", "texto de promoção", "texto de promocao")):
+                co_name = company_snapshot.get("name") or "nossa empresa"
+                store_url = company_snapshot.get("store_url") or ""
+                first_srvs = (company_snapshot.get("existing_services") or [])[:3]
+                items_lines = "\n".join(
+                    f"✨ {s['title']}" + (f" — {s['price']}" if s.get("price") else "")
+                    for s in first_srvs
+                    if isinstance(s, dict) and s.get("title")
+                )
+                marketing_copy = (
+                    f"🔥 Novidades especiais na {co_name}!\n\n"
+                    f"{items_lines}\n\n"
+                    f"📲 Peça ou agende agora sem fila pelo nosso site oficial:\n{store_url}"
+                ).strip()
+                reply_text = "Preparei um texto prontinho pro seu Instagram e Status do WhatsApp! É só clicar em 'Copiar texto pronto' abaixo!"
+
             return {
-                "reply": "Prontinho! Já apliquei suas alterações e deixei tudo salvo para você testar no seu site!",
+                "reply": reply_text,
                 "updates": updates,
                 "add_services": add_services,
                 "toggle_services": toggle_services,
+                "update_prices": update_prices,
                 "replace_services": False,
                 "add_promotions": [],
                 "add_coupons": [],
                 "add_team_members": [],
+                "marketing_copy": marketing_copy,
             }
 
         from google.genai import types
@@ -1226,17 +1293,27 @@ REGRAS IMPORTANTES:
 5. NUNCA inclua campos proibidos ("slug", "business_type", "ai_avatar_name", "ai_avatar_url", "ai_avatar_video_url", "subscription_status").
 6. Por padrão, "replace_services" deve ser false (para ADICIONAR itens em "add_services" sem apagar o que o dono já cadastrou!). Só use "replace_services": true se o dono pedir explicitamente para "substituir todo o cardápio/serviços" ou "limpar tudo e recriar".
 6b. PAUSAR / REATIVAR ITENS ESGOTADOS ("toggle_services"): Se o dono disser "acabou a picanha", "pausa/cancela/esgotou o item X", ou "chegou/ativa/reativa o item X", NÃO apague o item! Use "toggle_services": [{{"query": "picanha", "is_available": false}}] (ou true para reativar), usando o nome do item existente em "existing_services" (ou a palavra-chave dele)!
-7. Escreva "reply" em português brasileiro simpático, curto (2 a 4 frases) e claro, listando o que você já salvou e convidando o dono a testar o site ao vivo!
+6c. ALTERAÇÃO DE PREÇOS PONTUAL OU EM MASSA ("update_prices"):
+    - Para alterar 1 item específico: {{"query": "X-Bacon", "new_price": "R$ 35,00"}}
+    - Para aumentar ou diminuir uma categoria (ou "all" para tudo) em reais: {{"category": "Bebidas", "delta": 2.0}} (use número negativo para desconto, ex: -2.0)
+    - Para reajuste percentual: {{"category": "Bebidas", "percent": 10.0}}
+6d. ANALISTA DE VENDAS & AGENDA: Se o dono perguntar sobre vendas, faturamento, item mais vendido, clientes ou agendamentos de hoje/semana/mês, use os números REAIS de "live_analytics" no JSON acima e responda em "reply" com clareza (sem alterar campos). Se "live_analytics" tiver "private_note", respeite e avise que esses números são privados do login do dono.
+6e. CRIADORA DE POSTS (INSTAGRAM / STATUS DO WHATSAPP): Se o dono pedir texto/legenda de divulgação ou promoção para Instagram/WhatsApp Status, monte um texto criativo, curto e chamativo usando os itens, preços, promoções e link ("store_url") reais da empresa e coloque o texto pronto no campo "marketing_copy" (deixando "reply" curtinho avisando que o texto está pronto pra copiar!).
+7. Escreva "reply" em português brasileiro simpático, curto (2 a 4 frases, ótimo para ser ouvido em voz alta!) e claro.
 
 Responda EXCLUSIVAMENTE em JSON válido neste formato:
 {{
-  "reply": "Resposta simpática da Ayla contando o que foi feito.",
+  "reply": "Resposta simpática da Ayla contando o que foi feito ou respondendo à dúvida.",
   "updates": {{}},
   "add_services": [
     {{"title": "Nome do item/serviço", "category": "Categoria", "price": "R$ 35,00", "description": "Descrição curta"}}
   ],
   "toggle_services": [
     {{"query": "Nome ou palavra-chave do item", "is_available": false}}
+  ],
+  "update_prices": [
+    {{"query": "Nome do item", "new_price": "R$ 35,00"}},
+    {{"category": "Bebidas", "delta": 2.0}}
   ],
   "replace_services": false,
   "add_promotions": [
@@ -1247,7 +1324,8 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
   ],
   "add_team_members": [
     {{"name": "Nome do profissional", "specialty": "Especialidade", "registration": "CRM / Cargo", "schedule_note": "Seg a Sex 08h-18h", "bio": "Resumo curto"}}
-  ]
+  ],
+  "marketing_copy": ""
 }}
 """.strip()
 
@@ -1266,10 +1344,12 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
                             "updates": parsed.get("updates") if isinstance(parsed.get("updates"), dict) else {},
                             "add_services": parsed.get("add_services") if isinstance(parsed.get("add_services"), list) else [],
                             "toggle_services": parsed.get("toggle_services") if isinstance(parsed.get("toggle_services"), list) else [],
+                            "update_prices": parsed.get("update_prices") if isinstance(parsed.get("update_prices"), list) else [],
                             "replace_services": bool(parsed.get("replace_services", False)),
                             "add_promotions": parsed.get("add_promotions") if isinstance(parsed.get("add_promotions"), list) else [],
                             "add_coupons": parsed.get("add_coupons") if isinstance(parsed.get("add_coupons"), list) else [],
                             "add_team_members": parsed.get("add_team_members") if isinstance(parsed.get("add_team_members"), list) else [],
+                            "marketing_copy": str(parsed.get("marketing_copy") or "").strip(),
                         }
             except Exception as err:
                 print(f"[Aviso] Modelo {model_name} falhou no Ayla Builder: {err}")
@@ -1280,10 +1360,12 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
             "updates": {},
             "add_services": [],
             "toggle_services": [],
+            "update_prices": [],
             "replace_services": False,
             "add_promotions": [],
             "add_coupons": [],
             "add_team_members": [],
+            "marketing_copy": "",
         }
 
 
