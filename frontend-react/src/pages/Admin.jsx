@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus, Moon, Sun, Menu, X, CalendarDays, Tv, ArrowUp, QrCode, FileText } from "lucide-react";
+import { Layers, Building2, Users, ExternalLink, LogOut, Plus, ShoppingBag, MessageCircle, BarChart3, UserPlus, Moon, Sun, Menu, X, CalendarDays, Tv, ArrowUp, QrCode, FileText, Sparkles } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../services/api";
 import LoginForm from "../components/admin/LoginForm";
 import UsersTab from "../components/admin/UsersTab";
@@ -13,6 +13,7 @@ import CustomersTab from "../components/admin/CustomersTab";
 import LeadsTab from "../components/admin/LeadsTab";
 import ProposalGeneratorTab from "../components/admin/ProposalGeneratorTab";
 import QRCodePlaqueModal from "../components/admin/QRCodePlaqueModal";
+import AdminAylaTour from "../components/admin/AdminAylaTour";
 import InstallAppButton from "../components/InstallAppButton";
 
 const DEFAULT_AUTO_SCHEDULE = {
@@ -99,8 +100,50 @@ export default function Admin() {
   const [ownerSubscription, setOwnerSubscription] = useState(null);
   const [subUpdatingSlug, setSubUpdatingSlug] = useState("");
   const [qrPlaqueCompany, setQrPlaqueCompany] = useState(null);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourHighlightKey, setTourHighlightKey] = useState(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const mainRef = useRef(null);
+
+  // Abre o Tour Guiado com a Ayla automaticamente no 1º acesso de cada dono de empresa
+  useEffect(() => {
+    if (!auth.token || auth.role === "admin") return;
+    const seenKey = `cibercosmos_admin_tour_seen_${auth.companySlug || "owner"}`;
+    try {
+      if (!localStorage.getItem(seenKey)) {
+        const t = setTimeout(() => setTourOpen(true), 600);
+        return () => clearTimeout(t);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [auth.token, auth.role, auth.companySlug]);
+
+  function handleCloseTour() {
+    setTourOpen(false);
+    setTourHighlightKey(null);
+    if (auth.role !== "admin") {
+      try {
+        localStorage.setItem(
+          `cibercosmos_admin_tour_seen_${auth.companySlug || "owner"}`,
+          "1"
+        );
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+
+  function handleTourStepChange(step) {
+    if (!step) {
+      setTourHighlightKey(null);
+      return;
+    }
+    setTourHighlightKey(step.key || null);
+    if (step.tab) {
+      setActiveTab(step.tab);
+    }
+  }
 
   useEffect(() => {
     const mainEl = mainRef.current;
@@ -398,6 +441,10 @@ export default function Admin() {
     setActiveTab(tab);
     setMobileMenuOpen(false);
   };
+  const tourRing = (key) =>
+    tourOpen && tourHighlightKey === key
+      ? "ring-2 ring-emerald-400 shadow-lg shadow-emerald-500/35 bg-emerald-600/30 text-white"
+      : "";
 
   return (
     <div className={`${adminDark ? "bg-[#090d16] text-slate-100" : "bg-slate-100 text-slate-800"} min-h-screen flex flex-col md:flex-row overflow-x-hidden transition-colors`}>
@@ -431,7 +478,7 @@ export default function Admin() {
               onClick={() => selectTab("companies")}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                 activeTab === "companies" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
-              }`}
+              } ${tourRing("companies")}`}
             >
               <Building2 className="w-4 h-4" />
               {auth.role === "admin" ? "Empresas" : "Minha Empresa"}
@@ -442,7 +489,7 @@ export default function Admin() {
                 onClick={() => selectTab("orders")}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                   activeTab === "orders" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
-                }`}
+                } ${tourRing("orders")}`}
               >
                 <ShoppingBag className="w-4 h-4" /> Pedidos ao Vivo
               </button>
@@ -453,7 +500,7 @@ export default function Admin() {
                 onClick={() => selectTab("appointments")}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                   activeTab === "appointments" ? "bg-cyan-600 text-white" : "text-slate-300 hover:bg-slate-800"
-                }`}
+                } ${tourRing("appointments")}`}
               >
                 <CalendarDays className="w-4 h-4" />{" "}
                 {form.business_type === "workshop" ? "Agenda / OS" : "Agenda / Consultas"}
@@ -464,7 +511,7 @@ export default function Admin() {
               onClick={() => selectTab("whatsapp")}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                 activeTab === "whatsapp" ? "bg-emerald-600 text-white" : "text-slate-300 hover:bg-slate-800"
-              }`}
+              } ${tourRing("whatsapp")}`}
             >
               <MessageCircle className="w-4 h-4" /> WhatsApp IA
             </button>
@@ -475,7 +522,7 @@ export default function Admin() {
                   onClick={() => selectTab("customers")}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                     activeTab === "customers" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
-                  }`}
+                  } ${tourRing("customers")}`}
                 >
                   <Users className="w-4 h-4" />{" "}
                   {form.business_type === "clinic" ? "Pacientes (CRM)" : "Clientes (CRM)"}
@@ -484,7 +531,7 @@ export default function Admin() {
                   onClick={() => selectTab("reports")}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                     activeTab === "reports" ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"
-                  }`}
+                  } ${tourRing("customers")}`}
                 >
                   <BarChart3 className="w-4 h-4" /> Relatórios
                 </button>
@@ -497,7 +544,7 @@ export default function Admin() {
                   onClick={() => selectTab("leads")}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                     activeTab === "leads" ? "bg-emerald-600 text-white" : "text-slate-300 hover:bg-slate-800"
-                  }`}
+                  } ${tourRing("leads")}`}
                 >
                   <UserPlus className="w-4 h-4" /> Interessados (Leads)
                 </button>
@@ -505,7 +552,7 @@ export default function Admin() {
                   onClick={() => selectTab("proposal")}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
                     activeTab === "proposal" ? "bg-emerald-600 text-white" : "text-slate-300 hover:bg-slate-800"
-                  }`}
+                  } ${tourRing("proposal")}`}
                 >
                   <FileText className="w-4 h-4 text-emerald-400" /> Proposta PDF (Kit)
                 </button>
@@ -533,7 +580,7 @@ export default function Admin() {
                 <Link
                   to={`/tv/${encodeURIComponent(auth.companySlug || editingSlug)}`}
                   target="_blank"
-                  className="flex items-center gap-3 px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium text-sm transition"
+                  className={`flex items-center gap-3 px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium text-sm transition ${tourRing("tv")} ${tourRing("qr")}`}
                 >
                   <Tv className="w-4 h-4 text-emerald-400" /> Modo TV (Sala/Salão)
                 </Link>
@@ -552,7 +599,7 @@ export default function Admin() {
                       instagram_url: form.instagram_url || "",
                     });
                   }}
-                  className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium text-sm transition cursor-pointer"
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium text-sm transition cursor-pointer ${tourRing("qr")} ${tourRing("tv")}`}
                 >
                   <QrCode className="w-4 h-4 text-sky-400" /> Placa QR Code
                 </button>
@@ -562,6 +609,17 @@ export default function Admin() {
         </div>
 
         <div className={`${mobileMenuOpen ? "block mt-4" : "hidden"} md:block pt-4 md:pt-6 border-t border-slate-800 text-xs text-slate-400 space-y-3`}>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setTourOpen(true);
+            }}
+            className="w-full bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 py-2.5 px-3 rounded-xl font-extrabold transition flex items-center justify-center gap-2 cursor-pointer"
+            title="Abrir tutorial passo a passo com a Ayla"
+          >
+            <Sparkles className="w-4 h-4 text-emerald-400" /> Guia com a Ayla
+          </button>
           <button
             type="button"
             onClick={toggleAdminTheme}
@@ -843,6 +901,14 @@ export default function Admin() {
         isOpen={Boolean(qrPlaqueCompany)}
         onClose={() => setQrPlaqueCompany(null)}
         company={qrPlaqueCompany}
+      />
+
+      <AdminAylaTour
+        isOpen={tourOpen}
+        onClose={handleCloseTour}
+        role={auth.role}
+        businessType={form.business_type}
+        onStepChange={handleTourStepChange}
       />
     </div>
   );
