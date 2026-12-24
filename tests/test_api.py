@@ -2242,3 +2242,153 @@ async def test_ayla_live_panel_ui_actions():
             assert "5565998887766" in r_crm_phone.json()["reply"]
     finally:
         ai_service.client = original_client
+
+
+@pytest.mark.asyncio
+async def test_anti_trote_smart_shield_whatsapp_confirm_deny_and_timeout():
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import select
+    from app.models import Order
+    from app.routers.orders import _order_requests_by_ip
+
+    _order_requests_by_ip.clear()
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        login_owner = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        owner_token = login_owner.json()["access_token"]
+
+        # 1. Ativa o modo Escudo Inteligente IA ('smart_shield') na loja-a (garantindo loja aberta)
+        upd = await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {owner_token}"},
+            json={"web_order_security_mode": "smart_shield", "is_open": True},
+        )
+        assert upd.status_code == 200
+        assert upd.json()["web_order_security_mode"] == "smart_shield"
+        assert upd.json()["require_prepaid_pix_web"] is False
+
+        # 2. Cliente NOVO faz pedido pelo site -> cai em QUARENTENA ('aguardando_confirmacao') e dispara msg no Zap!
+        o_new = await client.post(
+            "/api/companies/loja-a/orders",
+            json={
+                "customer_name": "Lucas Novo",
+                "customer_phone": "65981112222",
+                "delivery_type": "Entrega",
+                "address": "Rua das Flores, 150 - Centro",
+                "payment_method": "Dinheiro",
+                "items_text": "• 1x Espeto Picanha",
+                "total_display": "R$ 45,00",
+            },
+        )
+        assert o_new.status_code == 201
+        o_new_data = o_new.json()
+        assert o_new_data["status"] == "aguardando_confirmacao"
+        assert "WhatsApp" in o_new_data["security_note"]
+        new_order_id = o_new_data["id"]
+
+        # 3. Mesmo com WhatsApp IA desligado (atendimento humano), responder 'SIM' confirma e libera para 'novo'!
+        wa_confirm = await client.post(
+            "/api/whatsapp/webhook/evolution/loja-a",
+            json={
+                "event": "messages.upsert",
+                "data": {
+                    "key": {"remoteJid": "5565981112222@s.whatsapp.net", "fromMe": False},
+                    "pushName": "Lucas Novo",
+                    "message": {"conversation": "SIM"},
+                },
+            },
+        )
+        assert wa_confirm.status_code == 200
+        assert wa_confirm.json()["event_type"] == "order_confirmed"
+        assert wa_confirm.json()["confirmed_order_id"] == new_order_id
+
+        # 4. Agora que Lucas já tem pedido confirmado, o 2º pedido dele com endereço completo passa DIRETO ('novo')!
+        o_ret = await client.post(
+            "/api/companies/loja-a/orders",
+            json={
+                "customer_name": "Lucas Novo",
+                "customer_phone": "65981112222",
+                "delivery_type": "Entrega",
+                "address": "Rua das Flores, 150 - Centro",
+                "payment_method": "Cartão na entrega",
+                "items_text": "• 1x Espeto Misto",
+                "total_display": "R$ 30,00",
+            },
+        )
+        assert o_ret.status_code == 201
+        assert o_ret.json()["status"] == "novo"
+        assert "verificado" in o_ret.json()["security_note"].lower()
+
+        # 5. Trote: titular do número responde 'Não pedi' -> vai para 'descartado_seguranca'!
+        _order_requests_by_ip.clear()
+        o_trote = await client.post(
+            "/api/companies/loja-a/orders",
+            json={
+                "customer_name": "Engraçadinho",
+                "customer_phone": "65983334444",
+                "delivery_type": "Entrega",
+                "address": "Rua qualquer",
+                "payment_method": "Dinheiro",
+                "items_text": "• 5x Picanha",
+                "total_display": "R$ 250,00",
+            },
+        )
+        assert o_trote.status_code == 201
+        assert o_trote.json()["status"] == "aguardando_confirmacao"
+        trote_id = o_trote.json()["id"]
+
+        wa_deny = await client.post(
+            "/api/whatsapp/webhook/evolution/loja-a",
+            json={
+                "event": "messages.upsert",
+                "data": {
+                    "key": {"remoteJid": "5565983334444@s.whatsapp.net", "fromMe": False},
+                    "pushName": "Titular Real",
+                    "message": {"conversation": "Não pedi nada"},
+                },
+            },
+        )
+        assert wa_deny.status_code == 200
+        assert wa_deny.json()["event_type"] == "order_discarded"
+        assert wa_deny.json()["discarded_order_id"] == trote_id
+
+        # 6. Auto-descarte após 15 min sem resposta no WhatsApp
+        o_timeout = await client.post(
+            "/api/companies/loja-a/orders",
+            json={
+                "customer_name": "Esqueceu de Confirmar",
+                "customer_phone": "65985556666",
+                "delivery_type": "Entrega",
+                "address": "Av Brasil, 90",
+                "payment_method": "Pix",
+                "items_text": "• 1x Fraldinha",
+                "total_display": "R$ 40,00",
+            },
+        )
+        assert o_timeout.status_code == 201
+        timeout_id = o_timeout.json()["id"]
+        async with TestSessionLocal() as sess:
+            res = await sess.execute(select(Order).where(Order.id == timeout_id))
+            ord_obj = res.scalar_one()
+            ord_obj.created_at = datetime.now(timezone.utc) - timedelta(minutes=20)
+            await sess.commit()
+
+        listed = await client.get(
+            "/api/companies/loja-a/orders",
+            headers={"Authorization": f"Bearer {owner_token}"},
+        )
+        assert listed.status_code == 200
+        by_id = {o["id"]: o for o in listed.json()}
+        assert by_id[timeout_id]["status"] == "descartado_seguranca"
+        assert by_id[trote_id]["status"] == "descartado_seguranca"
+        assert by_id[new_order_id]["status"] == "novo"
+
+        # Restaura modo padrão na loja-a para não interferir em outros testes
+        await client.put(
+            "/api/companies/loja-a",
+            headers={"Authorization": f"Bearer {owner_token}"},
+            json={"web_order_security_mode": "none"},
+        )

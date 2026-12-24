@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock, Power, MessageCircle, MapPin, Trash2, Plus, X } from "lucide-react";
+import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock, Power, MessageCircle, MapPin, Trash2, Plus, X, ShieldAlert, CheckCircle2 } from "lucide-react";
 import QRCode from "qrcode";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 import { parsePrice, formatBRL } from "../CartDrawer";
@@ -256,6 +256,8 @@ async function printThermalReceipt(order, companyName, options = {}) {
 
 const STATUS_BADGE = {
   aguardando_pix: "bg-purple-100 text-purple-800 border border-purple-200",
+  aguardando_confirmacao: "bg-amber-100 text-amber-900 border border-amber-300",
+  descartado_seguranca: "bg-slate-200 text-slate-700 border border-slate-300",
   novo: "bg-amber-100 text-amber-800",
   em_preparo: "bg-blue-100 text-blue-800",
   concluido: "bg-emerald-100 text-emerald-800",
@@ -264,11 +266,15 @@ const STATUS_BADGE = {
 
 const STATUS_LABEL = {
   aguardando_pix: "⏳ Aguardando Pix",
+  aguardando_confirmacao: "🛡️ Aguardando Zap",
+  descartado_seguranca: "🚫 Descartado (Segurança)",
   novo: "Novo",
   em_preparo: "Em Preparo",
   concluido: "Concluído",
   cancelado: "Cancelado",
 };
+
+const SECURITY_HOLD_STATUSES = new Set(["aguardando_confirmacao", "descartado_seguranca"]);
 
 export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }) {
   const [selectedSlug, setSelectedSlug] = useState(defaultSlug || companies[0]?.slug || "");
@@ -306,6 +312,7 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
     total_display: "",
   });
   const lastOrderIdRef = useRef(null);
+  const seenConfirmedIdsRef = useRef(null);
 
   const selectedCompanyObj = companies.find((c) => c.slug === selectedSlug);
   const currentCompanyName = selectedCompanyObj?.name || selectedSlug || "Empresa";
@@ -445,9 +452,14 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
     if (!res.ok) return;
     const list = await res.json();
 
-    if (list.length > 0) {
-      const newest = list[0];
-      if (checkAlert && lastOrderIdRef.current !== null && newest.id > lastOrderIdRef.current) {
+    // Auto-Imprimir blindado: SÓ toca alarme e imprime pedidos que realmente entraram em 'novo'
+    // (nunca imprime aguardando_pix, aguardando_confirmacao ou descartado_seguranca — mas imprime na hora em que o cliente responde SIM no WhatsApp!)
+    const confirmedNewOrders = list.filter((o) => o.status === "novo");
+    if (seenConfirmedIdsRef.current === null) {
+      seenConfirmedIdsRef.current = new Set(confirmedNewOrders.map((o) => o.id));
+    } else if (checkAlert) {
+      const freshlyConfirmed = confirmedNewOrders.filter((o) => !seenConfirmedIdsRef.current.has(o.id));
+      if (freshlyConfirmed.length > 0) {
         const {
           alertsEnabled: alertOn,
           autoPrint: printOn,
@@ -456,15 +468,25 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
           companyName: cname,
           companyAddress: caddr,
         } = prefsRef.current;
-        if (alertOn) {
-          playBeep();
-          showDesktopNotification(newest);
-        }
-        if (printOn) {
-          printThermalReceipt(newest, cname, { paperWidth: pw, fontSize: fs, companyAddress: caddr });
+        for (const ord of freshlyConfirmed) {
+          seenConfirmedIdsRef.current.add(ord.id);
+          if (alertOn) {
+            playBeep();
+            showDesktopNotification(ord);
+          }
+          if (printOn) {
+            printThermalReceipt(ord, cname, { paperWidth: pw, fontSize: fs, companyAddress: caddr });
+          }
         }
       }
-      lastOrderIdRef.current = newest.id;
+    } else {
+      for (const ord of confirmedNewOrders) {
+        seenConfirmedIdsRef.current.add(ord.id);
+      }
+    }
+
+    if (list.length > 0) {
+      lastOrderIdRef.current = list[0].id;
     } else if (lastOrderIdRef.current === null) {
       lastOrderIdRef.current = 0;
     }
@@ -473,6 +495,7 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
 
   useEffect(() => {
     lastOrderIdRef.current = null;
+    seenConfirmedIdsRef.current = null;
     fetchOrders(false);
     const timer = setInterval(() => fetchOrders(true), 5000);
     return () => clearInterval(timer);
@@ -568,8 +591,9 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
         alert(data.detail || "Não foi possível lançar o pedido manual.");
         return;
       }
-      // Atualiza lastOrderIdRef para evitar impressão dupla caso Auto-Imprimir também esteja ligado
+      // Atualiza refs para evitar impressão dupla caso Auto-Imprimir também esteja ligado
       lastOrderIdRef.current = data.id;
+      if (seenConfirmedIdsRef.current) seenConfirmedIdsRef.current.add(data.id);
       setManualModalOpen(false);
       setManualForm({
         customer_name: "",
@@ -594,23 +618,29 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
     }
   }
 
-  const completedCount = orders.filter((o) => o.status === "concluido").length;
-  const cancelledCount = orders.filter((o) => o.status === "cancelado").length;
-  const filteredOrders = orders.filter((o) => {
-    if (statusFilter === "open") {
-      return o.status === "novo" || o.status === "em_preparo" || o.status === "aguardando_pix";
-    }
-    if (statusFilter === "concluido") return o.status === "concluido";
-    if (statusFilter === "cancelado") return o.status === "cancelado";
-    return true;
-  });
+  const operationalOrders = orders.filter((o) => !SECURITY_HOLD_STATUSES.has(o.status));
+  const securityOrders = orders.filter((o) => SECURITY_HOLD_STATUSES.has(o.status));
+  const waitingConfirmCount = orders.filter((o) => o.status === "aguardando_confirmacao").length;
+  const completedCount = operationalOrders.filter((o) => o.status === "concluido").length;
+  const cancelledCount = operationalOrders.filter((o) => o.status === "cancelado").length;
+  const filteredOrders =
+    statusFilter === "security"
+      ? securityOrders
+      : operationalOrders.filter((o) => {
+          if (statusFilter === "open") {
+            return o.status === "novo" || o.status === "em_preparo" || o.status === "aguardando_pix";
+          }
+          if (statusFilter === "concluido") return o.status === "concluido";
+          if (statusFilter === "cancelado") return o.status === "cancelado";
+          return true;
+        });
 
   const todayStr = new Date().toLocaleDateString("pt-BR");
-  const todayOrders = orders.filter(
+  const todayOrders = operationalOrders.filter(
     (o) => new Date(o.created_at).toLocaleDateString("pt-BR") === todayStr && o.status !== "cancelado"
   );
   const todayRevenue = todayOrders.reduce((acc, o) => acc + parsePrice(o.total_display), 0);
-  const openOrdersCount = orders.filter(
+  const openOrdersCount = operationalOrders.filter(
     (o) => o.status === "novo" || o.status === "em_preparo" || o.status === "aguardando_pix"
   ).length;
 
@@ -817,10 +847,16 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
       {orders.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           {[
-            { id: "all", label: "Todos", count: orders.length },
+            { id: "all", label: "Todos", count: operationalOrders.length },
             { id: "open", label: "Em Aberto", count: openOrdersCount },
             { id: "concluido", label: "Concluídos", count: completedCount },
             { id: "cancelado", label: "Cancelados", count: cancelledCount },
+            {
+              id: "security",
+              label: waitingConfirmCount > 0 ? "🛡️ Quarentena / Descartados" : "🛡️ Segurança / Descartados",
+              count: securityOrders.length,
+              isSecurity: true,
+            },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -828,13 +864,26 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
               onClick={() => setStatusFilter(tab.id)}
               className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer border ${
                 statusFilter === tab.id
-                  ? "bg-slate-900 text-white border-slate-900"
+                  ? tab.isSecurity
+                    ? "bg-amber-600 text-white border-amber-600"
+                    : "bg-slate-900 text-white border-slate-900"
+                  : tab.isSecurity && tab.count > 0
+                  ? "bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100"
                   : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
               }`}
             >
               {tab.label} ({tab.count})
             </button>
           ))}
+        </div>
+      )}
+
+      {statusFilter === "security" && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-900 flex items-start gap-2.5">
+          <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            <strong>Área de Auditoria Anti-Trote:</strong> pedidos barrados aguardando confirmação <strong>"SIM"</strong> no WhatsApp ou descartados automaticamente após 15 min ficam guardados aqui — <strong>não entram na fila da cozinha, não imprimem sozinhos e não alteram seu faturamento</strong>. Se o cliente ligar confirmando, basta clicar em <strong>Aprovar p/ Cozinha</strong>!
+          </p>
         </div>
       )}
 
@@ -868,6 +917,19 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
                   {o.customer_phone ? ` (${o.customer_phone})` : ""} • {o.delivery_type} • {o.payment_method} •{" "}
                   <span className="text-emerald-700">{o.total_display}</span>
                 </p>
+                {o.security_note && (
+                  <p
+                    className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg border ${
+                      o.status === "descartado_seguranca"
+                        ? "bg-rose-50 text-rose-800 border-rose-200"
+                        : o.status === "aguardando_confirmacao"
+                        ? "bg-amber-50 text-amber-900 border-amber-200"
+                        : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                    }`}
+                  >
+                    {o.security_note}
+                  </p>
+                )}
                 {o.address && (
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-xs text-slate-500">📍 {o.address}</p>
@@ -915,25 +977,36 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
                     <MessageCircle className="w-4 h-4" /> Chamar no WhatsApp
                   </a>
                 )}
-                <div className="flex gap-1.5">
-                  <button
-                    onClick={() => updateStatus(o.id, "em_preparo")}
-                    className="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold cursor-pointer"
-                  >
-                    {o.status === "aguardando_pix" ? "Pix OK / Preparar" : "Em Preparo"}
-                  </button>
-                  <button
-                    onClick={() => updateStatus(o.id, "concluido")}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold cursor-pointer"
-                  >
-                    Concluir
-                  </button>
-                  <button
-                    onClick={() => updateStatus(o.id, "cancelado")}
-                    className="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
+                <div className="flex flex-wrap gap-1.5">
+                  {SECURITY_HOLD_STATUSES.has(o.status) ? (
+                    <button
+                      onClick={() => updateStatus(o.id, "novo")}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shadow-xs"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Aprovar p/ Cozinha
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => updateStatus(o.id, "em_preparo")}
+                        className="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold cursor-pointer"
+                      >
+                        {o.status === "aguardando_pix" ? "Pix OK / Preparar" : "Em Preparo"}
+                      </button>
+                      <button
+                        onClick={() => updateStatus(o.id, "concluido")}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold cursor-pointer"
+                      >
+                        Concluir
+                      </button>
+                      <button
+                        onClick={() => updateStatus(o.id, "cancelado")}
+                        className="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </>
+                  )}
                   <button
                     onClick={() => deleteOrder(o)}
                     className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-500 hover:bg-rose-600 hover:text-white text-xs font-semibold flex items-center gap-1 transition cursor-pointer"

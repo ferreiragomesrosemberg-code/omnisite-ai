@@ -35,6 +35,96 @@ def check_order_rate_limit(client_ip: str):
     _order_requests_by_ip[client_ip] = recent
 
 
+# Tempo máximo (minutos) aguardando confirmação 'SIM' no WhatsApp antes de descartar por segurança
+ORDER_CONFIRM_TIMEOUT_MINUTES = 15
+_NON_REVENUE_STATUSES = {"cancelado", "aguardando_confirmacao", "descartado_seguranca"}
+
+
+def _resolve_security_mode(company: Company) -> str:
+    mode = (getattr(company, "web_order_security_mode", None) or "none").strip().lower()
+    if mode in ("prepaid_pix", "confirm_all_whatsapp", "smart_shield"):
+        return mode
+    if getattr(company, "require_prepaid_pix_web", False):
+        return "prepaid_pix"
+    return "none"
+
+
+async def _expire_unconfirmed_orders(db: AsyncSession, company_id: int) -> int:
+    """Move pedidos aguardando confirmação há mais de 15 min para descartado_seguranca."""
+    res = await db.execute(
+        select(Order).where(
+            Order.company_id == company_id,
+            Order.status == "aguardando_confirmacao",
+        )
+    )
+    pending = list(res.scalars().all())
+    if not pending:
+        return 0
+    now_utc = datetime.now(timezone.utc)
+    cutoff = now_utc - timedelta(minutes=ORDER_CONFIRM_TIMEOUT_MINUTES)
+    changed = 0
+    for o in pending:
+        dt = _ensure_utc(o.created_at)
+        if dt and dt <= cutoff:
+            o.status = "descartado_seguranca"
+            o.security_note = (
+                f"🚫 Descartado automaticamente após {ORDER_CONFIRM_TIMEOUT_MINUTES} min sem confirmação no WhatsApp"
+            )
+            changed += 1
+    if changed:
+        await db.commit()
+    return changed
+
+
+async def _is_verified_returning_customer(db: AsyncSession, company_id: int, phone: str) -> bool:
+    """Verifica se o telefone já tem pedido válido/concluído anterior nesta empresa."""
+    target_key = _normalize_customer_phone_key(phone)
+    if not target_key or len(target_key) < 8:
+        return False
+    res = await db.execute(
+        select(Order).where(
+            Order.company_id == company_id,
+            Order.status.in_(("novo", "em_preparo", "concluido")),
+        )
+    )
+    for o in res.scalars().all():
+        if _normalize_customer_phone_key(o.customer_phone) == target_key:
+            return True
+    return False
+
+
+def _evaluate_smart_shield(payload: OrderCreate, is_returning: bool) -> tuple[bool, str]:
+    """
+    Avalia se o pedido pelo site precisa de confirmação no WhatsApp no modo Escudo Inteligente IA.
+    Retorna (needs_confirmation, reason_note).
+    """
+    reasons: list[str] = []
+    phone_digits = re.sub(r"\D", "", payload.customer_phone or "")
+    if len(phone_digits) < 10:
+        reasons.append("telefone incompleto")
+
+    delivery_low = (payload.delivery_type or "").lower()
+    raw_addr = (payload.address or "").strip()
+    if "entrega" in delivery_low:
+        has_gps = "http" in raw_addr.lower()
+        clean_addr = re.sub(r"https?://\S+", "", raw_addr).replace("| GPS:", "").strip()
+        has_number = bool(re.search(r"\d+", clean_addr))
+        if not has_gps and (len(clean_addr) < 10 or not has_number):
+            reasons.append("endereço sem número ou incompleto")
+
+    total_val = _parse_brl_amount(payload.total_display)
+    pay_low = (payload.payment_method or "").lower()
+    if not is_returning and total_val >= 120.0 and "dinheiro" in pay_low:
+        reasons.append("cliente novo com valor alto em dinheiro")
+
+    if not is_returning and not reasons:
+        reasons.append("1º pedido pelo site (cliente novo)")
+
+    if reasons:
+        return True, "🛡️ Aguardando confirmação no WhatsApp (" + " • ".join(reasons) + ")"
+    return False, "✅ Cliente verificado (já comprou antes)"
+
+
 @router.post("/companies/{slug}/orders", response_model=OrderOut, status_code=status.HTTP_201_CREATED)
 async def create_order(
     slug: str,
@@ -42,7 +132,7 @@ async def create_order(
     request: Request,
     db: AsyncSession = Depends(get_db)
 ):
-    """Recebe e salva um novo pedido feito pelo visitante na vitrine."""
+    """Recebe e salva um novo pedido feito pelo visitante na vitrine, aplicando o Escudo Anti-Trote configurado."""
     client_ip = request.client.host if request.client else "unknown"
     check_order_rate_limit(client_ip)
 
@@ -68,12 +158,28 @@ async def create_order(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
 
     source = payload.source or "web"
-    initial_status = "aguardando_pix" if (source == "web" and company.require_prepaid_pix_web) else "novo"
-    payment_method = (
-        "Pix (Antecipado)"
-        if (source == "web" and company.require_prepaid_pix_web)
-        else payload.payment_method
-    )
+    sec_mode = _resolve_security_mode(company)
+    initial_status = "novo"
+    payment_method = payload.payment_method
+    security_note = ""
+    send_wa_confirm = False
+
+    if source == "web":
+        if sec_mode == "prepaid_pix":
+            initial_status = "aguardando_pix"
+            payment_method = "Pix (Antecipado)"
+            security_note = "💳 Aguardando pagamento Pix antecipado"
+        elif sec_mode == "confirm_all_whatsapp":
+            initial_status = "aguardando_confirmacao"
+            security_note = "💬 Aguardando confirmação 'SIM' no WhatsApp"
+            send_wa_confirm = True
+        elif sec_mode == "smart_shield":
+            is_returning = await _is_verified_returning_customer(db, company.id, payload.customer_phone)
+            needs_confirm, reason_note = _evaluate_smart_shield(payload, is_returning)
+            security_note = reason_note
+            if needs_confirm:
+                initial_status = "aguardando_confirmacao"
+                send_wa_confirm = True
 
     new_order = Order(
         company_id=company.id,
@@ -86,10 +192,39 @@ async def create_order(
         items_text=payload.items_text,
         total_display=payload.total_display,
         status=initial_status,
+        security_note=security_note[:250],
     )
     db.add(new_order)
     await db.commit()
     await db.refresh(new_order)
+
+    # Dispara pedido de confirmação automático no WhatsApp conectado (QR Code / Cloud / Simulador)
+    if send_wa_confirm and payload.customer_phone:
+        addr_line = f"\n📍 *Endereço:* {payload.address}" if payload.address else ""
+        confirm_msg = (
+            f"🛡️ *Confirmação Rápida — {company.name}*\n\n"
+            f"Olá *{payload.customer_name}*! Recebemos seu *Pedido #{new_order.id}* pelo site "
+            f"({payload.total_display or 'valor a confirmar'} • {payment_method}).{addr_line}\n\n"
+            f"👉 Responda *SIM* em até {ORDER_CONFIRM_TIMEOUT_MINUTES} minutos para confirmarmos e mandar direto para o preparo!\n"
+            f"_(Se não foi você quem pediu, responda *NÃO* que cancelamos na hora.)_"
+        )
+        try:
+            await whatsapp_service.send_text(company, payload.customer_phone, confirm_msg)
+            conv = await get_or_create_conversation(
+                db, company.id, payload.customer_phone, payload.customer_name
+            )
+            db.add(
+                WhatsAppMessage(
+                    conversation_id=conv.id,
+                    sender="system",
+                    message_type="text",
+                    text=confirm_msg,
+                )
+            )
+            await db.commit()
+        except Exception as err:
+            print(f"[Aviso] Falha ao enviar confirmação anti-trote no WhatsApp: {err}")
+
     return new_order
 
 
@@ -149,8 +284,10 @@ async def list_company_orders(
     if current_user.role != "admin" and current_user.company_id != company.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso negado.")
 
+    await _expire_unconfirmed_orders(db, company.id)
+
     orders_res = await db.execute(
-        select(Order).where(Order.company_id == company.id).order_by(desc(Order.id)).limit(50)
+        select(Order).where(Order.company_id == company.id).order_by(desc(Order.id)).limit(80)
     )
     return orders_res.scalars().all()
 
@@ -303,8 +440,8 @@ async def get_company_reports(
     else:
         filtered = all_orders
 
-    valid_orders = [o for o in filtered if o.status != "cancelado"]
-    cancelled_orders = len(filtered) - len(valid_orders)
+    valid_orders = [o for o in filtered if (o.status or "").lower() not in _NON_REVENUE_STATUSES]
+    cancelled_orders = sum(1 for o in filtered if (o.status or "").lower() == "cancelado")
 
     total_revenue = 0.0
     by_source = {"whatsapp": 0, "web": 0}
@@ -503,7 +640,7 @@ async def build_company_crm_data(db: AsyncSession, company: Company) -> dict:
 
     # 1. Pedidos válidos
     for o in all_orders:
-        if (o.status or "").lower() == "cancelado":
+        if (o.status or "").lower() in _NON_REVENUE_STATUSES:
             continue
         entry = get_entry(o.customer_name, o.customer_phone)
         if not entry:

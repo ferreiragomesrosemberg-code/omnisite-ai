@@ -20,6 +20,7 @@ async def migrate_columns(conn):
             ("order_channel", "VARCHAR(20) DEFAULT 'both'"),
             ("pix_key", "VARCHAR(150) DEFAULT ''"),
             ("require_prepaid_pix_web", "BOOLEAN DEFAULT FALSE"),
+            ("web_order_security_mode", "VARCHAR(30) DEFAULT 'none'"),
             ("is_open", "BOOLEAN DEFAULT TRUE"),
             ("closed_message", "VARCHAR(250) DEFAULT ''"),
             ("auto_hours_enabled", "BOOLEAN DEFAULT FALSE"),
@@ -66,6 +67,7 @@ async def migrate_columns(conn):
         "orders": [
             ("customer_phone", "VARCHAR(50) DEFAULT ''"),
             ("source", "VARCHAR(20) DEFAULT 'web'"),
+            ("security_note", "VARCHAR(250) DEFAULT ''"),
         ],
         "appointments": [
             ("attachment_url", "VARCHAR(400) DEFAULT ''"),

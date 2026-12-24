@@ -94,6 +94,7 @@ class CompanySchema(BaseModel):
     order_channel: str = "both"
     pix_key: str = ""
     require_prepaid_pix_web: bool = False
+    web_order_security_mode: str = "none"
     is_open: bool = True
     closed_message: str = ""
     auto_hours_enabled: bool = False
@@ -173,6 +174,7 @@ class CompanyCreate(BaseModel):
     order_channel: str = "both"
     pix_key: str = ""
     require_prepaid_pix_web: bool = False
+    web_order_security_mode: str = "none"
     is_open: bool = True
     closed_message: str = ""
     auto_hours_enabled: bool = False
@@ -217,6 +219,7 @@ class CompanyUpdate(BaseModel):
     order_channel: Optional[str] = None
     pix_key: Optional[str] = None
     require_prepaid_pix_web: Optional[bool] = None
+    web_order_security_mode: Optional[str] = None
     is_open: Optional[bool] = None
     closed_message: Optional[str] = None
     auto_hours_enabled: Optional[bool] = None
@@ -283,6 +286,7 @@ class OrderOut(BaseModel):
     items_text: str
     total_display: str
     status: str
+    security_note: str = ""
     created_at: datetime
 
     class Config:

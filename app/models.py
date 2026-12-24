@@ -151,6 +151,7 @@ class Company(Base):
     order_channel = Column(String(20), default="both")  # both, live, whatsapp
     pix_key = Column(String(150), default="")
     require_prepaid_pix_web = Column(Boolean, default=False)
+    web_order_security_mode = Column(String(30), default="none")  # none, prepaid_pix, confirm_all_whatsapp, smart_shield
     is_open = Column(Boolean, default=True)
     closed_message = Column(String(250), default="")
     auto_hours_enabled = Column(Boolean, default=False)
@@ -337,7 +338,8 @@ class Order(Base):
     payment_method = Column(String(40), default="Pix")
     items_text = Column(Text, nullable=False)
     total_display = Column(String(40), default="")
-    status = Column(String(30), default="novo")  # novo, em_preparo, concluido, cancelado
+    status = Column(String(30), default="novo")  # novo, aguardando_pix, aguardando_confirmacao, em_preparo, concluido, cancelado, descartado_seguranca
+    security_note = Column(String(250), default="")
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 

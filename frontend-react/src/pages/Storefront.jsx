@@ -1192,6 +1192,13 @@ export default function Storefront() {
               orderChannel={company.order_channel || "both"}
               pixKey={company.pix_key || ""}
               requirePrepaidPix={Boolean(company.require_prepaid_pix_web)}
+              webOrderSecurityMode={
+                company.web_order_security_mode && company.web_order_security_mode !== "none"
+                  ? company.web_order_security_mode
+                  : company.require_prepaid_pix_web
+                  ? "prepaid_pix"
+                  : "none"
+              }
               storeOpen={isStoreEffectivelyOpen}
               closedMessage={company.closed_message || company.auto_hours_status_note || ""}
               deliveryFeeMode={company.delivery_fee_mode || "none"}

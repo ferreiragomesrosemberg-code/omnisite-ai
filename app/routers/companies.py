@@ -262,7 +262,18 @@ async def create_company(
         maps_url=payload.maps_url,
         order_channel=payload.order_channel,
         pix_key=payload.pix_key,
-        require_prepaid_pix_web=payload.require_prepaid_pix_web,
+        require_prepaid_pix_web=(
+            payload.web_order_security_mode == "prepaid_pix"
+            if payload.web_order_security_mode in ("none", "prepaid_pix", "confirm_all_whatsapp", "smart_shield")
+            and payload.web_order_security_mode != "none"
+            else bool(payload.require_prepaid_pix_web)
+        ),
+        web_order_security_mode=(
+            payload.web_order_security_mode
+            if payload.web_order_security_mode in ("none", "prepaid_pix", "confirm_all_whatsapp", "smart_shield")
+            and payload.web_order_security_mode != "none"
+            else ("prepaid_pix" if payload.require_prepaid_pix_web else "none")
+        ),
         is_open=payload.is_open,
         closed_message=payload.closed_message,
         auto_hours_enabled=bool(payload.auto_hours_enabled),
@@ -367,8 +378,17 @@ async def update_company(
         company.order_channel = payload.order_channel
     if payload.pix_key is not None:
         company.pix_key = payload.pix_key
-    if payload.require_prepaid_pix_web is not None:
+    if payload.web_order_security_mode is not None:
+        sec_mode = (payload.web_order_security_mode or "none").strip().lower()
+        if sec_mode in ("none", "prepaid_pix", "confirm_all_whatsapp", "smart_shield"):
+            company.web_order_security_mode = sec_mode
+            company.require_prepaid_pix_web = sec_mode == "prepaid_pix"
+    elif payload.require_prepaid_pix_web is not None:
         company.require_prepaid_pix_web = payload.require_prepaid_pix_web
+        if payload.require_prepaid_pix_web:
+            company.web_order_security_mode = "prepaid_pix"
+        elif company.web_order_security_mode == "prepaid_pix":
+            company.web_order_security_mode = "none"
     if payload.is_open is not None:
         company.is_open = payload.is_open
     if payload.closed_message is not None:
@@ -681,7 +701,10 @@ async def ai_build_company(
         ord_res = await db.execute(
             select(Order).where(Order.company_id == company.id).order_by(desc(Order.id))
         )
-        all_orders = [o for o in ord_res.scalars().all() if (o.status or "").lower() != "cancelado"]
+        all_orders = [
+            o for o in ord_res.scalars().all()
+            if (o.status or "").lower() not in ("cancelado", "aguardando_confirmacao", "descartado_seguranca")
+        ]
 
         today_orders = 0
         today_rev = 0.0
@@ -889,8 +912,21 @@ async def ai_build_company(
             else "🔴 Loja FECHADA agora"
         )
 
-    if "require_prepaid_pix_web" in updates and isinstance(updates["require_prepaid_pix_web"], bool):
+    if "web_order_security_mode" in updates and updates["web_order_security_mode"]:
+        sm = str(updates["web_order_security_mode"]).strip().lower()
+        if sm in ("none", "prepaid_pix", "confirm_all_whatsapp", "smart_shield"):
+            company.web_order_security_mode = sm
+            company.require_prepaid_pix_web = sm == "prepaid_pix"
+            sm_labels = {
+                "none": "Direto no Painel (sem trava)",
+                "prepaid_pix": "Pix Antecipado obrigatório no site",
+                "confirm_all_whatsapp": "Confirmar todo pedido do site no WhatsApp",
+                "smart_shield": "Escudo Anti-Trote Inteligente IA",
+            }
+            applied_changes.append(f"🛡️ Segurança Anti-Trote: {sm_labels[sm]}")
+    elif "require_prepaid_pix_web" in updates and isinstance(updates["require_prepaid_pix_web"], bool):
         company.require_prepaid_pix_web = updates["require_prepaid_pix_web"]
+        company.web_order_security_mode = "prepaid_pix" if updates["require_prepaid_pix_web"] else "none"
         applied_changes.append(
             "Pix antecipado ativado no site"
             if updates["require_prepaid_pix_web"]

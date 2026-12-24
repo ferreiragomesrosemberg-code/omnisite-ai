@@ -53,6 +53,7 @@ export default function CartDrawer({
   orderChannel = "both",
   pixKey = "",
   requirePrepaidPix = false,
+  webOrderSecurityMode = "none",
   storeOpen = true,
   closedMessage = "",
   deliveryFeeMode = "none",
@@ -85,7 +86,8 @@ export default function CartDrawer({
   const [errorMsg, setErrorMsg] = useState("");
 
   const isWhatsAppOnly = orderChannel === "whatsapp";
-  const enforcePrepaidPix = !isWhatsAppOnly && requirePrepaidPix;
+  const enforcePrepaidPix =
+    !isWhatsAppOnly && (webOrderSecurityMode === "prepaid_pix" || requirePrepaidPix);
   const effectivePayment = enforcePrepaidPix
     ? "Pix (Antecipado)"
     : payment === "Dinheiro" && cashChangeFor.trim()
@@ -254,6 +256,7 @@ export default function CartDrawer({
 
     // 1. Salva no banco / Painel ao Vivo se o canal for 'live' ou 'both'
     let orderId = "";
+    let savedStatus = "novo";
     if (orderChannel === "live" || orderChannel === "both") {
       try {
         const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(slug)}/orders`, {
@@ -272,6 +275,7 @@ export default function CartDrawer({
         if (res.ok) {
           const saved = await res.json();
           orderId = `#${saved.id}`;
+          savedStatus = saved.status || "novo";
         } else {
           const errData = await res.json().catch(() => ({}));
           setErrorMsg(errData.detail || "Não foi possível enviar o pedido agora.");
@@ -283,10 +287,10 @@ export default function CartDrawer({
       }
     }
 
-    // 2. Abre o WhatsApp se o canal for 'whatsapp' ou 'both' e houver telefone
+    // 2. Abre o WhatsApp se o canal for 'whatsapp' ou 'both' (quando NÃO está aguardando confirmação automática do Escudo)
     const cleanStorePhone = (phone || "").replace(/\D/g, "");
     const storeWaNumber = cleanStorePhone.startsWith("55") ? cleanStorePhone : `55${cleanStorePhone}`;
-    if ((orderChannel === "whatsapp" || orderChannel === "both") && cleanStorePhone) {
+    if ((orderChannel === "whatsapp" || orderChannel === "both") && cleanStorePhone && savedStatus !== "aguardando_confirmacao") {
       const msg = [
         isWhatsAppOnly
           ? `Olá! Pode confirmar meu pedido na *${companyName}*:`
@@ -313,6 +317,10 @@ export default function CartDrawer({
     if (isWhatsAppOnly) {
       setLastOrderMsg(
         "✅ WhatsApp aberto! Clique em ENVIAR na conversa do WhatsApp para nossa equipe/IA confirmar seu pedido."
+      );
+    } else if (savedStatus === "aguardando_confirmacao") {
+      setLastOrderMsg(
+        `🛡️ Pedido ${orderId} recebido! Enviamos uma mensagem de confirmação no seu WhatsApp — responda SIM lá em até 15 minutos para mandarmos direto pra cozinha!`
       );
     } else if (enforcePrepaidPix) {
       setLastOrderMsg(

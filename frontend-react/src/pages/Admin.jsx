@@ -54,6 +54,7 @@ const EMPTY_COMPANY = {
   order_channel: "both",
   pix_key: "",
   require_prepaid_pix_web: false,
+  web_order_security_mode: "none",
   is_open: true,
   closed_message: "",
   auto_hours_enabled: false,
@@ -261,6 +262,12 @@ export default function Admin() {
       order_channel: c.order_channel || "both",
       pix_key: c.pix_key || "",
       require_prepaid_pix_web: Boolean(c.require_prepaid_pix_web),
+      web_order_security_mode:
+        c.web_order_security_mode && c.web_order_security_mode !== "none"
+          ? c.web_order_security_mode
+          : c.require_prepaid_pix_web
+          ? "prepaid_pix"
+          : "none",
       is_open: c.is_open !== false,
       closed_message: c.closed_message || "",
       auto_hours_enabled: Boolean(c.auto_hours_enabled),

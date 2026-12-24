@@ -1,4 +1,5 @@
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, List, Optional
 from urllib.parse import quote
@@ -238,7 +239,7 @@ async def process_incoming_whatsapp_event(
     conv.updated_at = _utcnow()
     await db.flush()
 
-    # 3. Se a assinatura da loja estiver vencida/suspensa ou WhatsApp IA desligado, só registra a mensagem sem gastar IA
+    # 3. Se a assinatura da loja estiver vencida/suspensa, só registra a mensagem sem agir
     if enforce_enabled and company.is_subscription_blocked:
         await db.commit()
         return {
@@ -249,6 +250,102 @@ async def process_incoming_whatsapp_event(
             "created_order": None,
             "ai_paused": _is_paused(conv),
         }
+
+    # 3b. Escudo Anti-Trote: confirma ou descarta pedido pendente do site quando o cliente responde SIM ou NÃO no WhatsApp!
+    # Funciona mesmo se a IA de atendimento estiver desligada (basta o WhatsApp da loja estar conectado pelo QR Code!)
+    raw_reply_check = (message_text or "").strip().lower()
+    if raw_reply_check and not audio_bytes and not image_bytes:
+        def _phone_tail(p: str) -> str:
+            d = re.sub(r"\D", "", str(p or ""))
+            if d.startswith("55") and len(d) >= 12:
+                d = d[2:]
+            return d[-11:] if len(d) > 11 else d
+
+        sender_tail = _phone_tail(clean_phone)
+        if sender_tail:
+            pend_res = await db.execute(
+                select(Order)
+                .where(
+                    Order.company_id == company.id,
+                    Order.status == "aguardando_confirmacao",
+                )
+                .order_by(desc(Order.id))
+            )
+            pending_order = next(
+                (o for o in pend_res.scalars().all() if _phone_tail(o.customer_phone) == sender_tail),
+                None,
+            )
+            if pending_order:
+                norm_ans = re.sub(r"[^\w\sÀ-ÿ👍✅]", "", raw_reply_check).strip()
+                is_confirm = norm_ans in (
+                    "sim", "s", "ss", "confirmo", "confirmado", "confirmar",
+                    "pode fazer", "pode mandar", "pode enviar", "pode preparar",
+                    "ok", "blz", "beleza", "isso", "certo", "positivo", "👍", "✅",
+                ) or norm_ans.startswith(("sim ", "confirmo ", "pode mandar", "pode fazer"))
+                is_deny = norm_ans in (
+                    "nao", "não", "n", "cancela", "cancelar", "engano", "trote",
+                    "nao pedi", "não pedi", "nao fui eu", "não fui eu", "desisto",
+                ) or any(kw in norm_ans for kw in ("nao pedi", "não pedi", "engano", "trote", "nao fui eu", "não fui eu"))
+
+                if is_confirm:
+                    pending_order.status = "novo"
+                    pending_order.security_note = "✅ Confirmado pelo cliente no WhatsApp"
+                    confirm_reply = (
+                        f"✅ *Pedido #{pending_order.id} confirmado!* "
+                        f"Já enviamos para a cozinha da *{company.name}* e te avisamos por aqui assim que entrar em preparo!"
+                    )
+                    db.add(
+                        WhatsAppMessage(
+                            conversation_id=conv.id,
+                            sender="system",
+                            message_type="text",
+                            text=confirm_reply,
+                        )
+                    )
+                    conv.updated_at = _utcnow()
+                    await db.commit()
+                    send_res = await whatsapp_service.send_text(
+                        company, clean_phone, confirm_reply, instance_override=reply_instance
+                    )
+                    return {
+                        "handled": True,
+                        "event_type": "order_confirmed",
+                        "confirmed_order_id": pending_order.id,
+                        "conversation_id": conv.id,
+                        "reply": confirm_reply,
+                        "delivery": send_res,
+                        "created_order": None,
+                        "ai_paused": _is_paused(conv),
+                    }
+                if is_deny:
+                    pending_order.status = "descartado_seguranca"
+                    pending_order.security_note = "🚫 Negado/cancelado pelo titular do WhatsApp"
+                    deny_reply = (
+                        f"Obrigado por avisar! Cancelamos o *Pedido #{pending_order.id}* imediatamente por segurança. 🛡️"
+                    )
+                    db.add(
+                        WhatsAppMessage(
+                            conversation_id=conv.id,
+                            sender="system",
+                            message_type="text",
+                            text=deny_reply,
+                        )
+                    )
+                    conv.updated_at = _utcnow()
+                    await db.commit()
+                    send_res = await whatsapp_service.send_text(
+                        company, clean_phone, deny_reply, instance_override=reply_instance
+                    )
+                    return {
+                        "handled": True,
+                        "event_type": "order_discarded",
+                        "discarded_order_id": pending_order.id,
+                        "conversation_id": conv.id,
+                        "reply": deny_reply,
+                        "delivery": send_res,
+                        "created_order": None,
+                        "ai_paused": _is_paused(conv),
+                    }
 
     if enforce_enabled and not company.whatsapp_enabled:
         await db.commit()

@@ -1401,8 +1401,8 @@ export default function CompanyForm({
         </div>
 
         {/* Chave Pix & Proteção Anti-Trote no Site */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-emerald-200/70">
-          <div className={isBookingMode ? "md:col-span-2" : ""}>
+        <div className="space-y-4 pt-2 border-t border-emerald-200/70">
+          <div>
             <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
               {isWorkshop
                 ? "Chave Pix Oficial da Oficina (Opcional — informada pela IA para serviços/revisões)"
@@ -1418,24 +1418,78 @@ export default function CompanyForm({
               className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none"
             />
           </div>
+
           {!isBookingMode && (
-            <div className="flex flex-col justify-end">
-              <label className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200 cursor-pointer hover:bg-slate-50 transition">
-                <input
-                  type="checkbox"
-                  checked={Boolean(form.require_prepaid_pix_web)}
-                  onChange={(e) => setForm({ ...form, require_prepaid_pix_web: e.target.checked })}
-                  className="mt-1 w-4 h-4 accent-emerald-600"
-                />
-                <div>
-                  <p className="text-xs font-extrabold text-slate-800">
-                    🛡️ Exigir Pix antecipado em pedidos diretos pelo site (Anti-trote)
-                  </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Mostra a Chave Pix no checkout e marca o pedido como "Aguardando Pix" até cair na conta.
-                  </p>
-                </div>
-              </label>
+            <div className="space-y-2.5">
+              <div>
+                <p className="text-xs font-extrabold uppercase text-slate-700">
+                  🛡️ Proteção Anti-Trote para Pedidos pelo Site
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Escolha como validar pedidos feitos direto na vitrine antes de enviar pra cozinha e disparar o Auto-Imprimir:
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {[
+                  {
+                    id: "none",
+                    title: "🔓 Direto no Painel",
+                    desc: "Pedido entra direto na fila e imprime sem etapa extra.",
+                  },
+                  {
+                    id: "prepaid_pix",
+                    title: "💳 Pix Antecipado",
+                    desc: "Mostra sua Chave Pix no checkout e trava a impressão até confirmar o Pix.",
+                  },
+                  {
+                    id: "confirm_all_whatsapp",
+                    title: "💬 Confirmar no WhatsApp",
+                    desc: "Todo pedido do site envia 'Responda SIM' no Zap (QR Code) antes de ir pra cozinha.",
+                  },
+                  {
+                    id: "smart_shield",
+                    title: "🛡️ Escudo Inteligente IA",
+                    desc: "Cliente antigo passa direto! Novo ou endereço suspeito confirma 'SIM' no Zap antes de imprimir (15 min ou vai p/ Quarentena).",
+                    recommended: true,
+                  },
+                ].map((opt) => {
+                  const activeMode =
+                    form.web_order_security_mode && form.web_order_security_mode !== "none"
+                      ? form.web_order_security_mode
+                      : form.require_prepaid_pix_web
+                      ? "prepaid_pix"
+                      : "none";
+                  const selected = activeMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          web_order_security_mode: opt.id,
+                          require_prepaid_pix_web: opt.id === "prepaid_pix",
+                        }))
+                      }
+                      className={`p-3 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between gap-1.5 ${
+                        selected
+                          ? "bg-emerald-50 border-emerald-600 ring-2 ring-emerald-500/25 shadow-xs"
+                          : "bg-white border-slate-200 hover:border-slate-300"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-1">
+                        <span className="text-xs font-extrabold text-slate-900 leading-tight">{opt.title}</span>
+                        {opt.recommended && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-black shrink-0">
+                            Top
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 leading-snug">{opt.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

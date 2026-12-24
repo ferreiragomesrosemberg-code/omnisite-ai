@@ -1152,6 +1152,17 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
                     updates["whatsapp_enabled"] = False
                 elif any(v in low for v in ("ativa", "liga", "reativa", "volta", "on")):
                     updates["whatsapp_enabled"] = True
+
+            # Configurar Escudo Anti-Trote de Pedidos pelo Site no modo offline
+            if any(k in low for k in ("escudo", "anti-trote", "antitrote", "anti trote")):
+                if any(v in low for v in ("desativa", "desliga", "tira", "off")):
+                    updates["web_order_security_mode"] = "none"
+                elif "pix" in low:
+                    updates["web_order_security_mode"] = "prepaid_pix"
+                elif "todos" in low or "todo pedido" in low:
+                    updates["web_order_security_mode"] = "confirm_all_whatsapp"
+                else:
+                    updates["web_order_security_mode"] = "smart_shield"
             for word, color in [
                 ("verde", "emerald"),
                 ("esmeralda", "emerald"),
@@ -1380,7 +1391,7 @@ REGRAS IMPORTANTES:
    - "font_family": "sans" | "serif" | "mono"
    - "delivery_fee_mode": "none" | "fixed" | "neighborhood"
 4. Outros campos permitidos em "updates":
-   "name", "tagline", "section_title", "menu_note", "tv_ticker_text", "phone", "email", "address", "hours", "instagram_url", "pix_key", "delivery_fee_fixed", "delivery_time_default", "delivery_time_estimate" (ex: "" para desativado, "auto" para automático, ou "30-45 min", "45-60 min"), "insurance_plans", "booking_slot_minutes", "ai_prompt_context", "is_open" (true ou false — para abrir/fechar a loja na hora!), "closed_message" (aviso quando fechada, ex: "Fechamos hoje por causa da chuva, voltamos amanhã às 18h"), "require_prepaid_pix_web" (true ou false), "whatsapp_enabled" (true ou false — para ATIVAR ou DESATIVAR a IA no WhatsApp da loja na hora!), "whatsapp_audio_reply_mode" ("never" | "when_audio" | "always" — se a IA do WhatsApp responde só texto, áudio quando receber áudio ou sempre áudio), "whatsapp_pause_minutes" (inteiro em minutos da pausa para atendente humano), "whatsapp_call_auto_reply" (mensagem automática quando ligarem no WhatsApp).
+   "name", "tagline", "section_title", "menu_note", "tv_ticker_text", "phone", "email", "address", "hours", "instagram_url", "pix_key", "delivery_fee_fixed", "delivery_time_default", "delivery_time_estimate" (ex: "" para desativado, "auto" para automático, ou "30-45 min", "45-60 min"), "insurance_plans", "booking_slot_minutes", "ai_prompt_context", "is_open" (true ou false — para abrir/fechar a loja na hora!), "closed_message" (aviso quando fechada, ex: "Fechamos hoje por causa da chuva, voltamos amanhã às 18h"), "require_prepaid_pix_web" (true ou false), "web_order_security_mode" ("none" | "prepaid_pix" | "confirm_all_whatsapp" | "smart_shield" — segurança anti-trote para pedidos feitos pelo site: sem trava, pix antecipado, confirmar todo pedido no WhatsApp, ou escudo inteligente IA que libera clientes antigos e confirma novos/suspeitos no Zap antes de imprimir!), "whatsapp_enabled" (true ou false — para ATIVAR ou DESATIVAR a IA no WhatsApp da loja na hora!), "whatsapp_audio_reply_mode" ("never" | "when_audio" | "always" — se a IA do WhatsApp responde só texto, áudio quando receber áudio ou sempre áudio), "whatsapp_pause_minutes" (inteiro em minutos da pausa para atendente humano), "whatsapp_call_auto_reply" (mensagem automática quando ligarem no WhatsApp).
    DICA: Se o dono pedir para ABRIR ou FECHAR a loja/clínica/oficina agora, defina "is_open": true ou false em "updates" (e preencha "closed_message" se ele deu um motivo)!
    DICA WHATSAPP: Se o dono pedir para ATIVAR ou DESATIVAR a IA do WhatsApp ("desativa a ia do zap", "liga a ia do whatsapp", "pausa o robô do zap"), SEMPRE defina "whatsapp_enabled": true ou false em "updates"!
    REGRA DE HONESTIDADE: NUNCA responda "Prontinho, já fiz!" para uma ação se você NÃO preencheu o campo correspondente em "updates", "ui_actions" ou nas listas. Se algo não for suportado, explique com sinceridade onde o dono faz no painel.
