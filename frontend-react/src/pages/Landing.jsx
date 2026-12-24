@@ -425,25 +425,22 @@ export default function Landing() {
                   Ayla • IA Ao Vivo na Tela
                 </div>
 
-                {/* Vídeo solto fundido no fundo escuro da página (sem caixa retangular!) */}
-                <div className="relative w-[290px] h-[325px] sm:w-[340px] sm:h-[380px] flex items-center justify-center">
-                  <div className="pointer-events-none absolute inset-6 rounded-full bg-emerald-500/20 blur-3xl group-hover:bg-emerald-400/30 transition duration-500" />
+                {/* Vídeo 100% TRANSPARENTE solto na tela (estilo Blade Runner / Cortana!) */}
+                <div className="relative w-[290px] h-[325px] sm:w-[340px] sm:h-[380px] flex items-center justify-center ayla-hologram-enter">
+                  <div className="pointer-events-none absolute inset-8 rounded-full bg-emerald-500/20 blur-3xl group-hover:bg-emerald-400/35 transition duration-500" />
                   <video
-                    src="/media/ayla-stage-idle.mp4?v=2"
-                    poster="/media/ayla-stage-poster.jpg?v=2"
                     preload="auto"
                     autoPlay
                     loop
                     muted
                     playsInline
-                    style={{
-                      WebkitMaskImage:
-                        "radial-gradient(ellipse 84% 90% at 50% 44%, black 58%, transparent 100%)",
-                      maskImage:
-                        "radial-gradient(ellipse 84% 90% at 50% 44%, black 58%, transparent 100%)",
-                    }}
-                    className="w-full h-full object-contain group-hover:scale-[1.02] transition-transform duration-300"
-                  />
+                    className="w-full h-full object-contain drop-shadow-[0_14px_30px_rgba(16,185,129,0.28)] group-hover:scale-[1.03] transition-transform duration-300"
+                  >
+                    <source src="/media/ayla-alpha-idle.webm" type="video/webm" />
+                    <source src="/media/ayla-stage-idle.mp4?v=2" type="video/mp4" />
+                  </video>
+                  {/* Linha de luz holográfica Cortana na base */}
+                  <div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 w-48 h-1 rounded-full bg-gradient-to-r from-transparent via-emerald-400/80 to-transparent blur-[1px]" />
                 </div>
 
                 {/* Painel flutuante interativo na base da Ayla */}

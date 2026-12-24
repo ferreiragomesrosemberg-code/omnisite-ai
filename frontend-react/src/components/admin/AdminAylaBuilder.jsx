@@ -497,21 +497,138 @@ export default function AdminAylaBuilder({
   return (
     <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
       {isOpen && (
-        <div className="mb-3 w-[calc(100vw-1.5rem)] sm:w-[430px] max-w-[430px] max-h-[84vh] bg-slate-950 text-white border-2 border-emerald-500/45 rounded-3xl shadow-2xl shadow-black/70 flex flex-col overflow-hidden">
+        <div className="mb-3 w-[calc(100vw-1.5rem)] sm:w-[430px] max-w-[430px] flex flex-col items-center">
+          {/* AYLA 100% TRANSPARENTE SOLTA SOBRE A TELA DO PAINEL (Estilo Blade Runner / Cortana — ZERO caixa!) */}
+          {showLiveStage && (
+            <div className="relative -mb-4 z-10 w-full flex items-end justify-between px-3 pointer-events-none ayla-hologram-enter">
+              <div
+                onClick={() =>
+                  isSpeaking || isPreparingAudio ? stopAudio() : handleToggleMic()
+                }
+                title={isSpeaking ? "Clique para silenciar" : "Clique para falar um comando"}
+                className="pointer-events-auto relative w-40 h-44 sm:w-48 sm:h-52 shrink-0 cursor-pointer select-none"
+              >
+                {/* Brilho neon sutil atrás da silhueta quando ouvindo ou falando */}
+                <div
+                  className={`pointer-events-none absolute inset-4 rounded-full blur-2xl transition-all duration-500 ${
+                    listening
+                      ? "bg-rose-500/35"
+                      : isSpeaking
+                      ? "bg-emerald-400/35"
+                      : loading || isPreparingAudio
+                      ? "bg-cyan-400/30"
+                      : "bg-emerald-500/15"
+                  }`}
+                />
+                <video
+                  preload="auto"
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_10px_22px_rgba(2,6,23,0.45)] transition-opacity duration-200 ${
+                    isSpeaking ? "opacity-0" : "opacity-100"
+                  }`}
+                >
+                  <source src="/media/ayla-alpha-idle.webm" type="video/webm" />
+                  <source src="/media/ayla-stage-idle.mp4?v=2" type="video/mp4" />
+                </video>
+                <video
+                  ref={talkingVideoRef}
+                  preload="auto"
+                  loop
+                  muted
+                  playsInline
+                  className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_12px_26px_rgba(16,185,129,0.42)] transition-opacity duration-200 ${
+                    isSpeaking ? "opacity-100" : "opacity-0"
+                  }`}
+                >
+                  <source src="/media/ayla-alpha-talking.webm" type="video/webm" />
+                  <source src="/media/ayla-stage-talking.mp4" type="video/mp4" />
+                </video>
+                {/* Linha luminosa Cortana na base */}
+                <div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 w-32 h-1 rounded-full bg-gradient-to-r from-transparent via-emerald-400 to-transparent" />
+              </div>
+
+              {/* Pílula flutuante de status + botão rápido de voz ao lado dela (fundo da página livre atrás!) */}
+              <div className="pointer-events-auto pb-6 flex flex-col items-end gap-1.5">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider shadow-lg backdrop-blur-md border ${
+                    listening
+                      ? "bg-rose-950/90 text-rose-200 border-rose-500/60"
+                      : isSpeaking
+                      ? "bg-emerald-950/90 text-emerald-200 border-emerald-400/60"
+                      : isPreparingAudio || loading
+                      ? "bg-cyan-950/90 text-cyan-200 border-cyan-400/60"
+                      : "bg-slate-950/85 text-emerald-300 border-emerald-500/40"
+                  }`}
+                >
+                  {isPreparingAudio || loading ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        listening ? "bg-rose-400 animate-ping" : "bg-emerald-400 animate-pulse"
+                      }`}
+                    />
+                  )}
+                  {listening
+                    ? "Ouvindo..."
+                    : isSpeaking
+                    ? "Falando"
+                    : isPreparingAudio
+                    ? "Voz..."
+                    : loading
+                    ? "Executando..."
+                    : "Ayla Online"}
+                </span>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleToggleMic}
+                    disabled={loading}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-black shadow-xl flex items-center gap-1 transition cursor-pointer ${
+                      listening
+                        ? "bg-rose-600 hover:bg-rose-500 text-white animate-pulse"
+                        : "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
+                    }`}
+                  >
+                    {listening ? (
+                      <>
+                        <MicOff className="w-3.5 h-3.5" /> Parar
+                      </>
+                    ) : (
+                      <>
+                        <Mic className="w-3.5 h-3.5" /> Falar
+                      </>
+                    )}
+                  </button>
+                  {(isSpeaking || isPreparingAudio) && (
+                    <button
+                      type="button"
+                      onClick={stopAudio}
+                      className="p-1.5 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-white shadow-lg cursor-pointer"
+                      title="Silenciar Ayla"
+                    >
+                      <Square className="w-3 h-3 fill-current" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="w-full max-h-[60vh] bg-slate-950/95 backdrop-blur-md text-white border-2 border-emerald-500/45 rounded-3xl shadow-2xl shadow-black/70 flex flex-col overflow-hidden">
           {/* Cabeçalho */}
-          <div className="px-4 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <img
-                src="/media/ayla-avatar.jpg"
-                alt="Ayla Super IA"
-                className="w-10 h-10 rounded-full object-cover border-2 border-white/70 shadow shrink-0"
-              />
+          <div className="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <div className="min-w-0">
                 <p className="font-black text-sm text-white leading-tight truncate flex items-center gap-1">
                   <Wand2 className="w-3.5 h-3.5 shrink-0" /> Ayla Gerente & Construtora
                 </p>
                 <p className="text-[11px] font-semibold text-emerald-100 truncate">
-                  {companyName || slug} • Voz + Ação Automática
+                  {companyName || slug} • Voz + Foto + Ação Automática
                 </p>
               </div>
             </div>
@@ -536,7 +653,7 @@ export default function AdminAylaBuilder({
                 className={`p-1.5 rounded-xl transition cursor-pointer ${
                   showLiveStage ? "bg-black/20 text-white" : "hover:bg-black/15 text-emerald-100/75"
                 }`}
-                title={showLiveStage ? "Recolher palco vivo" : "Mostrar Ayla ao vivo"}
+                title={showLiveStage ? "Ocultar holograma da Ayla" : "Mostrar Ayla solta na tela"}
               >
                 {showLiveStage ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
               </button>
@@ -555,135 +672,10 @@ export default function AdminAylaBuilder({
             </div>
           </div>
 
-          {/* Mini-Palco Ao Vivo da Ayla no Admin */}
-          {showLiveStage && (
-            <div className="px-4 py-2.5 bg-gradient-to-b from-slate-900 to-slate-950 border-b border-slate-800/90 flex items-center gap-3 shrink-0">
-              <div
-                onClick={() =>
-                  isSpeaking || isPreparingAudio ? stopAudio() : handleToggleMic()
-                }
-                title={isSpeaking ? "Clique para silenciar" : "Clique para falar um comando"}
-                className={`relative w-20 h-20 rounded-2xl overflow-hidden shrink-0 cursor-pointer transition-all duration-300 ${
-                  listening
-                    ? "ring-3 ring-rose-500 shadow-lg shadow-rose-500/30"
-                    : isSpeaking
-                    ? "ring-3 ring-emerald-400 shadow-lg shadow-emerald-500/35"
-                    : isPreparingAudio || loading
-                    ? "ring-2 ring-cyan-400"
-                    : "ring-2 ring-emerald-500/40"
-                }`}
-              >
-                <video
-                  src="/media/ayla-idle-loop.mp4?v=2"
-                  poster="/media/ayla-avatar.jpg"
-                  preload="auto"
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
-                    isSpeaking ? "opacity-0" : "opacity-100"
-                  }`}
-                />
-                <video
-                  ref={talkingVideoRef}
-                  src="/media/ayla-talking-loop.mp4"
-                  preload="auto"
-                  loop
-                  muted
-                  playsInline
-                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
-                    isSpeaking ? "opacity-100" : "opacity-0"
-                  }`}
-                />
-                {isSpeaking && (
-                  <div className="absolute bottom-1 inset-x-1.5 py-0.5 px-1.5 rounded-full bg-slate-950/80 flex items-center justify-center gap-1">
-                    {[0, 1, 2, 3, 4].map((b) => (
-                      <span
-                        key={b}
-                        className="w-1 rounded-full bg-emerald-400 animate-pulse"
-                        style={{
-                          height: `${b % 2 === 0 ? 10 : 6}px`,
-                          animationDelay: `${b * 85}ms`,
-                          animationDuration: "480ms",
-                        }}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex-1 min-w-0 space-y-1.5">
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
-                    listening
-                      ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
-                      : isSpeaking
-                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                      : isPreparingAudio || loading
-                      ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40"
-                      : "bg-slate-800 text-slate-300 border border-slate-700"
-                  }`}
-                >
-                  {isPreparingAudio || loading ? (
-                    <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                  ) : (
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        listening ? "bg-rose-400 animate-ping" : "bg-emerald-400 animate-pulse"
-                      }`}
-                    />
-                  )}
-                  {listening
-                    ? "Ouvindo seu comando..."
-                    : isSpeaking
-                    ? "Ayla respondendo..."
-                    : isPreparingAudio
-                    ? "Preparando voz..."
-                    : loading
-                    ? "Executando no painel..."
-                    : "Pronta para obedecer"}
-                </span>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleToggleMic}
-                    disabled={loading}
-                    className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center gap-1 transition cursor-pointer ${
-                      listening
-                        ? "bg-rose-600 hover:bg-rose-500 text-white"
-                        : "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
-                    }`}
-                  >
-                    {listening ? (
-                      <>
-                        <MicOff className="w-3.5 h-3.5" /> Parar
-                      </>
-                    ) : (
-                      <>
-                        <Mic className="w-3.5 h-3.5" /> Dar comando por voz
-                      </>
-                    )}
-                  </button>
-                  {(isSpeaking || isPreparingAudio) && (
-                    <button
-                      type="button"
-                      onClick={stopAudio}
-                      className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                    >
-                      <Square className="w-3 h-3 fill-current" /> Silenciar
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* Conversa */}
           <div
             className={`p-3.5 space-y-3 ${
-              showLiveStage ? "h-[min(36vh,280px)]" : "h-[min(48vh,380px)]"
+              showLiveStage ? "h-[min(30vh,230px)]" : "h-[min(46vh,360px)]"
             } overflow-y-auto bg-slate-950`}
           >
             {messages.map((m, idx) => (
@@ -934,6 +926,7 @@ export default function AdminAylaBuilder({
               <Send className="w-4 h-4" />
             </button>
           </form>
+          </div>
         </div>
       )}
 

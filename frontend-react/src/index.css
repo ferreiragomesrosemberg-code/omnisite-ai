@@ -177,3 +177,19 @@
 .tv-marquee-track:hover {
   animation-play-state: paused;
 }
+
+/* Entrada holográfica suave da Ayla Transparente solta na tela */
+@keyframes ayla-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ayla-hologram-enter {
+  animation: ayla-enter 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

@@ -326,11 +326,51 @@ export default function AdminAylaTour({
 
   return (
     <div
-      className="fixed bottom-4 left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-[60] sm:w-[440px] max-w-[440px]"
+      className="fixed bottom-4 left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-[60] sm:w-[440px] max-w-[440px] flex flex-col items-end"
       role="dialog"
       aria-label="Guia interativo do painel com a Ayla"
     >
-      <div className="bg-slate-950 text-white rounded-3xl border-2 border-emerald-500/50 shadow-2xl shadow-emerald-950/60 overflow-hidden">
+      {/* Ayla 100% transparente solta por cima do painel entrando na cena! */}
+      <div
+        onClick={handleSpeakStep}
+        title={isSpeaking ? "Clique para silenciar" : "Clique para ouvir a Ayla explicar"}
+        className="relative -mb-4 mr-4 z-10 w-36 h-40 sm:w-44 sm:h-48 cursor-pointer select-none ayla-hologram-enter"
+      >
+        <div
+          className={`pointer-events-none absolute inset-4 rounded-full blur-2xl transition-all duration-500 ${
+            isSpeaking ? "bg-emerald-400/35" : loadingAudio ? "bg-cyan-400/30" : "bg-emerald-500/15"
+          }`}
+        />
+        <video
+          preload="auto"
+          autoPlay
+          loop
+          muted
+          playsInline
+          className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_10px_22px_rgba(2,6,23,0.45)] transition-opacity duration-200 ${
+            isSpeaking ? "opacity-0" : "opacity-100"
+          }`}
+        >
+          <source src="/media/ayla-alpha-idle.webm" type="video/webm" />
+          <source src="/media/ayla-stage-idle.mp4?v=2" type="video/mp4" />
+        </video>
+        <video
+          ref={talkingVideoRef}
+          preload="auto"
+          loop
+          muted
+          playsInline
+          className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_12px_26px_rgba(16,185,129,0.42)] transition-opacity duration-200 ${
+            isSpeaking ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          <source src="/media/ayla-alpha-talking.webm" type="video/webm" />
+          <source src="/media/ayla-stage-talking.mp4" type="video/mp4" />
+        </video>
+        <div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 w-28 h-1 rounded-full bg-gradient-to-r from-transparent via-emerald-400 to-transparent" />
+      </div>
+
+      <div className="w-full bg-slate-950/95 backdrop-blur-md text-white rounded-3xl border-2 border-emerald-500/50 shadow-2xl shadow-emerald-950/60 overflow-hidden">
         {/* Topo do balãozinho da Ayla */}
         <div className="px-4 py-3 bg-gradient-to-r from-emerald-600/25 via-slate-900 to-cyan-600/20 border-b border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -351,92 +391,39 @@ export default function AdminAylaTour({
           </button>
         </div>
 
-        {/* Corpo com Mini-Palco Vivo da Ayla + Explicação */}
-        <div className="p-4 sm:p-5 flex items-start gap-4">
-          <div
+        {/* Explicação + Botão Ouvir */}
+        <div className="p-4 sm:p-5 space-y-2.5">
+          <h3 className="font-black text-sm sm:text-base text-white leading-snug">
+            {current.title}
+          </h3>
+          <p className="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+            {current.text}
+          </p>
+          <button
+            type="button"
             onClick={handleSpeakStep}
-            title={isSpeaking ? "Clique para silenciar" : "Clique para ouvir a Ayla explicar"}
-            className={`relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden shrink-0 cursor-pointer transition-all duration-300 ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold transition cursor-pointer ${
               isSpeaking
-                ? "ring-3 ring-emerald-400 shadow-lg shadow-emerald-500/35"
+                ? "bg-emerald-500/20 border border-emerald-400/40 text-emerald-300"
                 : loadingAudio
-                ? "ring-2 ring-cyan-400"
-                : "ring-2 ring-emerald-500/45"
+                ? "bg-cyan-500/20 border border-cyan-400/40 text-cyan-300"
+                : "bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200"
             }`}
           >
-            <video
-              src="/media/ayla-idle-loop.mp4?v=2"
-              poster="/media/ayla-avatar.jpg"
-              preload="auto"
-              autoPlay
-              loop
-              muted
-              playsInline
-              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
-                isSpeaking ? "opacity-0" : "opacity-100"
-              }`}
-            />
-            <video
-              ref={talkingVideoRef}
-              src="/media/ayla-talking-loop.mp4"
-              preload="auto"
-              loop
-              muted
-              playsInline
-              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
-                isSpeaking ? "opacity-100" : "opacity-0"
-              }`}
-            />
-            {isSpeaking && (
-              <div className="absolute bottom-1 inset-x-1.5 py-0.5 px-1.5 rounded-full bg-slate-950/80 flex items-center justify-center gap-1">
-                {[0, 1, 2, 3, 4].map((b) => (
-                  <span
-                    key={b}
-                    className="w-1 rounded-full bg-emerald-400 animate-pulse"
-                    style={{
-                      height: `${b % 2 === 0 ? 10 : 6}px`,
-                      animationDelay: `${b * 90}ms`,
-                      animationDuration: "480ms",
-                    }}
-                  />
-                ))}
-              </div>
+            {loadingAudio ? (
+              <>
+                <Loader2 className="w-3 h-3 animate-spin" /> Preparando voz...
+              </>
+            ) : isSpeaking ? (
+              <>
+                <Square className="w-3 h-3 fill-current" /> Parar voz da Ayla
+              </>
+            ) : (
+              <>
+                <Volume2 className="w-3.5 h-3.5 text-emerald-400" /> Ouvir a Ayla explicar
+              </>
             )}
-          </div>
-
-          <div className="flex-1 min-w-0 space-y-2">
-            <h3 className="font-black text-sm sm:text-base text-white leading-snug">
-              {current.title}
-            </h3>
-            <p className="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
-              {current.text}
-            </p>
-            <button
-              type="button"
-              onClick={handleSpeakStep}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold transition cursor-pointer ${
-                isSpeaking
-                  ? "bg-emerald-500/20 border border-emerald-400/40 text-emerald-300"
-                  : loadingAudio
-                  ? "bg-cyan-500/20 border border-cyan-400/40 text-cyan-300"
-                  : "bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200"
-              }`}
-            >
-              {loadingAudio ? (
-                <>
-                  <Loader2 className="w-3 h-3 animate-spin" /> Preparando voz...
-                </>
-              ) : isSpeaking ? (
-                <>
-                  <Square className="w-3 h-3 fill-current" /> Parar voz da Ayla
-                </>
-              ) : (
-                <>
-                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" /> Ouvir a Ayla explicar
-                </>
-              )}
-            </button>
-          </div>
+          </button>
         </div>
 
         {/* Rodapé com pontinhos e botões Anterior / Próximo */}

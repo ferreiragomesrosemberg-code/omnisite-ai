@@ -455,34 +455,38 @@ export default function SalesChatWidget() {
                 }`}
               />
 
-              {/* Vídeo Idle (respirando/sorrindo) fundido no fundo da tela */}
+              {/* Vídeo Idle 100% TRANSPARENTE (respirando/sorrindo solta na tela!) */}
               <video
-                src="/media/ayla-stage-idle.mp4?v=2"
-                poster="/media/ayla-stage-poster.jpg?v=2"
                 preload="auto"
                 autoPlay
                 loop
                 muted
                 playsInline
-                style={HOLOGRAM_MASK}
-                className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-200 ${
+                className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_30px_rgba(16,185,129,0.28)] transition-opacity duration-200 ${
                   isSpeaking ? "opacity-0" : "opacity-100"
                 }`}
-              />
+              >
+                <source src="/media/ayla-alpha-idle.webm" type="video/webm" />
+                <source src="/media/ayla-stage-idle.mp4?v=2" type="video/mp4" />
+              </video>
 
-              {/* Vídeo Falando & Gesticulando — só aparece quando o áudio realmente sai! */}
+              {/* Vídeo Falando & Gesticulando 100% TRANSPARENTE — só entra quando o áudio sai! */}
               <video
                 ref={talkingVideoRef}
-                src="/media/ayla-stage-talking.mp4"
                 preload="auto"
                 loop
                 muted
                 playsInline
-                style={HOLOGRAM_MASK}
-                className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-200 ${
+                className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_32px_rgba(16,185,129,0.38)] transition-opacity duration-200 ${
                   isSpeaking ? "opacity-100" : "opacity-0"
                 }`}
-              />
+              >
+                <source src="/media/ayla-alpha-talking.webm" type="video/webm" />
+                <source src="/media/ayla-stage-talking.mp4" type="video/mp4" />
+              </video>
+
+              {/* Base luminosa estilo Cortana */}
+              <div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 w-52 h-1 rounded-full bg-gradient-to-r from-transparent via-emerald-400/80 to-transparent blur-[1px]" />
 
               {/* Ondinhas neon na base da Ayla quando está falando */}
               {isSpeaking && (
