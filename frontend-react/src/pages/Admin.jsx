@@ -107,6 +107,8 @@ export default function Admin() {
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [companySyncTick, setCompanySyncTick] = useState(0);
   const mainRef = useRef(null);
+  const bridgeStateRef = useRef({});
+  const handleAylaUiActionsRef = useRef(null);
 
   function handleAylaUiActions(uiActions) {
     if (!uiActions || typeof uiActions !== "object") return;
@@ -114,6 +116,10 @@ export default function Admin() {
       const nextDark = uiActions.admin_theme === "dark";
       setAdminDark(nextDark);
       localStorage.setItem("cibercosmos_admin_theme", uiActions.admin_theme);
+    }
+    if (uiActions.edit_company && auth.role === "admin") {
+      setActiveTab("companies");
+      loadCompanyIntoForm(String(uiActions.edit_company));
     }
     if (uiActions.open_tab) {
       const target = uiActions.open_tab;
@@ -124,6 +130,8 @@ export default function Admin() {
         setActiveTab("appointments");
       } else if ((target === "customers" || target === "reports") && auth.role !== "admin") {
         setActiveTab(target);
+      } else if ((target === "leads" || target === "proposal" || target === "users") && auth.role === "admin") {
+        setActiveTab(target);
       } else if (target === "companies" || target === "whatsapp") {
         setActiveTab(target);
       }
@@ -132,6 +140,89 @@ export default function Admin() {
       window.dispatchEvent(new CustomEvent("cibercosmos:ayla-ui-action", { detail: uiActions }));
     }
   }
+
+  handleAylaUiActionsRef.current = handleAylaUiActions;
+  bridgeStateRef.current = {
+    role: auth.role || "",
+    tab: activeTab || "companies",
+    theme: adminDark ? "dark" : "light",
+    editing: auth.companySlug || editingSlug || "",
+    company: form.name || "",
+  };
+
+  // Aplica parâmetros iniciais caso o painel tenha sido aberto pela Ayla Desktop (ex: ?theme=dark&tab=orders)
+  useEffect(() => {
+    if (!auth.token) return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const themeParam = params.get("theme");
+      const tabParam = params.get("tab");
+      const editParam = params.get("edit");
+      if (themeParam || tabParam || editParam) {
+        handleAylaUiActionsRef.current?.({
+          admin_theme: themeParam === "dark" || themeParam === "light" ? themeParam : undefined,
+          open_tab: tabParam || undefined,
+          edit_company: editParam || undefined,
+        });
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+    } catch {
+      // ignore
+    }
+  }, [auth.token]);
+
+  // Ponte opcional e silenciosa com a Ayla Desktop rodando localmente no PC (127.0.0.1:47821)
+  useEffect(() => {
+    if (!auth.token) return;
+    if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "")) return;
+
+    let cancelled = false;
+    let timerId = null;
+
+    const pollDesktopBridge = async () => {
+      if (cancelled) return;
+      let connected = false;
+      try {
+        const st = bridgeStateRef.current;
+        const qs = new URLSearchParams({
+          role: st.role || "",
+          tab: st.tab || "",
+          theme: st.theme || "light",
+          editing: st.editing || "",
+          company: st.company || "",
+        });
+        const controller = new AbortController();
+        const abortTimer = setTimeout(() => controller.abort(), 900);
+        const res = await fetch(`http://127.0.0.1:47821/bridge/poll?${qs.toString()}`, {
+          method: "GET",
+          mode: "cors",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        clearTimeout(abortTimer);
+        if (res.ok) {
+          connected = true;
+          const data = await res.json();
+          if (Array.isArray(data?.commands) && data.commands.length > 0) {
+            for (const cmd of data.commands) {
+              handleAylaUiActionsRef.current?.(cmd);
+            }
+          }
+        }
+      } catch {
+        // Silencioso quando a Ayla Desktop não estiver aberta neste computador
+      }
+      if (!cancelled) {
+        timerId = setTimeout(pollDesktopBridge, connected ? 1200 : 10000);
+      }
+    };
+
+    pollDesktopBridge();
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [auth.token]);
 
   // Abre o Tour Guiado com a Ayla automaticamente no 1º acesso de cada dono de empresa
   useEffect(() => {
