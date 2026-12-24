@@ -1137,14 +1137,21 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
                 r"(?:acabou|pausa(?:r)?|desativa(?:r)?|cancela(?:r)?|esgotou|tira(?:r)?)\s+(?:a|o|as|os|de)?\s*([A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9 \-]{1,35})",
                 low,
             )
-            if m_off and not any(w in m_off.group(1) for w in ("loja", "clinica", "clínica", "oficina", "imprimir", "impress", "som", "notific", "alerta")):
+            if m_off and not any(w in m_off.group(1) for w in ("loja", "clinica", "clínica", "oficina", "imprimir", "impress", "som", "notific", "alerta", "whatsapp", "zap", "robo", "robô", "inteligencia", "inteligência")) and m_off.group(1).strip() != "ia":
                 toggle_services.append({"query": _clean_item_query(m_off.group(1)), "is_available": False})
             m_on = re.search(
                 r"(?:ativa(?:r)?|reativa(?:r)?|voltou|chegou|libera(?:r)?)\s+(?:a|o|as|os|de)?\s*([A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9 \-]{1,35})",
                 low,
             )
-            if m_on and not any(w in m_on.group(1) for w in ("loja", "clinica", "clínica", "oficina", "pix", "imprimir", "impress", "som", "notific", "alerta")):
+            if m_on and not any(w in m_on.group(1) for w in ("loja", "clinica", "clínica", "oficina", "pix", "imprimir", "impress", "som", "notific", "alerta", "whatsapp", "zap", "robo", "robô", "inteligencia", "inteligência")) and m_on.group(1).strip() != "ia":
                 toggle_services.append({"query": _clean_item_query(m_on.group(1)), "is_available": True})
+
+            # Ligar / Desligar IA do WhatsApp da loja no modo offline
+            if any(k in low for k in ("ia do zap", "ia do whatsapp", "whatsapp ia", "atendente do zap", "atendente do whatsapp", "robo do zap", "robô do zap", "ia no zap", "ia no whatsapp")):
+                if any(v in low for v in ("desativa", "desliga", "pausa", "para", "off")):
+                    updates["whatsapp_enabled"] = False
+                elif any(v in low for v in ("ativa", "liga", "reativa", "volta", "on")):
+                    updates["whatsapp_enabled"] = True
             for word, color in [
                 ("verde", "emerald"),
                 ("esmeralda", "emerald"),
@@ -1341,8 +1348,10 @@ REGRAS IMPORTANTES:
    - "font_family": "sans" | "serif" | "mono"
    - "delivery_fee_mode": "none" | "fixed" | "neighborhood"
 4. Outros campos permitidos em "updates":
-   "name", "tagline", "section_title", "menu_note", "tv_ticker_text", "phone", "email", "address", "hours", "instagram_url", "pix_key", "delivery_fee_fixed", "delivery_time_default", "delivery_time_estimate" (ex: "" para desativado, "auto" para automático, ou "30-45 min", "45-60 min"), "insurance_plans", "booking_slot_minutes", "ai_prompt_context", "is_open" (true ou false — para abrir/fechar a loja na hora!), "closed_message" (aviso quando fechada, ex: "Fechamos hoje por causa da chuva, voltamos amanhã às 18h"), "require_prepaid_pix_web" (true ou false).
+   "name", "tagline", "section_title", "menu_note", "tv_ticker_text", "phone", "email", "address", "hours", "instagram_url", "pix_key", "delivery_fee_fixed", "delivery_time_default", "delivery_time_estimate" (ex: "" para desativado, "auto" para automático, ou "30-45 min", "45-60 min"), "insurance_plans", "booking_slot_minutes", "ai_prompt_context", "is_open" (true ou false — para abrir/fechar a loja na hora!), "closed_message" (aviso quando fechada, ex: "Fechamos hoje por causa da chuva, voltamos amanhã às 18h"), "require_prepaid_pix_web" (true ou false), "whatsapp_enabled" (true ou false — para ATIVAR ou DESATIVAR a IA no WhatsApp da loja na hora!), "whatsapp_audio_reply_mode" ("never" | "when_audio" | "always" — se a IA do WhatsApp responde só texto, áudio quando receber áudio ou sempre áudio), "whatsapp_pause_minutes" (inteiro em minutos da pausa para atendente humano), "whatsapp_call_auto_reply" (mensagem automática quando ligarem no WhatsApp).
    DICA: Se o dono pedir para ABRIR ou FECHAR a loja/clínica/oficina agora, defina "is_open": true ou false em "updates" (e preencha "closed_message" se ele deu um motivo)!
+   DICA WHATSAPP: Se o dono pedir para ATIVAR ou DESATIVAR a IA do WhatsApp ("desativa a ia do zap", "liga a ia do whatsapp", "pausa o robô do zap"), SEMPRE defina "whatsapp_enabled": true ou false em "updates"!
+   REGRA DE HONESTIDADE: NUNCA responda "Prontinho, já fiz!" para uma ação se você NÃO preencheu o campo correspondente em "updates", "ui_actions" ou nas listas. Se algo não for suportado, explique com sinceridade onde o dono faz no painel.
 5. NUNCA inclua campos proibidos ("slug", "business_type", "ai_avatar_name", "ai_avatar_url", "ai_avatar_video_url", "subscription_status").
 6. Por padrão, "replace_services" deve ser false (para ADICIONAR itens em "add_services" sem apagar o que o dono já cadastrou!). Só use "replace_services": true se o dono pedir explicitamente para "substituir todo o cardápio/serviços" ou "limpar tudo e recriar".
 6b. PAUSAR / REATIVAR ITENS ESGOTADOS ("toggle_services"): Se o dono disser "acabou a picanha", "pausa/cancela/esgotou o item X", ou "chegou/ativa/reativa o item X", NÃO apague o item! Use "toggle_services": [{{"query": "picanha", "is_available": false}}] (ou true para reativar), usando o nome do item existente em "existing_services" (ou a palavra-chave dele)!

@@ -44,7 +44,7 @@ const PROVIDERS = [
   },
 ];
 
-export default function WhatsAppTab({ companies, defaultSlug, role }) {
+export default function WhatsAppTab({ companies, defaultSlug, role, syncTick = 0 }) {
   const [selectedSlug, setSelectedSlug] = useState(defaultSlug || companies[0]?.slug || "");
   const [config, setConfig] = useState({
     whatsapp_enabled: false,
@@ -150,6 +150,12 @@ export default function WhatsAppTab({ companies, defaultSlug, role }) {
     setLastOrderCreated(null);
     loadAll();
   }, [selectedSlug]);
+
+  // Re-sincroniza as configurações do WhatsApp em tempo real quando a Ayla alterar pelo painel!
+  useEffect(() => {
+    if (!selectedSlug || syncTick <= 0) return;
+    loadConfig();
+  }, [syncTick]);
 
   useEffect(() => {
     if (!selectedSlug || !activeConvId) return;

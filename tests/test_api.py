@@ -2196,5 +2196,32 @@ async def test_ayla_live_panel_ui_actions():
             assert ui["auto_print"] is False
             assert ui["sound_alerts"] is True
             assert ui["open_tab"] == "orders"
+
+            # 3. Ativar e Desativar a IA do WhatsApp da loja pelo comando da Ayla
+            r_wa_on = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"message": "Ayla ativa a ia do zap", "history": []},
+            )
+            assert r_wa_on.status_code == 200
+            cfg_on = await client.get(
+                "/api/companies/loja-a/whatsapp/config",
+                headers={"Authorization": f"Bearer {owner_token}"},
+            )
+            assert cfg_on.status_code == 200
+            assert cfg_on.json()["whatsapp_enabled"] is True
+
+            r_wa_off = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"message": "ayla desativa a ia do zap", "history": []},
+            )
+            assert r_wa_off.status_code == 200
+            cfg_off = await client.get(
+                "/api/companies/loja-a/whatsapp/config",
+                headers={"Authorization": f"Bearer {owner_token}"},
+            )
+            assert cfg_off.status_code == 200
+            assert cfg_off.json()["whatsapp_enabled"] is False
     finally:
         ai_service.client = original_client

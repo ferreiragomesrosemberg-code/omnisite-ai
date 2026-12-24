@@ -887,6 +887,7 @@ export default function Admin() {
             companies={companies}
             defaultSlug={auth.companySlug || editingSlug}
             role={auth.role}
+            syncTick={companySyncTick}
           />
         )}
 

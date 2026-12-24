@@ -765,6 +765,9 @@ async def ai_build_company(
         "font_family": company.font_family,
         "section_title": company.section_title,
         "is_open": company.is_open,
+        "whatsapp_enabled": bool(company.whatsapp_enabled),
+        "whatsapp_audio_reply_mode": company.whatsapp_audio_reply_mode or "never",
+        "whatsapp_pause_minutes": int(company.whatsapp_pause_minutes or 30),
         "hours": company.hours,
         "phone": company.phone,
         "address": company.address,
@@ -819,6 +822,7 @@ async def ai_build_company(
         "insurance_plans": ("Convênios / Veículos atendidos", 500),
         "ai_prompt_context": ("Instruções da IA", 2000),
         "closed_message": ("Aviso de loja fechada", 250),
+        "whatsapp_call_auto_reply": ("Mensagem automática para ligações no WhatsApp", 300),
     }
     for field_key, (label, max_len) in text_fields.items():
         if field_key in updates and updates[field_key] is not None:
@@ -853,6 +857,33 @@ async def ai_build_company(
             if updates["require_prepaid_pix_web"]
             else "Pix antecipado desativado no site"
         )
+
+    if "whatsapp_enabled" in updates and isinstance(updates["whatsapp_enabled"], bool):
+        company.whatsapp_enabled = updates["whatsapp_enabled"]
+        applied_changes.append(
+            "🤖 IA no WhatsApp ATIVADA"
+            if updates["whatsapp_enabled"]
+            else "⏸️ IA no WhatsApp DESATIVADA"
+        )
+
+    if "whatsapp_audio_reply_mode" in updates and updates["whatsapp_audio_reply_mode"]:
+        warm = str(updates["whatsapp_audio_reply_mode"]).strip().lower()
+        if warm in ("never", "when_audio", "always"):
+            company.whatsapp_audio_reply_mode = warm
+            audio_labels = {
+                "never": "Somente texto",
+                "when_audio": "Áudio quando cliente mandar áudio",
+                "always": "Sempre responder por áudio",
+            }
+            applied_changes.append(f"🎙️ Resposta por áudio no WhatsApp: {audio_labels[warm]}")
+
+    if "whatsapp_pause_minutes" in updates and updates["whatsapp_pause_minutes"] is not None:
+        try:
+            pmins = max(1, min(1440, int(updates["whatsapp_pause_minutes"])))
+            company.whatsapp_pause_minutes = pmins
+            applied_changes.append(f"⏱️ Pausa humana no WhatsApp: {pmins} min")
+        except (TypeError, ValueError):
+            pass
 
     # 2. Campos visuais validados
     if "primary_color" in updates and updates["primary_color"]:
