@@ -104,7 +104,33 @@ export default function Admin() {
   const [tourOpen, setTourOpen] = useState(false);
   const [tourHighlightKey, setTourHighlightKey] = useState(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [companySyncTick, setCompanySyncTick] = useState(0);
   const mainRef = useRef(null);
+
+  function handleAylaUiActions(uiActions) {
+    if (!uiActions || typeof uiActions !== "object") return;
+    if (uiActions.admin_theme === "dark" || uiActions.admin_theme === "light") {
+      const nextDark = uiActions.admin_theme === "dark";
+      setAdminDark(nextDark);
+      localStorage.setItem("cibercosmos_admin_theme", uiActions.admin_theme);
+    }
+    if (uiActions.open_tab) {
+      const target = uiActions.open_tab;
+      const isClinicOrWorkshop = form.business_type === "clinic" || form.business_type === "workshop";
+      if (target === "orders" && (auth.role === "admin" || !isClinicOrWorkshop)) {
+        setActiveTab("orders");
+      } else if (target === "appointments" && (auth.role === "admin" || isClinicOrWorkshop)) {
+        setActiveTab("appointments");
+      } else if ((target === "customers" || target === "reports") && auth.role !== "admin") {
+        setActiveTab(target);
+      } else if (target === "companies" || target === "whatsapp") {
+        setActiveTab(target);
+      }
+    }
+    if (typeof uiActions.auto_print === "boolean" || typeof uiActions.sound_alerts === "boolean") {
+      window.dispatchEvent(new CustomEvent("cibercosmos:ayla-ui-action", { detail: uiActions }));
+    }
+  }
 
   // Abre o Tour Guiado com a Ayla automaticamente no 1º acesso de cada dono de empresa
   useEffect(() => {
@@ -843,6 +869,7 @@ export default function Admin() {
               companies={companies}
               defaultSlug={auth.companySlug || editingSlug}
               role={auth.role}
+              syncTick={companySyncTick}
             />
           </div>
         )}
@@ -904,9 +931,11 @@ export default function Admin() {
           companyName={form.name || editingSlug}
           businessType={form.business_type}
           onCompanyUpdated={(updated) => {
-            if (updated?.slug) loadCompany(updated.slug);
+            if (updated?.slug) loadCompanyIntoForm(updated.slug);
             if (auth.role === "admin") loadCompanies();
+            setCompanySyncTick((t) => t + 1);
           }}
+          onUiActions={handleAylaUiActions}
         />
       )}
 

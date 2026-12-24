@@ -18,6 +18,7 @@ import {
   Check,
   Megaphone,
   Camera,
+  MessageSquare,
 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 
@@ -51,10 +52,16 @@ export default function AdminAylaBuilder({
   companyName,
   businessType = "delivery",
   onCompanyUpdated,
+  onUiActions,
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [showChatBox, setShowChatBox] = useState(false); // false = Modo Presença Pura (Só Ayla + Voz, SEM caixa de chat!)
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
+  const [liveTranscript, setLiveTranscript] = useState("");
+  const [lastActionBadges, setLastActionBadges] = useState([]);
+  const [lastMarketingCopy, setLastMarketingCopy] = useState("");
+  const [copiedFloatingPost, setCopiedFloatingPost] = useState(false);
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
@@ -73,9 +80,22 @@ export default function AdminAylaBuilder({
   const audioUrlRef = useRef(null);
   const audioReqIdRef = useRef(0);
   const talkingVideoRef = useRef(null);
+  const badgeTimerRef = useRef(null);
 
   const isSpeaking = speakingIdx !== null;
   const isPreparingAudio = loadingAudioIdx !== null && !isSpeaking;
+
+  function flashActionBadges(changes, mktCopy = "") {
+    if (badgeTimerRef.current) clearTimeout(badgeTimerRef.current);
+    const list = Array.isArray(changes) ? changes.slice(0, 3) : [];
+    setLastActionBadges(list);
+    setLastMarketingCopy(mktCopy || "");
+    if (list.length > 0 && !mktCopy) {
+      badgeTimerRef.current = setTimeout(() => {
+        setLastActionBadges([]);
+      }, 6500);
+    }
+  }
 
   // Sincronia exata: vídeo da Ayla falando SÓ roda quando o som realmente começou!
   useEffect(() => {
@@ -86,7 +106,7 @@ export default function AdminAylaBuilder({
     } else {
       vid.pause();
     }
-  }, [isSpeaking, isOpen, showLiveStage]);
+  }, [isSpeaking, isOpen, showLiveStage, showChatBox]);
 
   useEffect(() => {
     stopAudio();
@@ -108,6 +128,7 @@ export default function AdminAylaBuilder({
 
   useEffect(() => {
     return () => {
+      if (badgeTimerRef.current) clearTimeout(badgeTimerRef.current);
       stopAudio();
       stopListening();
     };
@@ -229,7 +250,10 @@ export default function AdminAylaBuilder({
       rec.continuous = false;
       let finalTranscript = "";
 
-      rec.onstart = () => setListening(true);
+      rec.onstart = () => {
+        setListening(true);
+        setLiveTranscript("");
+      };
       rec.onresult = (event) => {
         let interim = "";
         for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -237,18 +261,25 @@ export default function AdminAylaBuilder({
           if (event.results[i].isFinal) finalTranscript += t;
           else interim += t;
         }
-        setInput((finalTranscript || interim).trim());
+        const liveTxt = (finalTranscript || interim).trim();
+        setLiveTranscript(liveTxt);
+        setInput(liveTxt);
       };
       rec.onerror = () => {
         setListening(false);
+        setLiveTranscript("");
         recognitionRef.current = null;
       };
       rec.onend = () => {
         setListening(false);
         recognitionRef.current = null;
         if (finalTranscript.trim()) {
-          sendInstruction(finalTranscript.trim());
+          const spoken = finalTranscript.trim();
+          setLiveTranscript("");
+          sendInstruction(spoken);
           setInput("");
+        } else {
+          setLiveTranscript("");
         }
       };
       recognitionRef.current = rec;
@@ -435,6 +466,13 @@ export default function AdminAylaBuilder({
             },
           ];
         });
+        if (data.ui_actions && onUiActions) {
+          try {
+            onUiActions(data.ui_actions);
+          } catch {
+            // ignore
+          }
+        }
         if (data.company && onCompanyUpdated) {
           try {
             onCompanyUpdated(data.company);
@@ -442,7 +480,8 @@ export default function AdminAylaBuilder({
             // não interrompe a resposta da Ayla se o refresh da tela oscilar
           }
         }
-        if (autoSpeak && replyText) {
+        flashActionBadges(changes, marketingCopy);
+        if ((autoSpeak || !showChatBox) && replyText) {
           setTimeout(() => speakText(newIdx, replyText), 40);
         }
       }
@@ -495,9 +534,189 @@ export default function AdminAylaBuilder({
   const publicStoreUrl = `/loja/${encodeURIComponent(slug)}`;
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
-      {isOpen && (
-        <div className="mb-3 w-[calc(100vw-1.5rem)] sm:w-[430px] max-w-[430px] flex flex-col items-center">
+    <div className="fixed bottom-4 right-4 sm:bottom-5 sm:right-6 z-50 flex flex-col items-end pointer-events-none">
+      {/* MODO 1: PRESENÇA PURA (SÓ AYLA + VOZ — ZERO CAIXA DE CHAT!) */}
+      {isOpen && !showChatBox && (
+        <div className="flex flex-col items-end ayla-hologram-enter pointer-events-none">
+          {/* Pílulas flutuantes discretas APENAS quando ouvindo, executando ou confirmando ação */}
+          {(listening || loading || isPreparingAudio || lastActionBadges.length > 0 || lastMarketingCopy) && (
+            <div className="pointer-events-auto mb-1 max-w-[270px] sm:max-w-[310px] flex flex-col items-end gap-1.5">
+              {listening && (
+                <div className="px-3.5 py-2 rounded-2xl bg-rose-950/90 backdrop-blur-md border border-rose-500/60 text-rose-100 text-xs font-bold shadow-xl">
+                  🎙️ {liveTranscript ? `"${liveTranscript}"` : "Pode falar seu comando..."}
+                </div>
+              )}
+              {!listening && (loading || isPreparingAudio) && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/85 backdrop-blur-md border border-cyan-400/50 text-cyan-200 text-[11px] font-extrabold shadow-xl">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  {loading ? "Ayla executando..." : "Preparando voz..."}
+                </div>
+              )}
+              {!listening && !loading && lastActionBadges.length > 0 && (
+                <div className="flex flex-col items-end gap-1">
+                  {lastActionBadges.map((ch, i) => (
+                    <span
+                      key={i}
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-950/88 backdrop-blur-md border border-emerald-400/55 text-emerald-300 text-[11px] font-extrabold shadow-lg"
+                    >
+                      <CheckCircle2 className="w-3 h-3 shrink-0" /> {ch}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {lastMarketingCopy && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(lastMarketingCopy);
+                      setCopiedFloatingPost(true);
+                      setTimeout(() => setCopiedFloatingPost(false), 2200);
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-extrabold shadow-xl inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedFloatingPost ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedFloatingPost ? "Post copiado!" : "Copiar post pronto"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLastMarketingCopy("")}
+                    className="p-1.5 rounded-full bg-slate-900/90 text-slate-300 hover:text-white cursor-pointer"
+                    title="Fechar aviso"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* AYLA SOLTA EM TAMANHO DESTAQUE DIRETO SOBRE A TELA (Clique nela para falar!) */}
+          <div
+            onClick={() => (isSpeaking || isPreparingAudio ? stopAudio() : handleToggleMic())}
+            title={
+              listening
+                ? "Clique para parar o microfone"
+                : isSpeaking
+                ? "Clique para silenciar a Ayla"
+                : "Clique na Ayla para falar por voz"
+            }
+            className="pointer-events-auto relative w-52 h-60 sm:w-64 sm:h-72 cursor-pointer select-none group"
+          >
+            {/* Aura holográfica suave atrás da silhueta */}
+            <div
+              className={`pointer-events-none absolute inset-6 rounded-full blur-3xl transition-all duration-500 ${
+                listening
+                  ? "bg-rose-500/40 scale-110"
+                  : isSpeaking
+                  ? "bg-emerald-400/35 scale-105"
+                  : loading || isPreparingAudio
+                  ? "bg-cyan-400/30"
+                  : "bg-emerald-500/12 group-hover:bg-emerald-400/22"
+              }`}
+            />
+            <video
+              preload="auto"
+              autoPlay
+              loop
+              muted
+              playsInline
+              className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_28px_rgba(2,6,23,0.42)] transition-opacity duration-200 ${
+                isSpeaking ? "opacity-0" : "opacity-100"
+              }`}
+            >
+              <source src="/media/ayla-alpha-idle.webm" type="video/webm" />
+              <source src="/media/ayla-stage-idle.mp4?v=2" type="video/mp4" />
+            </video>
+            <video
+              ref={talkingVideoRef}
+              preload="auto"
+              loop
+              muted
+              playsInline
+              className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_30px_rgba(16,185,129,0.45)] transition-opacity duration-200 ${
+                isSpeaking ? "opacity-100" : "opacity-0"
+              }`}
+            >
+              <source src="/media/ayla-alpha-talking.webm" type="video/webm" />
+              <source src="/media/ayla-stage-talking.mp4" type="video/mp4" />
+            </video>
+            {/* Base luminosa estilo Cortana / Blade Runner */}
+            <div
+              className={`pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 h-1 rounded-full bg-gradient-to-r from-transparent to-transparent transition-all duration-300 ${
+                listening
+                  ? "w-44 via-rose-400 shadow-[0_0_16px_rgba(244,63,94,0.9)]"
+                  : isSpeaking
+                  ? "w-44 via-emerald-300 shadow-[0_0_16px_rgba(52,211,153,0.9)]"
+                  : "w-36 via-emerald-400/80"
+              }`}
+            />
+          </div>
+
+          {/* Barra minimalista flutuante nos pés da Ayla (SÓ VOZ + ícone discreto Chat/Foto + Fechar) */}
+          <div className="pointer-events-auto -mt-1 flex items-center gap-2 bg-slate-950/82 backdrop-blur-md border border-emerald-500/40 px-2.5 py-1.5 rounded-full shadow-2xl">
+            <button
+              type="button"
+              onClick={handleToggleMic}
+              disabled={loading}
+              className={`px-4 py-2 rounded-full text-xs font-black flex items-center gap-1.5 transition cursor-pointer shadow-lg ${
+                listening
+                  ? "bg-rose-600 hover:bg-rose-500 text-white animate-pulse"
+                  : "bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950"
+              }`}
+            >
+              {listening ? (
+                <>
+                  <MicOff className="w-4 h-4" /> Ouvindo...
+                </>
+              ) : (
+                <>
+                  <Mic className="w-4 h-4" /> Falar com Ayla
+                </>
+              )}
+            </button>
+
+            {(isSpeaking || isPreparingAudio) && (
+              <button
+                type="button"
+                onClick={stopAudio}
+                className="p-2 rounded-full bg-slate-800 hover:bg-rose-600 text-white transition cursor-pointer"
+                title="Silenciar voz da Ayla"
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowChatBox(true)}
+              className="p-2 rounded-full bg-slate-800/90 hover:bg-slate-700 text-emerald-300 transition cursor-pointer"
+              title="Abrir chat de texto e envio de fotos"
+              aria-label="Abrir chat de texto"
+            >
+              <MessageSquare className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                stopAudio();
+                stopListening();
+                setIsOpen(false);
+              }}
+              className="p-2 rounded-full bg-slate-800/90 hover:bg-rose-600 text-slate-300 hover:text-white transition cursor-pointer"
+              title="Fechar Ayla"
+              aria-label="Fechar Ayla"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* MODO 2: AYLA + CHAT & FOTO (Quando o dono clica no ícone 💬 para digitar ou mandar foto de cardápio) */}
+      {isOpen && showChatBox && (
+        <div className="mb-3 w-[calc(100vw-1.5rem)] sm:w-[430px] max-w-[430px] flex flex-col items-center pointer-events-auto">
           {/* AYLA 100% TRANSPARENTE SOLTA SOBRE A TELA DO PAINEL (Estilo Blade Runner / Cortana — ZERO caixa!) */}
           {showLiveStage && (
             <div className="relative -mb-4 z-10 w-full flex items-end justify-between px-3 pointer-events-none ayla-hologram-enter">
@@ -633,6 +852,14 @@ export default function AdminAylaBuilder({
               </div>
             </div>
             <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowChatBox(false)}
+                className="px-2 py-1 rounded-xl bg-black/25 hover:bg-black/35 text-white text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition"
+                title="Esconder caixa de texto e deixar só a Ayla por voz na tela"
+              >
+                <Mic className="w-3 h-3" /> Só Voz
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -930,25 +1157,36 @@ export default function AdminAylaBuilder({
         </div>
       )}
 
-      {/* Botão Flutuante Ayla Super IA */}
-      <button
-        type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        className="group flex items-center gap-2.5 pl-1.5 pr-4 py-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm shadow-2xl shadow-emerald-500/35 transition cursor-pointer"
-      >
-        <span className="relative shrink-0">
-          <img
-            src="/media/ayla-avatar.jpg"
-            alt="Ayla Super IA"
-            className="w-9 h-9 rounded-full object-cover border-2 border-slate-950/70 shadow"
-          />
-          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-200 border-2 border-slate-950 animate-pulse" />
-        </span>
-        <span className="flex items-center gap-1">
-          <Wand2 className="w-3.5 h-3.5" />
-          {isOpen ? "Fechar Ayla" : "Ayla Gerente IA"}
-        </span>
-      </button>
+      {/* Botão Flutuante Ayla Super IA (oculto quando ela já está de pé em Modo Presença Pura) */}
+      {(!isOpen || showChatBox) && (
+        <button
+          type="button"
+          onClick={() => {
+            if (isOpen) {
+              stopAudio();
+              stopListening();
+              setIsOpen(false);
+            } else {
+              setShowChatBox(false);
+              setIsOpen(true);
+            }
+          }}
+          className="pointer-events-auto group flex items-center gap-2.5 pl-1.5 pr-4 py-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm shadow-2xl shadow-emerald-500/35 transition cursor-pointer"
+        >
+          <span className="relative shrink-0">
+            <img
+              src="/media/ayla-avatar.jpg"
+              alt="Ayla Super IA"
+              className="w-9 h-9 rounded-full object-cover border-2 border-slate-950/70 shadow"
+            />
+            <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-200 border-2 border-slate-950 animate-pulse" />
+          </span>
+          <span className="flex items-center gap-1">
+            <Wand2 className="w-3.5 h-3.5" />
+            {isOpen ? "Fechar Ayla" : "Ayla Gerente IA"}
+          </span>
+        </button>
+      )}
     </div>
   );
 }

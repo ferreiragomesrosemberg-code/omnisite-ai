@@ -1137,13 +1137,13 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
                 r"(?:acabou|pausa(?:r)?|desativa(?:r)?|cancela(?:r)?|esgotou|tira(?:r)?)\s+(?:a|o|as|os|de)?\s*([A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9 \-]{1,35})",
                 low,
             )
-            if m_off and not any(w in m_off.group(1) for w in ("loja", "clinica", "clínica", "oficina")):
+            if m_off and not any(w in m_off.group(1) for w in ("loja", "clinica", "clínica", "oficina", "imprimir", "impress", "som", "notific", "alerta")):
                 toggle_services.append({"query": _clean_item_query(m_off.group(1)), "is_available": False})
             m_on = re.search(
                 r"(?:ativa(?:r)?|reativa(?:r)?|voltou|chegou|libera(?:r)?)\s+(?:a|o|as|os|de)?\s*([A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9 \-]{1,35})",
                 low,
             )
-            if m_on and not any(w in m_on.group(1) for w in ("loja", "clinica", "clínica", "oficina", "pix")):
+            if m_on and not any(w in m_on.group(1) for w in ("loja", "clinica", "clínica", "oficina", "pix", "imprimir", "impress", "som", "notific", "alerta")):
                 toggle_services.append({"query": _clean_item_query(m_on.group(1)), "is_available": True})
             for word, color in [
                 ("verde", "emerald"),
@@ -1212,7 +1212,59 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
                         })
 
             marketing_copy = ""
+            ui_actions: dict = {}
             reply_text = "Prontinho! Já apliquei suas alterações e deixei tudo salvo para você testar no seu site!"
+
+            # Comandos de controle direto dos botões do Painel Admin (Auto-Imprimir, Som, Abas, Tema do Painel)
+            if any(k in low for k in ("auto-imprimir", "auto imprimir", "autoimprimir", "impressao automatica", "impressão automática", "impressao", "impressão")):
+                if re.search(r"(?:desliga|desativa|para|pausa|desabilita|off)\w*[^.,;]{0,28}(?:auto[- ]?imprimir|autoimprimir|impress)", low):
+                    ui_actions["auto_print"] = False
+                    reply_text = "Prontinho! Desliguei o botão de Auto-Imprimir das suas comandas no painel."
+                else:
+                    ui_actions["auto_print"] = True
+                    reply_text = "Prontinho! Liguei o botão de Auto-Imprimir no seu painel de Pedidos ao Vivo. Assim que entrar pedido novo, a comanda já imprime automático!"
+
+            if any(k in low for k in ("som de pedido", "alerta sonoro", "notificaç", "notificac", "som dos pedidos", "aviso sonoro", "som do painel")):
+                if re.search(r"(?:desliga|desativa|muta|silencia|tira)\w*[^.,;]{0,28}(?:som|alerta|aviso|notific)", low):
+                    ui_actions["sound_alerts"] = False
+                    reply_text = "Prontinho! Desativei o som e as notificações de pedidos no painel."
+                else:
+                    ui_actions["sound_alerts"] = True
+                    reply_text = "Prontinho! Ativei o som e as notificações de novos pedidos no seu painel!"
+
+            if any(k in low for k in ("abre pedidos", "abrir pedidos", "aba de pedidos", "aba pedidos", "ver pedidos", "meus pedidos")):
+                ui_actions["open_tab"] = "orders"
+                if not updates and "auto_print" not in ui_actions and "sound_alerts" not in ui_actions:
+                    reply_text = "Abri a aba de Pedidos ao Vivo pra você!"
+            elif any(k in low for k in ("abre agenda", "abrir agenda", "minha agenda", "aba agenda")):
+                ui_actions["open_tab"] = "appointments"
+                if not updates:
+                    reply_text = "Abri a sua Agenda pra você!"
+            elif any(k in low for k in ("abre whatsapp", "abrir whatsapp", "aba whatsapp", "abre o zap", "abrir o zap")):
+                ui_actions["open_tab"] = "whatsapp"
+                if not updates:
+                    reply_text = "Abri a aba do WhatsApp IA pra você!"
+            elif any(k in low for k in ("abre clientes", "abrir clientes", "aba clientes", "abre crm", "abrir crm", "abre pacientes")):
+                ui_actions["open_tab"] = "customers"
+                if not updates:
+                    reply_text = "Abri a lista de Clientes (CRM) pra você!"
+            elif any(k in low for k in ("abre relatorios", "abrir relatorios", "abre relatórios", "abrir relatórios", "aba relatorios", "aba relatórios")):
+                ui_actions["open_tab"] = "reports"
+                if not updates:
+                    reply_text = "Abri a aba de Relatórios pra você!"
+            elif any(k in low for k in ("minha empresa", "abre configuracoes", "abre configurações", "editar site")):
+                ui_actions["open_tab"] = "companies"
+                if not updates:
+                    reply_text = "Abri a aba Minha Empresa pra você!"
+
+            if "painel escuro" in low or ("escuro" in low and "painel" in low):
+                ui_actions["admin_theme"] = "dark"
+                updates.pop("theme_mode", None)
+                reply_text = "Prontinho! Coloquei o seu painel administrativo no Modo Escuro!"
+            elif "painel claro" in low or ("claro" in low and "painel" in low):
+                ui_actions["admin_theme"] = "light"
+                updates.pop("theme_mode", None)
+                reply_text = "Prontinho! Coloquei o seu painel administrativo no Modo Claro!"
 
             # Consulta de vendas / agenda ao vivo no modo offline
             analytics = company_snapshot.get("live_analytics") or {}
@@ -1260,6 +1312,7 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
                 "add_coupons": [],
                 "add_team_members": [],
                 "marketing_copy": marketing_copy,
+                "ui_actions": ui_actions,
             }
 
         from google.genai import types
@@ -1288,7 +1341,7 @@ REGRAS IMPORTANTES:
    - "font_family": "sans" | "serif" | "mono"
    - "delivery_fee_mode": "none" | "fixed" | "neighborhood"
 4. Outros campos permitidos em "updates":
-   "name", "tagline", "section_title", "menu_note", "tv_ticker_text", "phone", "email", "address", "hours", "instagram_url", "pix_key", "delivery_fee_fixed", "delivery_time_default", "insurance_plans", "booking_slot_minutes", "ai_prompt_context", "is_open" (true ou false — para abrir/fechar a loja na hora!), "closed_message" (aviso quando fechada, ex: "Fechamos hoje por causa da chuva, voltamos amanhã às 18h"), "require_prepaid_pix_web" (true ou false).
+   "name", "tagline", "section_title", "menu_note", "tv_ticker_text", "phone", "email", "address", "hours", "instagram_url", "pix_key", "delivery_fee_fixed", "delivery_time_default", "delivery_time_estimate" (ex: "" para desativado, "auto" para automático, ou "30-45 min", "45-60 min"), "insurance_plans", "booking_slot_minutes", "ai_prompt_context", "is_open" (true ou false — para abrir/fechar a loja na hora!), "closed_message" (aviso quando fechada, ex: "Fechamos hoje por causa da chuva, voltamos amanhã às 18h"), "require_prepaid_pix_web" (true ou false).
    DICA: Se o dono pedir para ABRIR ou FECHAR a loja/clínica/oficina agora, defina "is_open": true ou false em "updates" (e preencha "closed_message" se ele deu um motivo)!
 5. NUNCA inclua campos proibidos ("slug", "business_type", "ai_avatar_name", "ai_avatar_url", "ai_avatar_video_url", "subscription_status").
 6. Por padrão, "replace_services" deve ser false (para ADICIONAR itens em "add_services" sem apagar o que o dono já cadastrou!). Só use "replace_services": true se o dono pedir explicitamente para "substituir todo o cardápio/serviços" ou "limpar tudo e recriar".
@@ -1299,12 +1352,18 @@ REGRAS IMPORTANTES:
     - Para reajuste percentual: {{"category": "Bebidas", "percent": 10.0}}
 6d. ANALISTA DE VENDAS & AGENDA: Se o dono perguntar sobre vendas, faturamento, item mais vendido, clientes ou agendamentos de hoje/semana/mês, use os números REAIS de "live_analytics" no JSON acima e responda em "reply" com clareza (sem alterar campos). Se "live_analytics" tiver "private_note", respeite e avise que esses números são privados do login do dono.
 6e. CRIADORA DE POSTS (INSTAGRAM / STATUS DO WHATSAPP): Se o dono pedir texto/legenda de divulgação ou promoção para Instagram/WhatsApp Status, monte um texto criativo, curto e chamativo usando os itens, preços, promoções e link ("store_url") reais da empresa e coloque o texto pronto no campo "marketing_copy" (deixando "reply" curtinho avisando que o texto está pronto pra copiar!).
-7. Escreva "reply" em português brasileiro simpático, curto (2 a 4 frases, ótimo para ser ouvido em voz alta!) e claro.
+6f. CONTROLE AO VIVO DOS BOTÕES DO PAINEL ("ui_actions"): Você TEM poder para acionar botões do próprio painel do dono em tempo real! NUNCA diga que não consegue ligar o Auto-Imprimir ou o Som! Use "ui_actions" com apenas as chaves pedidas:
+    - "auto_print": true ou false (se o dono pedir "liga/ativa a impressão", "liga o auto-imprimir", "desliga o auto-imprimir"!)
+    - "sound_alerts": true ou false (se pedir "ativa/liga o som de pedidos", "ativa notificações", "desliga o som"!)
+    - "open_tab": "companies" | "orders" | "appointments" | "whatsapp" | "customers" | "reports" (se pedir para abrir uma aba do painel, ex: "abre pedidos", "mostra o whatsapp", "abre clientes", "abre relatórios", "abre minha empresa")
+    - "admin_theme": "dark" | "light" (se pedir para deixar o PAINEL administrativo escuro ou claro; diferente de "theme_mode" em updates que muda o site público!)
+7. Escreva "reply" em português brasileiro simpático, bem curto e natural (1 a 3 frases — perfeito para ser falado em voz alta!).
 
 Responda EXCLUSIVAMENTE em JSON válido neste formato:
 {{
   "reply": "Resposta simpática da Ayla contando o que foi feito ou respondendo à dúvida.",
   "updates": {{}},
+  "ui_actions": {{}},
   "add_services": [
     {{"title": "Nome do item/serviço", "category": "Categoria", "price": "R$ 35,00", "description": "Descrição curta"}}
   ],
@@ -1342,6 +1401,7 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
                         return {
                             "reply": str(parsed.get("reply") or "Alterações aplicadas com sucesso!").strip(),
                             "updates": parsed.get("updates") if isinstance(parsed.get("updates"), dict) else {},
+                            "ui_actions": parsed.get("ui_actions") if isinstance(parsed.get("ui_actions"), dict) else {},
                             "add_services": parsed.get("add_services") if isinstance(parsed.get("add_services"), list) else [],
                             "toggle_services": parsed.get("toggle_services") if isinstance(parsed.get("toggle_services"), list) else [],
                             "update_prices": parsed.get("update_prices") if isinstance(parsed.get("update_prices"), list) else [],
@@ -1358,6 +1418,7 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
         return {
             "reply": "Tive uma instabilidade rapidinha ao processar seu pedido. Pode tentar enviar novamente em alguns segundos?",
             "updates": {},
+            "ui_actions": {},
             "add_services": [],
             "toggle_services": [],
             "update_prices": [],

@@ -2159,3 +2159,42 @@ async def test_dual_whatsapp_instances_routing(monkeypatch):
             assert evo2.json()["delivery"]["instance"] == captured_qr_instances[-1]
     finally:
         ai_service.client = original_client
+
+
+@pytest.mark.asyncio
+async def test_ayla_live_panel_ui_actions():
+    from app.services.ai_service import ai_service
+
+    original_client = ai_service.client
+    ai_service.client = None
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            login_owner = await client.post(
+                "/api/auth/login",
+                data={"username": "donoa@test.com", "password": "dono123"},
+            )
+            owner_token = login_owner.json()["access_token"]
+
+            # 1. Ligar Auto-Imprimir pelo comando de voz
+            r_on = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"message": "Ayla, liga o botão de auto imprimir", "history": []},
+            )
+            assert r_on.status_code == 200
+            assert r_on.json()["ui_actions"]["auto_print"] is True
+
+            # 2. Desligar Auto-Imprimir + abrir aba de Pedidos + ativar som
+            r_off = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"message": "desliga o auto-imprimir, ativa o som de pedidos e abre a aba de pedidos", "history": []},
+            )
+            assert r_off.status_code == 200
+            ui = r_off.json()["ui_actions"]
+            assert ui["auto_print"] is False
+            assert ui["sound_alerts"] is True
+            assert ui["open_tab"] == "orders"
+    finally:
+        ai_service.client = original_client

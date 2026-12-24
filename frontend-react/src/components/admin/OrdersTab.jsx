@@ -270,7 +270,7 @@ const STATUS_LABEL = {
   cancelado: "Cancelado",
 };
 
-export default function OrdersTab({ companies, defaultSlug, role }) {
+export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }) {
   const [selectedSlug, setSelectedSlug] = useState(defaultSlug || companies[0]?.slug || "");
   const [orders, setOrders] = useState([]);
   const [alertsEnabled, setAlertsEnabled] = useState(
@@ -369,7 +369,30 @@ export default function OrdersTab({ companies, defaultSlug, role }) {
         }
       })
       .catch(() => {});
-  }, [selectedSlug]);
+  }, [selectedSlug, syncTick]);
+
+  // Escuta comandos ao vivo da Ayla (Auto-Imprimir e Som/Notificações) para virar os botões na tela em tempo real!
+  useEffect(() => {
+    function handleAylaUiAction(evt) {
+      const detail = evt?.detail || {};
+      if (typeof detail.auto_print === "boolean") {
+        setAutoPrint(detail.auto_print);
+        localStorage.setItem("omnisite_orders_autoprint", String(detail.auto_print));
+      }
+      if (typeof detail.sound_alerts === "boolean") {
+        if (detail.sound_alerts) {
+          playBeep();
+          if ("Notification" in window && Notification.permission !== "granted") {
+            Notification.requestPermission().catch(() => {});
+          }
+        }
+        setAlertsEnabled(detail.sound_alerts);
+        localStorage.setItem("omnisite_orders_alerts", String(detail.sound_alerts));
+      }
+    }
+    window.addEventListener("cibercosmos:ayla-ui-action", handleAylaUiAction);
+    return () => window.removeEventListener("cibercosmos:ayla-ui-action", handleAylaUiAction);
+  }, []);
 
   async function updateDeliveryTimeMode(nextMode) {
     if (!selectedSlug || savingTime) return;

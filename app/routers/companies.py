@@ -815,7 +815,7 @@ async def ai_build_company(
         "instagram_url": ("Instagram", 300),
         "pix_key": ("Chave Pix", 150),
         "delivery_fee_fixed": ("Taxa fixa de entrega", 40),
-        "delivery_time_default": ("Tempo de entrega", 60),
+        "delivery_time_default": ("Tempo de entrega padrão", 60),
         "insurance_plans": ("Convênios / Veículos atendidos", 500),
         "ai_prompt_context": ("Instruções da IA", 2000),
         "closed_message": ("Aviso de loja fechada", 250),
@@ -826,6 +826,14 @@ async def ai_build_company(
             if val and getattr(company, field_key, "") != val:
                 setattr(company, field_key, val)
                 applied_changes.append(f"{label} atualizado")
+
+    if "delivery_time_estimate" in updates and updates["delivery_time_estimate"] is not None:
+        dte = str(updates["delivery_time_estimate"]).strip()[:60]
+        if getattr(company, "delivery_time_estimate", "") != dte:
+            company.delivery_time_estimate = dte
+            applied_changes.append(
+                f"⏱️ Prazo de entrega: {dte or 'Desativado (padrão)'}"
+            )
 
     # 1b. Comandos operacionais rápidos (Abrir/Fechar loja agora, Pix antecipado)
     if "is_open" in updates and isinstance(updates["is_open"], bool):
@@ -1082,10 +1090,41 @@ async def ai_build_company(
     open_orders = await count_open_orders(db, company.id)
     company.effective_delivery_time = resolve_delivery_time(company, open_orders)
 
+    # Sanitiza comandos de UI ao vivo no painel (Auto-Imprimir, Som, Trocar Aba, Tema do Painel)
+    raw_ui = ai_out.get("ui_actions") if isinstance(ai_out.get("ui_actions"), dict) else {}
+    safe_ui_actions: dict = {}
+    if isinstance(raw_ui.get("auto_print"), bool):
+        safe_ui_actions["auto_print"] = raw_ui["auto_print"]
+        applied_changes.append(
+            "🖨️ Auto-Imprimir LIGADO no painel" if raw_ui["auto_print"] else "🖨️ Auto-Imprimir DESLIGADO no painel"
+        )
+    if isinstance(raw_ui.get("sound_alerts"), bool):
+        safe_ui_actions["sound_alerts"] = raw_ui["sound_alerts"]
+        applied_changes.append(
+            "🔔 Som & Notificações de Pedidos ATIVADOS" if raw_ui["sound_alerts"] else "🔕 Som & Notificações DESATIVADOS"
+        )
+    if str(raw_ui.get("open_tab") or "").strip().lower() in (
+        "companies",
+        "orders",
+        "appointments",
+        "whatsapp",
+        "customers",
+        "reports",
+    ):
+        safe_ui_actions["open_tab"] = str(raw_ui["open_tab"]).strip().lower()
+    if str(raw_ui.get("admin_theme") or "").strip().lower() in ("dark", "light"):
+        safe_ui_actions["admin_theme"] = str(raw_ui["admin_theme"]).strip().lower()
+        applied_changes.append(
+            "🌙 Painel alterado para Modo Escuro"
+            if safe_ui_actions["admin_theme"] == "dark"
+            else "☀️ Painel alterado para Modo Claro"
+        )
+
     return {
         "reply": ai_out.get("reply") or "Alterações aplicadas e salvas!",
         "applied_changes": applied_changes,
         "marketing_copy": str(ai_out.get("marketing_copy") or "").strip(),
+        "ui_actions": safe_ui_actions,
         "company": CompanyAdminSchema.model_validate(company).model_dump(mode="json"),
     }
 
