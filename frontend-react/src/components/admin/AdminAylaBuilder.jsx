@@ -653,48 +653,71 @@ export default function AdminAylaBuilder({
             />
           </div>
 
-          {/* Barra minimalista flutuante nos pés da Ayla (SÓ VOZ + ícone discreto Chat/Foto + Fechar) */}
-          <div className="pointer-events-auto -mt-1 flex items-center gap-2 bg-slate-950/82 backdrop-blur-md border border-emerald-500/40 px-2.5 py-1.5 rounded-full shadow-2xl">
+          {/* Barra minimalista flutuante nos pés da Ayla (SEM caixa de chat! Microfone + 1 linha pra digitar no PC sem mic + Chat/Foto + Fechar) */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              stopListening();
+              sendInstruction();
+            }}
+            className="pointer-events-auto -mt-1 flex items-center gap-1.5 bg-slate-950/85 backdrop-blur-md border border-emerald-500/45 p-1.5 rounded-full shadow-2xl w-[min(92vw,340px)]"
+          >
             <button
               type="button"
               onClick={handleToggleMic}
               disabled={loading}
-              className={`px-4 py-2 rounded-full text-xs font-black flex items-center gap-1.5 transition cursor-pointer shadow-lg ${
+              className={`p-2 rounded-full transition cursor-pointer shrink-0 shadow ${
                 listening
                   ? "bg-rose-600 hover:bg-rose-500 text-white animate-pulse"
                   : "bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950"
               }`}
+              title={listening ? "Parar microfone" : "Falar por voz com a Ayla"}
+              aria-label="Falar por voz"
             >
-              {listening ? (
-                <>
-                  <MicOff className="w-4 h-4" /> Ouvindo...
-                </>
-              ) : (
-                <>
-                  <Mic className="w-4 h-4" /> Falar com Ayla
-                </>
-              )}
+              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
             </button>
 
-            {(isSpeaking || isPreparingAudio) && (
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              disabled={loading}
+              placeholder={
+                listening
+                  ? "🎙️ Ouvindo..."
+                  : "Fale ou digite um comando..."
+              }
+              className="flex-1 min-w-0 bg-transparent px-1.5 py-1 text-xs text-white placeholder:text-slate-400 outline-none"
+            />
+
+            {input.trim() ? (
+              <button
+                type="submit"
+                disabled={loading}
+                className="p-2 rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 transition cursor-pointer shrink-0"
+                title="Enviar comando para a Ayla"
+                aria-label="Enviar comando"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            ) : (isSpeaking || isPreparingAudio) ? (
               <button
                 type="button"
                 onClick={stopAudio}
-                className="p-2 rounded-full bg-slate-800 hover:bg-rose-600 text-white transition cursor-pointer"
+                className="p-2 rounded-full bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer shrink-0"
                 title="Silenciar voz da Ayla"
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
               </button>
-            )}
+            ) : null}
 
             <button
               type="button"
               onClick={() => setShowChatBox(true)}
-              className="p-2 rounded-full bg-slate-800/90 hover:bg-slate-700 text-emerald-300 transition cursor-pointer"
-              title="Abrir chat de texto e envio de fotos"
-              aria-label="Abrir chat de texto"
+              className="p-2 rounded-full bg-slate-800/90 hover:bg-slate-700 text-emerald-300 transition cursor-pointer shrink-0"
+              title="Abrir histórico do chat e envio de fotos"
+              aria-label="Abrir chat completo"
             >
-              <MessageSquare className="w-4 h-4" />
+              <MessageSquare className="w-3.5 h-3.5" />
             </button>
 
             <button
@@ -704,13 +727,13 @@ export default function AdminAylaBuilder({
                 stopListening();
                 setIsOpen(false);
               }}
-              className="p-2 rounded-full bg-slate-800/90 hover:bg-rose-600 text-slate-300 hover:text-white transition cursor-pointer"
+              className="p-2 rounded-full bg-slate-800/90 hover:bg-rose-600 text-slate-300 hover:text-white transition cursor-pointer shrink-0"
               title="Fechar Ayla"
               aria-label="Fechar Ayla"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
-          </div>
+          </form>
         </div>
       )}
 
