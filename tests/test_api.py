@@ -2223,5 +2223,22 @@ async def test_ayla_live_panel_ui_actions():
             )
             assert cfg_off.status_code == 200
             assert cfg_off.json()["whatsapp_enabled"] is False
+
+            # 4. Consulta de CRM privado (total de clientes/contatos + número de cliente específico)
+            r_crm_tot = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"message": "quantos clientes no total?", "history": []},
+            )
+            assert r_crm_tot.status_code == 200
+            assert "crm" in r_crm_tot.json()["reply"].lower()
+
+            r_crm_phone = await client.post(
+                "/api/companies/loja-a/ai-builder",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"message": "me passa o numero do Cliente Fixo", "history": []},
+            )
+            assert r_crm_phone.status_code == 200
+            assert "5565998887766" in r_crm_phone.json()["reply"]
     finally:
         ai_service.client = original_client

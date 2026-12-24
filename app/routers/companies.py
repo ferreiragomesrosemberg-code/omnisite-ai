@@ -725,6 +725,24 @@ async def ai_build_company(
             if a.created_at and (a.created_at if a.created_at.tzinfo else a.created_at.replace(tzinfo=timezone.utc)) >= month_cutoff
         ]
 
+        from app.routers.orders import build_company_crm_data
+        crm_data = await build_company_crm_data(db, company)
+        crm_summary = crm_data.get("summary") or {}
+        crm_all = crm_data.get("customers") or []
+
+        # Prioriza qualquer cliente cujo nome/telefone apareça na mensagem do dono + top 100 do CRM
+        msg_norm = _norm_text(msg)
+        msg_tokens = [tok for tok in re.findall(r"[a-z0-9]{3,}", msg_norm) if tok not in ("numero", "telefone", "contato", "cliente", "clientes", "passa", "qual", "total", "quantos", "whatsapp", "ayla")]
+        matched_crm = []
+        other_crm = []
+        for c in crm_all:
+            c_norm = _norm_text(f"{c.get('name', '')} {c.get('phone', '')} {c.get('extra_info', '')}")
+            if msg_tokens and any(tok in c_norm for tok in msg_tokens):
+                matched_crm.append(c)
+            else:
+                other_crm.append(c)
+        crm_for_ai = (matched_crm + other_crm)[:100]
+
         live_analytics = {
             "today_orders": today_orders,
             "today_revenue": round(today_rev, 2),
@@ -732,6 +750,8 @@ async def ai_build_company(
             "week_revenue": round(week_rev, 2),
             "month_orders": month_orders,
             "month_revenue": round(month_rev, 2),
+            "all_time_orders": len(all_orders),
+            "all_time_revenue": round(sum(_parse_price_num(o.total_display) for o in all_orders), 2),
             "top_items": [{"name": k, "qty": v} for k, v in item_counts.most_common(5)],
             "today_appointments_count": len(today_appts),
             "today_appointments": [
@@ -745,6 +765,25 @@ async def ai_build_company(
                 for a in today_appts[:10]
             ],
             "month_appointments_count": len(month_appts),
+            "crm_summary": {
+                "total_customers_and_contacts": crm_summary.get("total_customers", 0),
+                "customers_who_ordered_or_booked": crm_summary.get("buyers_count", 0),
+                "whatsapp_contacts_without_order": crm_summary.get("contacts_without_order", 0),
+                "vip_recurring_customers": crm_summary.get("recurring_customers", 0),
+                "inactive_15d_customers": crm_summary.get("inactive_15d", 0),
+            },
+            "crm_customers": [
+                {
+                    "name": c.get("name", ""),
+                    "phone": c.get("phone", ""),
+                    "orders_count": c.get("orders_count", 0),
+                    "appointments_count": c.get("appointments_count", 0),
+                    "total_spent": c.get("total_spent", 0.0),
+                    "address_or_info": c.get("extra_info", ""),
+                    "last_summary": c.get("last_summary", ""),
+                }
+                for c in crm_for_ai
+            ],
         }
     else:
         live_analytics = {

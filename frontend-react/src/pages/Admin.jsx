@@ -920,7 +920,7 @@ export default function Admin() {
           onClick={scrollToTop}
           title="Voltar ao topo"
           aria-label="Voltar ao topo"
-          className="fixed bottom-20 right-5 z-40 bg-slate-900 hover:bg-blue-600 text-white px-4 py-2.5 rounded-full shadow-2xl border border-slate-700/70 flex items-center gap-1.5 text-xs font-extrabold transition hover:scale-105 cursor-pointer"
+          className="fixed bottom-5 left-5 md:left-72 z-40 bg-slate-900 hover:bg-blue-600 text-white px-4 py-2.5 rounded-full shadow-2xl border border-slate-700/70 flex items-center gap-1.5 text-xs font-extrabold transition hover:scale-105 cursor-pointer"
         >
           <ArrowUp className="w-4 h-4" /> Topo
         </button>

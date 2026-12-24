@@ -1273,9 +1273,41 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
                 updates.pop("theme_mode", None)
                 reply_text = "Prontinho! Coloquei o seu painel administrativo no Modo Claro!"
 
-            # Consulta de vendas / agenda ao vivo no modo offline
+            # Consulta de CRM / Clientes / Telefone específico no modo offline
             analytics = company_snapshot.get("live_analytics") or {}
-            if any(k in low for k in ("quanto vendi", "quanto eu vendi", "vendi", "vendas", "faturamento", "resumo", "agenda hoje", "agendamentos", "mais vendido")):
+            crm_sum = analytics.get("crm_summary") or {}
+            crm_list = analytics.get("crm_customers") or []
+            if any(k in low for k in ("numero", "número", "telefone", "contato", "zap da", "zap do", "whatsapp da", "whatsapp do")):
+                if analytics.get("private_note"):
+                    reply_text = analytics["private_note"]
+                else:
+                    found_c = None
+                    for c in crm_list:
+                        cn = re.sub(r"[^a-z0-9]", "", (c.get("name") or "").lower())
+                        if cn and len(cn) >= 3 and cn in re.sub(r"[^a-z0-9]", "", low):
+                            found_c = c
+                            break
+                    if not found_c:
+                        for c in crm_list:
+                            first_w = ((c.get("name") or "").lower().split() or [""])[0]
+                            if len(first_w) >= 3 and first_w in low:
+                                found_c = c
+                                break
+                    if found_c:
+                        reply_text = f"O contato de {found_c['name']} é {found_c.get('phone') or 'sem telefone salvo'} ({found_c.get('orders_count', 0)} pedido(s), total gasto R$ {found_c.get('total_spent', 0):.2f})."
+                    else:
+                        reply_text = f"Não encontrei esse nome exato na sua base de {crm_sum.get('total_customers_and_contacts', 0)} cliente(s)/contato(s) do CRM."
+            elif any(k in low for k in ("quantos clientes", "total de clientes", "base de clientes", "meus clientes", "clientes no total")):
+                if analytics.get("private_note"):
+                    reply_text = analytics["private_note"]
+                else:
+                    tot_c = crm_sum.get("total_customers_and_contacts", 0)
+                    buy_c = crm_sum.get("customers_who_ordered_or_booked", 0)
+                    lead_c = crm_sum.get("whatsapp_contacts_without_order", 0)
+                    vip_c = crm_sum.get("vip_recurring_customers", 0)
+                    reply_text = f"Você tem {tot_c} cliente(s)/contato(s) no total no seu CRM: {buy_c} já fizeram pedido/agendamento ({vip_c} VIP) e {lead_c} chamaram no WhatsApp mas ainda não fecharam pedido!"
+            # Consulta de vendas / agenda ao vivo no modo offline
+            elif any(k in low for k in ("quanto vendi", "quanto eu vendi", "vendi", "vendas", "faturamento", "resumo", "agenda hoje", "agendamentos", "mais vendido")):
                 if analytics.get("private_note"):
                     reply_text = analytics["private_note"]
                 else:
@@ -1359,7 +1391,7 @@ REGRAS IMPORTANTES:
     - Para alterar 1 item específico: {{"query": "X-Bacon", "new_price": "R$ 35,00"}}
     - Para aumentar ou diminuir uma categoria (ou "all" para tudo) em reais: {{"category": "Bebidas", "delta": 2.0}} (use número negativo para desconto, ex: -2.0)
     - Para reajuste percentual: {{"category": "Bebidas", "percent": 10.0}}
-6d. ANALISTA DE VENDAS & AGENDA: Se o dono perguntar sobre vendas, faturamento, item mais vendido, clientes ou agendamentos de hoje/semana/mês, use os números REAIS de "live_analytics" no JSON acima e responda em "reply" com clareza (sem alterar campos). Se "live_analytics" tiver "private_note", respeite e avise que esses números são privados do login do dono.
+6d. ANALISTA DE VENDAS, AGENDA E CRM PRIVADO DE CLIENTES: Se o dono perguntar sobre vendas, faturamento, item mais vendido, agendamentos, QUANTOS CLIENTES/CONTATOS tem no total (incluindo quem chamou no WhatsApp sem fazer pedido ainda!), clientes VIP, clientes sumidos ou pedir o TELEFONE/ENDEREÇO/HISTÓRICO de um cliente específico (ex: "me passa o número da Tais", "quanto o Leovando gastou?"), consulte "live_analytics" (incluindo "crm_summary" e a lista "crm_customers") e responda com os dados EXATOS! Se "live_analytics" tiver "private_note", respeite e avise que esses dados são privados do login do dono.
 6e. CRIADORA DE POSTS (INSTAGRAM / STATUS DO WHATSAPP): Se o dono pedir texto/legenda de divulgação ou promoção para Instagram/WhatsApp Status, monte um texto criativo, curto e chamativo usando os itens, preços, promoções e link ("store_url") reais da empresa e coloque o texto pronto no campo "marketing_copy" (deixando "reply" curtinho avisando que o texto está pronto pra copiar!).
 6f. CONTROLE AO VIVO DOS BOTÕES DO PAINEL ("ui_actions"): Você TEM poder para acionar botões do próprio painel do dono em tempo real! NUNCA diga que não consegue ligar o Auto-Imprimir ou o Som! Use "ui_actions" com apenas as chaves pedidas:
     - "auto_print": true ou false (se o dono pedir "liga/ativa a impressão", "liga o auto-imprimir", "desliga o auto-imprimir"!)

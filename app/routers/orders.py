@@ -431,24 +431,8 @@ def _ensure_utc(dt: datetime | None) -> datetime | None:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
-@router.get("/companies/{slug}/customers")
-async def get_company_customers(
-    slug: str,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Base de Clientes (CRM) consolidada e 100% privada do login da própria empresa."""
-    res = await db.execute(select(Company).where(Company.slug == slug))
-    company = res.scalar_one_or_none()
-    if not company:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
-
-    if current_user.company_id != company.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="A base de clientes (CRM) é exclusiva do login da própria empresa.",
-        )
-
+async def build_company_crm_data(db: AsyncSession, company: Company) -> dict:
+    """Consolida a base de clientes (CRM) de uma empresa a partir de Pedidos, Agendamentos e WhatsApp."""
     btype = (getattr(company, "business_type", "delivery") or "delivery").strip().lower()
 
     orders_res = await db.execute(
@@ -581,6 +565,7 @@ async def get_company_customers(
     )
 
     total_customers = len(result_list)
+    buyers_count = sum(1 for c in result_list if c["interactions_count"] >= 1)
     recurring_customers = sum(1 for c in result_list if c["interactions_count"] >= 2)
     whatsapp_customers = sum(1 for c in result_list if "whatsapp" in c["channels"] or bool(c["phone"]))
     inactive_15d = sum(1 for c in result_list if c["days_since_last_visit"] is not None and c["days_since_last_visit"] >= 15)
@@ -591,6 +576,8 @@ async def get_company_customers(
         "business_type": btype,
         "summary": {
             "total_customers": total_customers,
+            "buyers_count": buyers_count,
+            "contacts_without_order": max(0, total_customers - buyers_count),
             "recurring_customers": recurring_customers,
             "whatsapp_customers": whatsapp_customers,
             "inactive_15d": inactive_15d,
@@ -598,3 +585,24 @@ async def get_company_customers(
         },
         "customers": result_list,
     }
+
+
+@router.get("/companies/{slug}/customers")
+async def get_company_customers(
+    slug: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Base de Clientes (CRM) consolidada e 100% privada do login da própria empresa."""
+    res = await db.execute(select(Company).where(Company.slug == slug))
+    company = res.scalar_one_or_none()
+    if not company:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
+
+    if current_user.company_id != company.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="A base de clientes (CRM) é exclusiva do login da própria empresa.",
+        )
+
+    return await build_company_crm_data(db, company)
