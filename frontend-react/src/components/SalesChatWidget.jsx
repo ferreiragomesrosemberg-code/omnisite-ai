@@ -16,6 +16,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { API_BASE_URL } from "../services/api";
+import { playHologramChime } from "../utils/hologramFx";
 
 const QUICK_QUESTIONS = [
   "Quanto custa e tem comissão?",
@@ -47,6 +48,7 @@ export default function SalesChatWidget() {
   const [listening, setListening] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [showLiveStage, setShowLiveStage] = useState(true);
+  const [isClosingStage, setIsClosingStage] = useState(false);
 
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
@@ -54,6 +56,25 @@ export default function SalesChatWidget() {
   const recognitionRef = useRef(null);
   const messagesEndRef = useRef(null);
   const talkingVideoRef = useRef(null);
+
+  function closeStageSmoothly() {
+    if (isClosingStage) return;
+    stopAudio();
+    stopListening();
+    if (autoSpeak) playHologramChime("out");
+    setIsClosingStage(true);
+    setTimeout(() => {
+      setIsOpen(false);
+      setIsClosingStage(false);
+    }, 260);
+  }
+
+  // Som sutil de ativação holográfica sempre que o Palco Tela Cheia abre
+  useEffect(() => {
+    if (isOpen && viewMode === "stage" && !isClosingStage) {
+      if (autoSpeak) playHologramChime("in");
+    }
+  }, [isOpen, viewMode]);
 
   const isSpeaking = speakingIdx !== null;
   const isPreparingAudio = loadingAudioIdx !== null && !isSpeaking;
@@ -95,9 +116,7 @@ export default function SalesChatWidget() {
     if (!isOpen || viewMode !== "stage") return;
     function onKey(e) {
       if (e.key === "Escape") {
-        stopAudio();
-        stopListening();
-        setIsOpen(false);
+        closeStageSmoothly();
       }
     }
     window.addEventListener("keydown", onKey);
@@ -362,13 +381,15 @@ export default function SalesChatWidget() {
   if (isOpen && viewMode === "stage") {
     return (
       <div
-        className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-xl flex flex-col overflow-hidden"
+        className={`fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-xl flex flex-col overflow-hidden ${
+          isClosingStage ? "ayla-backdrop-out" : "ayla-backdrop-in"
+        }`}
         role="dialog"
         aria-modal="true"
         aria-label="Conversar ao vivo na tela com a Ayla"
       >
         {/* Fundo holográfico radial sutil */}
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(16,185,129,0.14),_transparent_62%)]" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(6,182,212,0.16),_transparent_62%)]" />
 
         {/* Barra superior minimalista */}
         <div className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between border-b border-slate-800/70">
@@ -424,11 +445,7 @@ export default function SalesChatWidget() {
 
             <button
               type="button"
-              onClick={() => {
-                stopAudio();
-                stopListening();
-                setIsOpen(false);
-              }}
+              onClick={closeStageSmoothly}
               className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 transition cursor-pointer"
               aria-label="Fechar"
             >
@@ -455,39 +472,67 @@ export default function SalesChatWidget() {
                 }`}
               />
 
-              {/* Vídeo Idle CORPO INTEIRO 100% TRANSPARENTE */}
-              <video
-                preload="auto"
-                autoPlay
-                loop
-                muted
-                playsInline
-                className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_30px_rgba(6,182,212,0.3)] transition-opacity duration-200 ${
-                  isSpeaking ? "opacity-0" : "opacity-100"
+              {/* Vídeo Idle CORPO INTEIRO 100% TRANSPARENTE + Materialização Holográfica */}
+              <div
+                className={`absolute inset-0 ${
+                  isClosingStage ? "ayla-beam-out" : "ayla-beam-in"
                 }`}
               >
-                <source src="/media/ayla-fullbody-idle.webm?v=2" type="video/webm" />
-                <source src="/media/ayla-fullbody-idle.mp4?v=2" type="video/mp4" />
-              </video>
+                <video
+                  preload="auto"
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_30px_rgba(6,182,212,0.3)] transition-opacity duration-200 ${
+                    isSpeaking ? "opacity-0" : "opacity-100"
+                  }`}
+                >
+                  <source src="/media/ayla-fullbody-idle.webm?v=2" type="video/webm" />
+                  <source src="/media/ayla-fullbody-idle.mp4?v=2" type="video/mp4" />
+                </video>
 
-              {/* Vídeo Falando & Gesticulando CORPO INTEIRO 100% TRANSPARENTE */}
-              <video
-                ref={talkingVideoRef}
-                preload="auto"
-                loop
-                muted
-                playsInline
-                className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_16px_34px_rgba(6,182,212,0.45)] transition-opacity duration-200 ${
-                  isSpeaking ? "opacity-100" : "opacity-0"
-                }`}
-              >
-                <source src="/media/ayla-fullbody-talking.webm" type="video/webm" />
-                <source src="/media/ayla-fullbody-talking.mp4" type="video/mp4" />
-              </video>
+                {/* Vídeo Falando & Gesticulando CORPO INTEIRO 100% TRANSPARENTE */}
+                <video
+                  ref={talkingVideoRef}
+                  preload="auto"
+                  loop
+                  muted
+                  playsInline
+                  className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_16px_34px_rgba(6,182,212,0.45)] transition-opacity duration-200 ${
+                    isSpeaking ? "opacity-100" : "opacity-0"
+                  }`}
+                >
+                  <source src="/media/ayla-fullbody-talking.webm" type="video/webm" />
+                  <source src="/media/ayla-fullbody-talking.mp4" type="video/mp4" />
+                </video>
+              </div>
 
-              {/* Disco holográfico de projeção sob as botas */}
-              <div className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-40 h-3 rounded-full bg-cyan-400/45 blur-[3px]" />
-              <div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 w-48 h-[2px] rounded-full bg-gradient-to-r from-transparent via-cyan-300/90 to-transparent" />
+              {/* Feixe Laser Ciano varrendo dos pés à cabeça na materialização */}
+              {!isClosingStage && (
+                <div className="pointer-events-none absolute left-1/2 w-52 h-1 rounded-full bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_22px_rgba(34,211,238,0.95)] ayla-scanline" />
+              )}
+
+              {/* Partículas cósmicas subindo suavemente da base */}
+              <div className="pointer-events-none absolute inset-x-4 bottom-2 h-56 overflow-hidden">
+                {[
+                  { left: "18%", delay: "0s", size: "w-1 h-1" },
+                  { left: "34%", delay: "0.9s", size: "w-1.5 h-1.5" },
+                  { left: "52%", delay: "1.6s", size: "w-1 h-1" },
+                  { left: "69%", delay: "0.4s", size: "w-1.5 h-1.5" },
+                  { left: "82%", delay: "2.1s", size: "w-1 h-1" },
+                ].map((pt, i) => (
+                  <span
+                    key={i}
+                    style={{ left: pt.left, animationDelay: pt.delay }}
+                    className={`ayla-particle absolute bottom-0 rounded-full bg-cyan-300/80 shadow-[0_0_8px_rgba(34,211,238,0.9)] ${pt.size}`}
+                  />
+                ))}
+              </div>
+
+              {/* Disco holográfico de projeção sob as botas (acende primeiro!) */}
+              <div className="pointer-events-none absolute bottom-0 left-1/2 w-44 h-3.5 rounded-full bg-cyan-400/50 blur-[3px] ayla-disc-ignite" />
+              <div className="pointer-events-none absolute bottom-1 left-1/2 w-52 h-[2px] rounded-full bg-gradient-to-r from-transparent via-cyan-300/95 to-transparent ayla-disc-ignite" />
 
               {/* Ondinhas neon na base da Ayla quando está falando */}
               {isSpeaking && (
@@ -572,7 +617,7 @@ export default function SalesChatWidget() {
           </div>
 
           {/* Coluna da Conversa / Legendas ao Vivo */}
-          <div className="lg:col-span-7 flex flex-col h-[340px] sm:h-[460px] rounded-3xl bg-slate-900/75 border border-slate-800/90 shadow-2xl overflow-hidden">
+          <div className="lg:col-span-7 flex flex-col h-[340px] sm:h-[460px] rounded-3xl bg-slate-900/75 border border-slate-800/90 shadow-2xl overflow-hidden ayla-panel-in">
             <div className="flex-1 p-4 sm:p-5 space-y-3.5 overflow-y-auto">
               {messages.map((m, idx) => (
                 <div

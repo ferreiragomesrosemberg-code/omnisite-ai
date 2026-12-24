@@ -193,3 +193,165 @@
 .ayla-hologram-enter {
   animation: ayla-enter 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+/* === TRANSIÇÃO CINEMATOGRÁFICA DE HOLOGRAMA (BLADE RUNNER / CIBERCOSMOS) === */
+@keyframes ayla-backdrop-in {
+  0% {
+    opacity: 0;
+    backdrop-filter: blur(0px);
+  }
+  100% {
+    opacity: 1;
+    backdrop-filter: blur(20px);
+  }
+}
+
+@keyframes ayla-backdrop-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes ayla-disc-ignite {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.08);
+  }
+  45% {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1.18);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1);
+  }
+}
+
+@keyframes ayla-beam-materialize {
+  0% {
+    clip-path: inset(100% 0 0 0);
+    opacity: 0.35;
+    filter: brightness(1.9) saturate(1.4);
+  }
+  28% {
+    clip-path: inset(68% 0 0 0);
+    opacity: 0.92;
+    filter: brightness(1.45) saturate(1.2);
+  }
+  33% {
+    clip-path: inset(64% 0 0 0);
+    opacity: 0.58;
+  }
+  38% {
+    clip-path: inset(56% 0 0 0);
+    opacity: 0.98;
+  }
+  82% {
+    clip-path: inset(8% 0 0 0);
+    opacity: 1;
+    filter: brightness(1.15);
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+    filter: brightness(1);
+  }
+}
+
+@keyframes ayla-beam-dematerialize {
+  0% {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+    filter: brightness(1.2);
+  }
+  100% {
+    clip-path: inset(100% 0 0 0);
+    opacity: 0;
+    filter: brightness(2);
+  }
+}
+
+@keyframes ayla-scanline-sweep {
+  0% {
+    bottom: 0%;
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.4);
+  }
+  12% {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1);
+  }
+  88% {
+    opacity: 0.95;
+    transform: translateX(-50%) scaleX(0.95);
+  }
+  100% {
+    bottom: 100%;
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.35);
+  }
+}
+
+@keyframes ayla-panel-in {
+  0% {
+    opacity: 0;
+    transform: translateX(28px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes ayla-particle-rise {
+  0% {
+    transform: translateY(0) scale(0.6);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.85;
+  }
+  80% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateY(-190px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+.ayla-backdrop-in {
+  animation: ayla-backdrop-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ayla-backdrop-out {
+  animation: ayla-backdrop-out 0.28s ease-out forwards;
+}
+
+.ayla-disc-ignite {
+  animation: ayla-disc-ignite 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ayla-beam-in {
+  animation: ayla-beam-materialize 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ayla-beam-out {
+  animation: ayla-beam-dematerialize 0.26s ease-in forwards;
+}
+
+.ayla-scanline {
+  animation: ayla-scanline-sweep 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ayla-panel-in {
+  opacity: 0;
+  animation: ayla-panel-in 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.16s forwards;
+}
+
+.ayla-particle {
+  animation: ayla-particle-rise 3.4s ease-in-out infinite;
+}

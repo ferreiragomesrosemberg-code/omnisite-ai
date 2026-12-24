@@ -21,6 +21,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
+import { playHologramChime } from "../../utils/hologramFx";
 
 function getQuickPrompts(businessType) {
   if (businessType === "clinic") {
@@ -55,7 +56,27 @@ export default function AdminAylaBuilder({
   onUiActions,
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const [showChatBox, setShowChatBox] = useState(false); // false = Modo Presença Pura (Só Ayla + Voz, SEM caixa de chat!)
+
+  function openAylaPresence() {
+    setIsClosing(false);
+    setShowChatBox(false);
+    setIsOpen(true);
+    if (autoSpeak) playHologramChime("in");
+  }
+
+  function closeAylaSmoothly() {
+    if (isClosing) return;
+    stopAudio();
+    stopListening();
+    if (autoSpeak) playHologramChime("out");
+    setIsClosing(true);
+    setTimeout(() => {
+      setIsOpen(false);
+      setIsClosing(false);
+    }, 260);
+  }
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [liveTranscript, setLiveTranscript] = useState("");
@@ -615,35 +636,59 @@ export default function AdminAylaBuilder({
                   : "bg-cyan-500/12 group-hover:bg-cyan-400/20"
               }`}
             />
-            <video
-              preload="auto"
-              autoPlay
-              loop
-              muted
-              playsInline
-              className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_26px_rgba(2,6,23,0.42)] transition-opacity duration-200 ${
-                isSpeaking ? "opacity-0" : "opacity-100"
+            <div
+              className={`absolute inset-0 ${
+                isClosing ? "ayla-beam-out" : "ayla-beam-in"
               }`}
             >
-              <source src="/media/ayla-fullbody-idle.webm?v=2" type="video/webm" />
-              <source src="/media/ayla-fullbody-idle.mp4?v=2" type="video/mp4" />
-            </video>
-            <video
-              ref={talkingVideoRef}
-              preload="auto"
-              loop
-              muted
-              playsInline
-              className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_16px_28px_rgba(6,182,212,0.45)] transition-opacity duration-200 ${
-                isSpeaking ? "opacity-100" : "opacity-0"
-              }`}
-            >
-              <source src="/media/ayla-fullbody-talking.webm" type="video/webm" />
-              <source src="/media/ayla-fullbody-talking.mp4" type="video/mp4" />
-            </video>
+              <video
+                preload="auto"
+                autoPlay
+                loop
+                muted
+                playsInline
+                className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_26px_rgba(2,6,23,0.42)] transition-opacity duration-200 ${
+                  isSpeaking ? "opacity-0" : "opacity-100"
+                }`}
+              >
+                <source src="/media/ayla-fullbody-idle.webm?v=2" type="video/webm" />
+                <source src="/media/ayla-fullbody-idle.mp4?v=2" type="video/mp4" />
+              </video>
+              <video
+                ref={talkingVideoRef}
+                preload="auto"
+                loop
+                muted
+                playsInline
+                className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_16px_28px_rgba(6,182,212,0.45)] transition-opacity duration-200 ${
+                  isSpeaking ? "opacity-100" : "opacity-0"
+                }`}
+              >
+                <source src="/media/ayla-fullbody-talking.webm" type="video/webm" />
+                <source src="/media/ayla-fullbody-talking.mp4" type="video/mp4" />
+              </video>
+            </div>
+            {/* Feixe laser ciano materializando a Ayla dos pés à cabeça */}
+            {!isClosing && (
+              <div className="pointer-events-none absolute left-1/2 w-40 h-1 rounded-full bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_20px_rgba(34,211,238,0.95)] ayla-scanline" />
+            )}
+            {/* Partículas sutis subindo da base holográfica */}
+            <div className="pointer-events-none absolute inset-x-3 bottom-2 h-44 overflow-hidden">
+              {[
+                { left: "22%", delay: "0.1s" },
+                { left: "48%", delay: "1.1s" },
+                { left: "74%", delay: "0.6s" },
+              ].map((pt, i) => (
+                <span
+                  key={i}
+                  style={{ left: pt.left, animationDelay: pt.delay }}
+                  className="ayla-particle absolute bottom-0 w-1 h-1 rounded-full bg-cyan-400/80 shadow-[0_0_8px_rgba(34,211,238,0.9)]"
+                />
+              ))}
+            </div>
             {/* Disco holográfico de projeção sob as botas (estilo Blade Runner / Cortana) */}
             <div
-              className={`pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 h-3 rounded-full blur-[2px] transition-all duration-300 ${
+              className={`pointer-events-none absolute bottom-0 left-1/2 h-3 rounded-full blur-[2px] transition-all duration-300 ayla-disc-ignite ${
                 listening
                   ? "w-36 bg-rose-500/50 shadow-[0_0_22px_rgba(244,63,94,0.85)]"
                   : isSpeaking
@@ -652,7 +697,7 @@ export default function AdminAylaBuilder({
               }`}
             />
             <div
-              className={`pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 h-[2px] rounded-full bg-gradient-to-r from-transparent to-transparent transition-all duration-300 ${
+              className={`pointer-events-none absolute bottom-1 left-1/2 h-[2px] rounded-full bg-gradient-to-r from-transparent to-transparent transition-all duration-300 ayla-disc-ignite ${
                 listening
                   ? "w-40 via-rose-400"
                   : isSpeaking
@@ -731,11 +776,7 @@ export default function AdminAylaBuilder({
 
             <button
               type="button"
-              onClick={() => {
-                stopAudio();
-                stopListening();
-                setIsOpen(false);
-              }}
+              onClick={closeAylaSmoothly}
               className="p-2 rounded-full bg-slate-800/90 hover:bg-rose-600 text-slate-300 hover:text-white transition cursor-pointer shrink-0"
               title="Fechar Ayla"
               aria-label="Fechar Ayla"
@@ -1195,12 +1236,9 @@ export default function AdminAylaBuilder({
           type="button"
           onClick={() => {
             if (isOpen) {
-              stopAudio();
-              stopListening();
-              setIsOpen(false);
+              closeAylaSmoothly();
             } else {
-              setShowChatBox(false);
-              setIsOpen(true);
+              openAylaPresence();
             }
           }}
           className="pointer-events-auto group flex items-center gap-2.5 pl-1.5 pr-4 py-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm shadow-2xl shadow-emerald-500/35 transition cursor-pointer"
