@@ -436,8 +436,8 @@ export default function Landing() {
                     playsInline
                     className="w-full h-full object-contain drop-shadow-[0_16px_34px_rgba(6,182,212,0.32)] group-hover:scale-[1.02] transition-transform duration-300"
                   >
-                    <source src="/media/ayla-fullbody-idle.webm" type="video/webm" />
-                    <source src="/media/ayla-fullbody-idle.mp4" type="video/mp4" />
+                    <source src="/media/ayla-fullbody-idle.webm?v=2" type="video/webm" />
+                    <source src="/media/ayla-fullbody-idle.mp4?v=2" type="video/mp4" />
                   </video>
                   {/* Disco de projeção holográfica sob as botas */}
                   <div className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-40 h-3 rounded-full bg-cyan-400/40 blur-[3px]" />

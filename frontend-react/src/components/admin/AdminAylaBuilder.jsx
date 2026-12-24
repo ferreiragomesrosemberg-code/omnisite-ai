@@ -625,8 +625,8 @@ export default function AdminAylaBuilder({
                 isSpeaking ? "opacity-0" : "opacity-100"
               }`}
             >
-              <source src="/media/ayla-fullbody-idle.webm" type="video/webm" />
-              <source src="/media/ayla-fullbody-idle.mp4" type="video/mp4" />
+              <source src="/media/ayla-fullbody-idle.webm?v=2" type="video/webm" />
+              <source src="/media/ayla-fullbody-idle.mp4?v=2" type="video/mp4" />
             </video>
             <video
               ref={talkingVideoRef}
