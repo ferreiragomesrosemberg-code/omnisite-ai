@@ -66,7 +66,7 @@ export default function SalesChatWidget() {
     setTimeout(() => {
       setIsOpen(false);
       setIsClosingStage(false);
-    }, 260);
+    }, 480);
   }
 
   // Som sutil de ativação holográfica sempre que o Palco Tela Cheia abre
@@ -508,10 +508,17 @@ export default function SalesChatWidget() {
                 </video>
               </div>
 
-              {/* Feixe Laser Ciano varrendo dos pés à cabeça na materialização */}
+              {/* Cone de luz holográfica vertical envolvendo a Ayla durante a materialização */}
               {!isClosingStage && (
-                <div className="pointer-events-none absolute left-1/2 w-52 h-1 rounded-full bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_22px_rgba(34,211,238,0.95)] ayla-scanline" />
+                <div className="pointer-events-none absolute bottom-1 left-1/2 w-56 h-[96%] bg-gradient-to-t from-cyan-400/35 via-cyan-300/12 to-transparent blur-md ayla-cone-glow" />
               )}
+
+              {/* Feixe Laser Ciano varrendo dos pés à cabeça (e reverso ao fechar!) */}
+              <div
+                className={`pointer-events-none absolute left-1/2 w-56 h-1.5 rounded-full bg-gradient-to-r from-transparent via-cyan-200 to-transparent shadow-[0_0_26px_rgba(34,211,238,1)] ${
+                  isClosingStage ? "ayla-scanline-out" : "ayla-scanline"
+                }`}
+              />
 
               {/* Partículas cósmicas subindo suavemente da base */}
               <div className="pointer-events-none absolute inset-x-4 bottom-2 h-56 overflow-hidden">

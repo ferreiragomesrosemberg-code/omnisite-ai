@@ -75,7 +75,7 @@ export default function AdminAylaBuilder({
     setTimeout(() => {
       setIsOpen(false);
       setIsClosing(false);
-    }, 260);
+    }, 480);
   }
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -668,10 +668,16 @@ export default function AdminAylaBuilder({
                 <source src="/media/ayla-fullbody-talking.mp4" type="video/mp4" />
               </video>
             </div>
-            {/* Feixe laser ciano materializando a Ayla dos pés à cabeça */}
+            {/* Cone de luz holográfica vertical envolvendo a Ayla durante a materialização */}
             {!isClosing && (
-              <div className="pointer-events-none absolute left-1/2 w-40 h-1 rounded-full bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_20px_rgba(34,211,238,0.95)] ayla-scanline" />
+              <div className="pointer-events-none absolute bottom-1 left-1/2 w-44 h-[95%] bg-gradient-to-t from-cyan-400/35 via-cyan-300/12 to-transparent blur-md ayla-cone-glow" />
             )}
+            {/* Feixe laser ciano materializando a Ayla dos pés à cabeça (e reverso ao fechar!) */}
+            <div
+              className={`pointer-events-none absolute left-1/2 w-44 h-1.5 rounded-full bg-gradient-to-r from-transparent via-cyan-200 to-transparent shadow-[0_0_24px_rgba(34,211,238,1)] ${
+                isClosing ? "ayla-scanline-out" : "ayla-scanline"
+              }`}
+            />
             {/* Partículas sutis subindo da base holográfica */}
             <div className="pointer-events-none absolute inset-x-3 bottom-2 h-44 overflow-hidden">
               {[
