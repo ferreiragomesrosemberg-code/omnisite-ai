@@ -11,10 +11,13 @@ import {
   Mic,
   MicOff,
   MessageCircle,
+  MessageSquare,
   Video,
   VideoOff,
+  Sparkles,
 } from "lucide-react";
 import { API_BASE_URL, sendChatMessage } from "../services/api";
+import { playHologramChime } from "../utils/hologramFx";
 
 export default function ChatWidget({
   slug,
@@ -28,8 +31,20 @@ export default function ChatWidget({
   themeBgStyle = {},
   cartSummary = "",
 }) {
-  const hasVipVideo = Boolean((aiAvatarVideoUrl || "").trim());
+  const vipVideoTrim = (aiAvatarVideoUrl || "").trim();
+  const hasVipVideo = Boolean(vipVideoTrim);
+  const isFullbodyHologram = vipVideoTrim.endsWith("-talking.webm");
+  const vipIdleUrl = isFullbodyHologram
+    ? vipVideoTrim.replace("-talking.webm", "-idle.webm")
+    : "";
+  const vipWelcomeUrl = isFullbodyHologram
+    ? vipVideoTrim.replace("-talking.webm", "-welcome.webm")
+    : "";
+
   const [isOpen, setIsOpen] = useState(false);
+  const [isClosingHologram, setIsClosingHologram] = useState(false);
+  const [showChatBox, setShowChatBox] = useState(!isFullbodyHologram);
+  const [playingWelcome, setPlayingWelcome] = useState(false);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -45,27 +60,96 @@ export default function ChatWidget({
   const audioCacheRef = useRef({});
   const recognitionRef = useRef(null);
   const avatarVideoRef = useRef(null);
+  const welcomeVideoRef = useRef(null);
+  const welcomePlayedRef = useRef(false);
 
   const isSpeaking = speakingIdx !== null;
   const isPreparingAudio = loadingAudioIdx !== null && !isSpeaking;
 
-  // Ativa auto-voz por padrão quando a empresa tem Avatar VIP em vídeo
+  function stopWelcomeVideo() {
+    if (welcomeVideoRef.current) {
+      welcomeVideoRef.current.pause();
+      try {
+        welcomeVideoRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+    setPlayingWelcome(false);
+  }
+
+  function openWidget() {
+    setIsClosingHologram(false);
+    if (isFullbodyHologram) {
+      setShowChatBox(false);
+      setIsOpen(true);
+      if (autoSpeak) playHologramChime("in");
+      // Na 1ª abertura, roda o vídeo de boas-vindas com áudio + lip-sync 100% REAL logo após iniciar o feixe!
+      if (vipWelcomeUrl && !welcomePlayedRef.current) {
+        welcomePlayedRef.current = true;
+        setPlayingWelcome(true);
+        setTimeout(() => {
+          const wv = welcomeVideoRef.current;
+          if (wv) {
+            wv.currentTime = 0;
+            wv.muted = false;
+            wv.play().catch(() => {
+              setPlayingWelcome(false);
+            });
+          }
+        }, 550);
+      }
+    } else {
+      setShowChatBox(true);
+      setIsOpen(true);
+    }
+  }
+
+  function closeWidgetSmoothly() {
+    stopSpeaking();
+    stopWelcomeVideo();
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+      recognitionRef.current = null;
+      setListening(false);
+    }
+    if (isFullbodyHologram && !showChatBox) {
+      if (isClosingHologram) return;
+      if (autoSpeak) playHologramChime("out");
+      setIsClosingHologram(true);
+      setTimeout(() => {
+        setIsOpen(false);
+        setIsClosingHologram(false);
+      }, 480);
+    } else {
+      setIsOpen(false);
+    }
+  }
+
+  // Ativa auto-voz e modo holograma por padrão quando a empresa tem Avatar VIP em vídeo
   useEffect(() => {
-    setAutoSpeak(Boolean((aiAvatarVideoUrl || "").trim()));
-  }, [slug, aiAvatarVideoUrl]);
+    setAutoSpeak(hasVipVideo);
+    setShowChatBox(!isFullbodyHologram);
+    welcomePlayedRef.current = false;
+  }, [slug, vipVideoTrim, hasVipVideo, isFullbodyHologram]);
 
   // Sincronia exata: vídeo falando SÓ roda quando o áudio realmente começou a tocar!
   useEffect(() => {
     const vid = avatarVideoRef.current;
     if (!vid) return;
-    if (isSpeaking) {
+    if (isSpeaking && !playingWelcome) {
       vid.play().catch(() => {});
     } else {
       vid.pause();
     }
-  }, [isSpeaking, isOpen, showVipStage, aiAvatarVideoUrl]);
+  }, [isSpeaking, playingWelcome, isOpen, showVipStage, showChatBox, aiAvatarVideoUrl]);
 
   function stopSpeaking() {
+    stopWelcomeVideo();
     audioReqIdRef.current += 1;
     if (audioRef.current) {
       audioRef.current.onplaying = null;
@@ -295,38 +379,282 @@ export default function ChatWidget({
     : "";
 
   const displayName = aiAvatarName || `Atendente ${companyName}`;
+  const lastAiMessage = [...messages].reverse().find((m) => m.sender === "ai");
 
   return (
-    <div className="fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-50">
-      {/* Botão flutuante */}
-      <button
-        onClick={() => setIsOpen((prev) => !prev)}
-        style={themeBgStyle}
-        title={
-          aiAvatarName
-            ? `Falar com ${aiAvatarName}`
-            : `Atendente virtual ${companyName}`
-        }
-        className={`relative w-14 h-14 sm:w-16 sm:h-16 ${themeBg} text-white rounded-full flex items-center justify-center shadow-2xl hover:scale-105 transition cursor-pointer ${
-          aiAvatarUrl ? "p-0.5 ring-2 ring-white/80" : ""
-        }`}
-      >
-        {aiAvatarUrl ? (
-          <img
-            src={aiAvatarUrl}
-            alt={aiAvatarName || companyName}
-            className="w-full h-full rounded-full object-cover"
-          />
-        ) : (
-          <Bot className="w-6 h-6 sm:w-7 sm:h-7" />
-        )}
-        <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-white shadow" />
-      </button>
+    <div className="fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end pointer-events-none">
+      {/* MODO HOLOGRAMA VIP DE CORPO INTEIRO (ex: Luna na Espetos & cia — ZERO caixa de chat, feixe laser + boas-vindas sincronizadas!) */}
+      {isOpen && isFullbodyHologram && !showChatBox && (
+        <div className="flex flex-col items-end pointer-events-none">
+          {/* Balão translúcido elegante com a última resposta (ou status de voz) */}
+          {(listening || isLoading || isPreparingAudio || playingWelcome || (messages.length > 1 && lastAiMessage)) && (
+            <div className="pointer-events-auto mb-1.5 max-w-[290px] sm:max-w-[330px] flex flex-col items-end gap-1.5">
+              {listening && (
+                <div className="px-3.5 py-2 rounded-2xl bg-rose-950/90 backdrop-blur-md border border-rose-500/60 text-rose-100 text-xs font-bold shadow-xl">
+                  🎙️ {input ? `"${input}"` : `Pode falar com ${displayName}...`}
+                </div>
+              )}
+              {!listening && (isLoading || isPreparingAudio) && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/90 backdrop-blur-md border border-amber-400/50 text-amber-200 text-[11px] font-extrabold shadow-xl">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  {isLoading ? `${displayName} verificando...` : "Preparando voz..."}
+                </div>
+              )}
+              {!listening && !isLoading && playingWelcome && (
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/88 backdrop-blur-md border border-amber-400/55 text-amber-200 text-[11px] font-extrabold shadow-xl">
+                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                  {displayName} dando boas-vindas...
+                  <button
+                    type="button"
+                    onClick={stopWelcomeVideo}
+                    className="ml-1 px-2 py-0.5 rounded-full bg-amber-500/20 hover:bg-amber-500/35 text-amber-100 text-[10px] cursor-pointer"
+                  >
+                    Pular
+                  </button>
+                </div>
+              )}
+              {!listening && !isLoading && !playingWelcome && messages.length > 1 && lastAiMessage && (
+                <div className="rounded-2xl bg-slate-950/90 backdrop-blur-md border border-amber-400/40 px-3.5 py-2.5 text-xs text-slate-100 shadow-2xl max-h-36 overflow-y-auto whitespace-pre-wrap leading-relaxed">
+                  {lastAiMessage.text}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* HOLOGRAMA CORPO INTEIRO TRANSPARENTE + FEIXE LASER ÂMBAR/DOURADO */}
+          <div
+            onClick={() =>
+              playingWelcome || isSpeaking || isPreparingAudio
+                ? stopSpeaking()
+                : handleToggleMic()
+            }
+            title={
+              playingWelcome || isSpeaking
+                ? `Clique para silenciar ${displayName}`
+                : `Clique em ${displayName} para falar por voz`
+            }
+            className="pointer-events-auto relative w-44 h-[370px] sm:w-52 sm:h-[450px] md:w-56 md:h-[490px] cursor-pointer select-none group"
+          >
+            {/* Aura luminosa atrás da silhueta */}
+            <div
+              className={`pointer-events-none absolute inset-x-6 inset-y-10 rounded-full blur-3xl transition-all duration-500 ${
+                listening
+                  ? "bg-rose-500/35 scale-105"
+                  : playingWelcome || isSpeaking
+                  ? "bg-amber-400/35 scale-105"
+                  : "bg-amber-500/15 group-hover:bg-amber-400/25"
+              }`}
+            />
+
+            <div
+              className={`absolute inset-0 ${
+                isClosingHologram ? "ayla-beam-out" : "ayla-beam-in"
+              }`}
+            >
+              {/* Idle parada sorrindo */}
+              <video
+                preload="auto"
+                autoPlay
+                loop
+                muted
+                playsInline
+                className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_26px_rgba(2,6,23,0.5)] transition-opacity duration-200 ${
+                  playingWelcome || isSpeaking ? "opacity-0" : "opacity-100"
+                }`}
+              >
+                <source src={vipIdleUrl} type="video/webm" />
+              </video>
+
+              {/* Talking loop sincronizado com voz TTS para respostas dinâmicas */}
+              <video
+                ref={avatarVideoRef}
+                preload="auto"
+                loop
+                muted
+                playsInline
+                className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_16px_30px_rgba(245,158,11,0.45)] transition-opacity duration-200 ${
+                  !playingWelcome && isSpeaking ? "opacity-100" : "opacity-0"
+                }`}
+              >
+                <source src={vipVideoTrim} type="video/webm" />
+              </video>
+
+              {/* Vídeo de Boas-Vindas 100% Lip-Sync REAL com áudio original */}
+              {vipWelcomeUrl && (
+                <video
+                  ref={welcomeVideoRef}
+                  preload="auto"
+                  playsInline
+                  onEnded={() => setPlayingWelcome(false)}
+                  onError={() => setPlayingWelcome(false)}
+                  className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_16px_30px_rgba(245,158,11,0.48)] transition-opacity duration-200 ${
+                    playingWelcome ? "opacity-100" : "opacity-0 pointer-events-none"
+                  }`}
+                >
+                  <source src={vipWelcomeUrl} type="video/webm" />
+                </video>
+              )}
+            </div>
+
+            {/* Cone de luz holográfica dourada envolvendo o corpo na materialização */}
+            {!isClosingHologram && (
+              <div className="pointer-events-none absolute bottom-1 left-1/2 w-44 h-[95%] bg-gradient-to-t from-amber-400/35 via-yellow-300/12 to-transparent blur-md ayla-cone-glow" />
+            )}
+
+            {/* Feixe laser dourado/âmbar varrendo dos pés à cabeça (e reverso ao fechar) */}
+            <div
+              className={`pointer-events-none absolute left-1/2 w-44 h-1.5 rounded-full bg-gradient-to-r from-transparent via-amber-200 to-transparent shadow-[0_0_24px_rgba(251,191,36,1)] ${
+                isClosingHologram ? "ayla-scanline-out" : "ayla-scanline"
+              }`}
+            />
+
+            {/* Partículas douradas subindo da base */}
+            <div className="pointer-events-none absolute inset-x-3 bottom-2 h-44 overflow-hidden">
+              {[
+                { left: "22%", delay: "0.1s" },
+                { left: "48%", delay: "1.1s" },
+                { left: "74%", delay: "0.6s" },
+              ].map((pt, i) => (
+                <span
+                  key={i}
+                  style={{ left: pt.left, animationDelay: pt.delay }}
+                  className="ayla-particle absolute bottom-0 w-1 h-1 rounded-full bg-amber-300/85 shadow-[0_0_8px_rgba(251,191,36,0.95)]"
+                />
+              ))}
+            </div>
+
+            {/* Disco holográfico de projeção sob as botas */}
+            <div
+              className={`pointer-events-none absolute bottom-0 left-1/2 h-3 rounded-full blur-[2px] transition-all duration-300 ayla-disc-ignite ${
+                listening
+                  ? "w-36 bg-rose-500/55 shadow-[0_0_22px_rgba(244,63,94,0.85)]"
+                  : playingWelcome || isSpeaking
+                  ? "w-36 bg-amber-400/60 shadow-[0_0_22px_rgba(251,191,36,0.9)]"
+                  : "w-28 bg-amber-400/40"
+              }`}
+            />
+            <div
+              className={`pointer-events-none absolute bottom-1 left-1/2 h-[2px] rounded-full bg-gradient-to-r from-transparent to-transparent transition-all duration-300 ayla-disc-ignite ${
+                listening
+                  ? "w-40 via-rose-400"
+                  : playingWelcome || isSpeaking
+                  ? "w-40 via-amber-200"
+                  : "w-32 via-amber-300/85"
+              }`}
+            />
+          </div>
+
+          {/* Barra minimalista flutuante nos pés do holograma (Falar + Digitar + Chat + Fechar) */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              stopWelcomeVideo();
+              submitText(input);
+            }}
+            className="pointer-events-auto -mt-1 flex items-center gap-1.5 bg-slate-950/88 backdrop-blur-md border border-amber-400/50 p-1.5 rounded-full shadow-2xl w-[min(92vw,340px)]"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                stopWelcomeVideo();
+                handleToggleMic();
+              }}
+              disabled={isLoading}
+              className={`p-2 rounded-full transition cursor-pointer shrink-0 shadow ${
+                listening
+                  ? "bg-rose-600 hover:bg-rose-500 text-white animate-pulse"
+                  : "bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950"
+              }`}
+              title={listening ? "Parar microfone" : `Falar por voz com ${displayName}`}
+            >
+              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
+
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              disabled={isLoading}
+              placeholder={
+                listening ? "🎙️ Ouvindo..." : `Pergunte para ${displayName}...`
+              }
+              className="flex-1 min-w-0 bg-transparent px-1.5 py-1 text-xs text-white placeholder:text-slate-400 outline-none"
+            />
+
+            {input.trim() ? (
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="p-2 rounded-full bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 transition cursor-pointer shrink-0"
+                title={`Enviar para ${displayName}`}
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            ) : (playingWelcome || isSpeaking || isPreparingAudio) ? (
+              <button
+                type="button"
+                onClick={stopSpeaking}
+                className="p-2 rounded-full bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer shrink-0"
+                title={`Silenciar ${displayName}`}
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={() => {
+                stopWelcomeVideo();
+                setShowChatBox(true);
+              }}
+              className="p-2 rounded-full bg-slate-800/90 hover:bg-slate-700 text-amber-300 transition cursor-pointer shrink-0"
+              title="Abrir histórico do chat"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={closeWidgetSmoothly}
+              className="p-2 rounded-full bg-slate-800/90 hover:bg-rose-600 text-slate-300 hover:text-white transition cursor-pointer shrink-0"
+              title={`Fechar ${displayName}`}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Botão flutuante (oculto quando o holograma de corpo inteiro já está aberto na tela) */}
+      {(!isOpen || showChatBox || !isFullbodyHologram) && (
+        <button
+          onClick={() => (isOpen ? closeWidgetSmoothly() : openWidget())}
+          style={themeBgStyle}
+          title={
+            aiAvatarName
+              ? `Falar com ${aiAvatarName}`
+              : `Atendente virtual ${companyName}`
+          }
+          className={`pointer-events-auto relative w-14 h-14 sm:w-16 sm:h-16 ${themeBg} text-white rounded-full flex items-center justify-center shadow-2xl hover:scale-105 transition cursor-pointer ${
+            aiAvatarUrl ? "p-0.5 ring-2 ring-white/80" : ""
+          }`}
+        >
+          {aiAvatarUrl ? (
+            <img
+              src={aiAvatarUrl}
+              alt={aiAvatarName || companyName}
+              className="w-full h-full rounded-full object-cover"
+            />
+          ) : (
+            <Bot className="w-6 h-6 sm:w-7 sm:h-7" />
+          )}
+          <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-white shadow" />
+        </button>
+      )}
 
       {/* Janela do Chat */}
-      {isOpen && (
+      {isOpen && (!isFullbodyHologram || showChatBox) && (
         <div
-          className={`fixed bottom-20 left-3 right-3 sm:left-auto sm:bottom-24 sm:right-6 sm:w-96 ${
+          className={`pointer-events-auto fixed bottom-20 left-3 right-3 sm:left-auto sm:bottom-24 sm:right-6 sm:w-96 ${
             hasVipVideo && showVipStage
               ? "h-[min(80vh,580px)]"
               : "h-[min(72vh,500px)]"
@@ -362,6 +690,16 @@ export default function ChatWidget({
             </div>
 
             <div className="flex items-center gap-1">
+              {isFullbodyHologram && (
+                <button
+                  type="button"
+                  onClick={() => setShowChatBox(false)}
+                  className="px-2 py-1 rounded-lg bg-black/25 hover:bg-black/35 text-white text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition"
+                  title={`Voltar para ${displayName} em Holograma na tela`}
+                >
+                  <Sparkles className="w-3 h-3" /> Holograma
+                </button>
+              )}
               {hasVipVideo && (
                 <>
                   <button
@@ -411,7 +749,7 @@ export default function ChatWidget({
                 </>
               )}
               <button
-                onClick={() => setIsOpen(false)}
+                onClick={closeWidgetSmoothly}
                 className="text-white/80 hover:text-white p-1 cursor-pointer"
                 aria-label="Fechar chat"
               >

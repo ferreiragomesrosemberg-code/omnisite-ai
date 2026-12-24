@@ -1058,9 +1058,26 @@ export default function CompanyForm({
                   <input type="file" accept="video/mp4,video/webm" className="hidden" onChange={(e) => handleFieldUpload(e, "ai_avatar_video_url")} />
                 </label>
               </div>
-              <p className="text-[11px] text-indigo-900/75">
-                Quando o vídeo estiver preenchido, o chat desta empresa libera o <strong>Palco Ao Vivo por Voz</strong> (só o Super Admin pode ativar!).
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] text-indigo-900/75">
+                  Quando o vídeo estiver preenchido (ou um WebM <code>*-talking.webm</code>), o site libera o <strong>Holograma VIP Ao Vivo</strong> (só o Super Admin pode ativar!).
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      ai_avatar_name: "Luna",
+                      ai_avatar_url: "/media/luna-espetos-avatar.jpg",
+                      ai_avatar_video_url: "/media/luna-espetos-talking.webm",
+                    }))
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-[11px] font-extrabold cursor-pointer transition"
+                  title="Preenche automaticamente o Holograma de Corpo Inteiro da Luna (Espetos & cia) — lembre de clicar em Salvar!"
+                >
+                  ✨ Aplicar Holograma VIP: Luna (Espetos & cia)
+                </button>
+              </div>
             </div>
           </div>
         )}
