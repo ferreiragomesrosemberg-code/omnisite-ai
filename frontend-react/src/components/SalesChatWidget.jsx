@@ -439,54 +439,55 @@ export default function SalesChatWidget() {
 
         {/* Palco Central: Ayla solta na tela + Conversa ao vivo */}
         <div className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center overflow-y-auto">
-          {/* Coluna da Ayla (solta na tela, sem caixa!) */}
+          {/* Coluna da Ayla de CORPO INTEIRO (solta na tela, sem caixa!) */}
           <div className="lg:col-span-5 flex flex-col items-center justify-center">
-            <div className="relative w-[260px] h-[290px] sm:w-[360px] sm:h-[405px] flex items-center justify-center">
+            <div className="relative w-[205px] h-[430px] sm:w-[255px] sm:h-[530px] flex items-center justify-center">
               {/* Halo holográfico atrás da Ayla que reage ao estado */}
               <div
-                className={`pointer-events-none absolute inset-6 rounded-full blur-3xl transition-all duration-500 ${
+                className={`pointer-events-none absolute inset-x-4 inset-y-10 rounded-full blur-3xl transition-all duration-500 ${
                   listening
                     ? "bg-rose-500/35 scale-110"
                     : isSpeaking
-                    ? "bg-emerald-400/35 scale-110"
+                    ? "bg-cyan-400/35 scale-110"
                     : isPreparingAudio || loading
                     ? "bg-cyan-400/30 scale-105"
-                    : "bg-emerald-500/20 scale-100"
+                    : "bg-cyan-500/20 scale-100"
                 }`}
               />
 
-              {/* Vídeo Idle 100% TRANSPARENTE (respirando/sorrindo solta na tela!) */}
+              {/* Vídeo Idle CORPO INTEIRO 100% TRANSPARENTE */}
               <video
                 preload="auto"
                 autoPlay
                 loop
                 muted
                 playsInline
-                className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_30px_rgba(16,185,129,0.28)] transition-opacity duration-200 ${
+                className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_30px_rgba(6,182,212,0.3)] transition-opacity duration-200 ${
                   isSpeaking ? "opacity-0" : "opacity-100"
                 }`}
               >
-                <source src="/media/ayla-alpha-idle.webm" type="video/webm" />
-                <source src="/media/ayla-stage-idle.mp4?v=2" type="video/mp4" />
+                <source src="/media/ayla-fullbody-idle.webm" type="video/webm" />
+                <source src="/media/ayla-fullbody-idle.mp4" type="video/mp4" />
               </video>
 
-              {/* Vídeo Falando & Gesticulando 100% TRANSPARENTE — só entra quando o áudio sai! */}
+              {/* Vídeo Falando & Gesticulando CORPO INTEIRO 100% TRANSPARENTE */}
               <video
                 ref={talkingVideoRef}
                 preload="auto"
                 loop
                 muted
                 playsInline
-                className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_32px_rgba(16,185,129,0.38)] transition-opacity duration-200 ${
+                className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_16px_34px_rgba(6,182,212,0.45)] transition-opacity duration-200 ${
                   isSpeaking ? "opacity-100" : "opacity-0"
                 }`}
               >
-                <source src="/media/ayla-alpha-talking.webm" type="video/webm" />
-                <source src="/media/ayla-stage-talking.mp4" type="video/mp4" />
+                <source src="/media/ayla-fullbody-talking.webm" type="video/webm" />
+                <source src="/media/ayla-fullbody-talking.mp4" type="video/mp4" />
               </video>
 
-              {/* Base luminosa estilo Cortana */}
-              <div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 w-52 h-1 rounded-full bg-gradient-to-r from-transparent via-emerald-400/80 to-transparent blur-[1px]" />
+              {/* Disco holográfico de projeção sob as botas */}
+              <div className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-40 h-3 rounded-full bg-cyan-400/45 blur-[3px]" />
+              <div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 w-48 h-[2px] rounded-full bg-gradient-to-r from-transparent via-cyan-300/90 to-transparent" />
 
               {/* Ondinhas neon na base da Ayla quando está falando */}
               {isSpeaking && (

@@ -425,26 +425,27 @@ export default function Landing() {
                   Ayla • IA Ao Vivo na Tela
                 </div>
 
-                {/* Vídeo 100% TRANSPARENTE solto na tela (estilo Blade Runner / Cortana!) */}
-                <div className="relative w-[290px] h-[325px] sm:w-[340px] sm:h-[380px] flex items-center justify-center ayla-hologram-enter">
-                  <div className="pointer-events-none absolute inset-8 rounded-full bg-emerald-500/20 blur-3xl group-hover:bg-emerald-400/35 transition duration-500" />
+                {/* Vídeo CORPO INTEIRO 100% TRANSPARENTE solto na tela (estilo Blade Runner / CiberCosmos!) */}
+                <div className="relative w-[225px] h-[475px] sm:w-[255px] sm:h-[535px] flex items-center justify-center ayla-hologram-enter">
+                  <div className="pointer-events-none absolute inset-x-4 inset-y-12 rounded-full bg-cyan-500/20 blur-3xl group-hover:bg-cyan-400/35 transition duration-500" />
                   <video
                     preload="auto"
                     autoPlay
                     loop
                     muted
                     playsInline
-                    className="w-full h-full object-contain drop-shadow-[0_14px_30px_rgba(16,185,129,0.28)] group-hover:scale-[1.03] transition-transform duration-300"
+                    className="w-full h-full object-contain drop-shadow-[0_16px_34px_rgba(6,182,212,0.32)] group-hover:scale-[1.02] transition-transform duration-300"
                   >
-                    <source src="/media/ayla-alpha-idle.webm" type="video/webm" />
-                    <source src="/media/ayla-stage-idle.mp4?v=2" type="video/mp4" />
+                    <source src="/media/ayla-fullbody-idle.webm" type="video/webm" />
+                    <source src="/media/ayla-fullbody-idle.mp4" type="video/mp4" />
                   </video>
-                  {/* Linha de luz holográfica Cortana na base */}
-                  <div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 w-48 h-1 rounded-full bg-gradient-to-r from-transparent via-emerald-400/80 to-transparent blur-[1px]" />
+                  {/* Disco de projeção holográfica sob as botas */}
+                  <div className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-40 h-3 rounded-full bg-cyan-400/40 blur-[3px]" />
+                  <div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 w-48 h-[2px] rounded-full bg-gradient-to-r from-transparent via-cyan-300/90 to-transparent" />
                 </div>
 
                 {/* Painel flutuante interativo na base da Ayla */}
-                <div className="-mt-8 relative z-10 w-full rounded-2xl bg-slate-900/90 backdrop-blur-md border border-emerald-500/35 p-3.5 shadow-2xl shadow-emerald-950/60 space-y-2.5 text-center">
+                <div className="-mt-2 relative z-10 w-full rounded-2xl bg-slate-900/90 backdrop-blur-md border border-emerald-500/35 p-3.5 shadow-2xl shadow-emerald-950/60 space-y-2.5 text-center">
                   <p className="text-xs sm:text-[13px] text-slate-200 leading-snug">
                     <strong className="text-emerald-300">Olá! Sou a Ayla.</strong>{" "}
                     Clique abaixo e converse comigo por voz aqui na tela!

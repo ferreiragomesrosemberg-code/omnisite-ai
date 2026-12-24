@@ -591,7 +591,7 @@ export default function AdminAylaBuilder({
             </div>
           )}
 
-          {/* AYLA SOLTA EM TAMANHO DESTAQUE DIRETO SOBRE A TELA (Clique nela para falar!) */}
+          {/* AYLA DE CORPO INTEIRO SOLTA EM TAMANHO DESTAQUE DIRETO SOBRE A TELA (Clique nela para falar!) */}
           <div
             onClick={() => (isSpeaking || isPreparingAudio ? stopAudio() : handleToggleMic())}
             title={
@@ -601,18 +601,18 @@ export default function AdminAylaBuilder({
                 ? "Clique para silenciar a Ayla"
                 : "Clique na Ayla para falar por voz"
             }
-            className="pointer-events-auto relative w-52 h-60 sm:w-64 sm:h-72 cursor-pointer select-none group"
+            className="pointer-events-auto relative w-44 h-[370px] sm:w-52 sm:h-[450px] md:w-56 md:h-[490px] cursor-pointer select-none group"
           >
             {/* Aura holográfica suave atrás da silhueta */}
             <div
-              className={`pointer-events-none absolute inset-6 rounded-full blur-3xl transition-all duration-500 ${
+              className={`pointer-events-none absolute inset-x-6 inset-y-10 rounded-full blur-3xl transition-all duration-500 ${
                 listening
-                  ? "bg-rose-500/40 scale-110"
+                  ? "bg-rose-500/35 scale-105"
                   : isSpeaking
-                  ? "bg-emerald-400/35 scale-105"
+                  ? "bg-cyan-400/30 scale-105"
                   : loading || isPreparingAudio
-                  ? "bg-cyan-400/30"
-                  : "bg-emerald-500/12 group-hover:bg-emerald-400/22"
+                  ? "bg-cyan-400/25"
+                  : "bg-cyan-500/12 group-hover:bg-cyan-400/20"
               }`}
             />
             <video
@@ -621,12 +621,12 @@ export default function AdminAylaBuilder({
               loop
               muted
               playsInline
-              className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_28px_rgba(2,6,23,0.42)] transition-opacity duration-200 ${
+              className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_26px_rgba(2,6,23,0.42)] transition-opacity duration-200 ${
                 isSpeaking ? "opacity-0" : "opacity-100"
               }`}
             >
-              <source src="/media/ayla-alpha-idle.webm" type="video/webm" />
-              <source src="/media/ayla-stage-idle.mp4?v=2" type="video/mp4" />
+              <source src="/media/ayla-fullbody-idle.webm" type="video/webm" />
+              <source src="/media/ayla-fullbody-idle.mp4" type="video/mp4" />
             </video>
             <video
               ref={talkingVideoRef}
@@ -634,21 +634,30 @@ export default function AdminAylaBuilder({
               loop
               muted
               playsInline
-              className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_14px_30px_rgba(16,185,129,0.45)] transition-opacity duration-200 ${
+              className={`absolute inset-0 w-full h-full object-contain drop-shadow-[0_16px_28px_rgba(6,182,212,0.45)] transition-opacity duration-200 ${
                 isSpeaking ? "opacity-100" : "opacity-0"
               }`}
             >
-              <source src="/media/ayla-alpha-talking.webm" type="video/webm" />
-              <source src="/media/ayla-stage-talking.mp4" type="video/mp4" />
+              <source src="/media/ayla-fullbody-talking.webm" type="video/webm" />
+              <source src="/media/ayla-fullbody-talking.mp4" type="video/mp4" />
             </video>
-            {/* Base luminosa estilo Cortana / Blade Runner */}
+            {/* Disco holográfico de projeção sob as botas (estilo Blade Runner / Cortana) */}
             <div
-              className={`pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 h-1 rounded-full bg-gradient-to-r from-transparent to-transparent transition-all duration-300 ${
+              className={`pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 h-3 rounded-full blur-[2px] transition-all duration-300 ${
                 listening
-                  ? "w-44 via-rose-400 shadow-[0_0_16px_rgba(244,63,94,0.9)]"
+                  ? "w-36 bg-rose-500/50 shadow-[0_0_22px_rgba(244,63,94,0.85)]"
                   : isSpeaking
-                  ? "w-44 via-emerald-300 shadow-[0_0_16px_rgba(52,211,153,0.9)]"
-                  : "w-36 via-emerald-400/80"
+                  ? "w-36 bg-cyan-400/55 shadow-[0_0_22px_rgba(34,211,238,0.9)]"
+                  : "w-28 bg-cyan-400/35"
+              }`}
+            />
+            <div
+              className={`pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 h-[2px] rounded-full bg-gradient-to-r from-transparent to-transparent transition-all duration-300 ${
+                listening
+                  ? "w-40 via-rose-400"
+                  : isSpeaking
+                  ? "w-40 via-cyan-300"
+                  : "w-32 via-cyan-400/80"
               }`}
             />
           </div>
