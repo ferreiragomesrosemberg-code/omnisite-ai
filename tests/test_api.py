@@ -2392,3 +2392,93 @@ async def test_anti_trote_smart_shield_whatsapp_confirm_deny_and_timeout():
             headers={"Authorization": f"Bearer {owner_token}"},
             json={"web_order_security_mode": "none"},
         )
+
+
+@pytest.mark.asyncio
+async def test_ayla_desktop_https_bridge_security_and_live_commands(monkeypatch):
+    import hashlib
+    from app.routers import auth as auth_router
+
+    monkeypatch.setenv("AYLA_DESKTOP_BRIDGE_KEY", "test-bridge-secret")
+    bridge_key = hashlib.sha256(b"cibercosmos-ayla-desktop-bridge-v1:test-bridge-secret").hexdigest()
+    auth_router._DESKTOP_BRIDGE_STATE["last_seen_at"] = 0.0
+    auth_router._DESKTOP_BRIDGE_COMMANDS.clear()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        owner_login = await client.post(
+            "/api/auth/login",
+            data={"username": "donoa@test.com", "password": "dono123"},
+        )
+        owner_token = owner_login.json()["access_token"]
+
+        admin_login = await client.post(
+            "/api/auth/login",
+            data={"username": "admin@test.com", "password": "admin123"},
+        )
+        admin_token = admin_login.json()["access_token"]
+
+        # 1. Segurança: chave errada e lojista comum são bloqueados
+        bad_key = await client.get(
+            "/api/auth/desktop-bridge/status",
+            headers={"X-Ayla-Bridge-Key": "chave-falsa"},
+        )
+        assert bad_key.status_code == 403
+
+        owner_poll = await client.get(
+            "/api/auth/desktop-bridge/poll",
+            headers={"Authorization": f"Bearer {owner_token}"},
+        )
+        assert owner_poll.status_code == 403
+
+        # 2. Antes do Super Admin abrir, status reporta desconectado
+        st0 = await client.get(
+            "/api/auth/desktop-bridge/status",
+            headers={"X-Ayla-Bridge-Key": bridge_key},
+        )
+        assert st0.status_code == 200
+        assert st0.json()["connected"] is False
+
+        # 3. Super Admin faz heartbeat
+        p1 = await client.get(
+            "/api/auth/desktop-bridge/poll?tab=companies&theme=light",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert p1.status_code == 200
+        assert p1.json()["commands"] == []
+
+        st1 = await client.get(
+            "/api/auth/desktop-bridge/status",
+            headers={"X-Ayla-Bridge-Key": bridge_key},
+        )
+        assert st1.status_code == 200
+        assert st1.json()["connected"] is True
+        assert st1.json()["theme"] == "light"
+        assert st1.json()["active_tab"] == "companies"
+
+        # 4. Ayla Desktop envia comando de Modo Escuro + aba Leads ao vivo
+        cmd_res = await client.post(
+            "/api/auth/desktop-bridge/command",
+            headers={"X-Ayla-Bridge-Key": bridge_key},
+            json={"admin_theme": "dark", "open_tab": "leads"},
+        )
+        assert cmd_res.status_code == 200
+        assert cmd_res.json()["connected"] is True
+
+        # 5. Super Admin recebe o comando no próximo poll e limpa a fila
+        p2 = await client.get(
+            "/api/auth/desktop-bridge/poll?tab=companies&theme=light",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert p2.status_code == 200
+        cmds = p2.json()["commands"]
+        assert len(cmds) == 1
+        assert cmds[0]["admin_theme"] == "dark"
+        assert cmds[0]["open_tab"] == "leads"
+
+        p3 = await client.get(
+            "/api/auth/desktop-bridge/poll?tab=leads&theme=dark",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert p3.status_code == 200
+        assert p3.json()["commands"] == []

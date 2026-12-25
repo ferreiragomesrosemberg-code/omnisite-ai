@@ -171,37 +171,29 @@ export default function Admin() {
     }
   }, [auth.token]);
 
-  // Ponte opcional e silenciosa com a Ayla Desktop rodando localmente no PC (127.0.0.1:47821)
+  // Ponte HTTPS silenciosa com a Ayla Desktop (apenas para Super Admin logado — mesma origem, zero bloqueio do Chrome!)
   useEffect(() => {
-    if (!auth.token) return;
-    if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "")) return;
+    if (!auth.token || auth.role !== "admin") return;
 
     let cancelled = false;
     let timerId = null;
 
     const pollDesktopBridge = async () => {
       if (cancelled) return;
-      let connected = false;
       try {
         const st = bridgeStateRef.current;
         const qs = new URLSearchParams({
-          role: st.role || "",
           tab: st.tab || "",
           theme: st.theme || "light",
           editing: st.editing || "",
           company: st.company || "",
         });
-        const controller = new AbortController();
-        const abortTimer = setTimeout(() => controller.abort(), 900);
-        const res = await fetch(`http://127.0.0.1:47821/bridge/poll?${qs.toString()}`, {
+        const res = await fetch(`${API_BASE_URL}/auth/desktop-bridge/poll?${qs.toString()}`, {
           method: "GET",
-          mode: "cors",
+          headers: getAuthHeaders(),
           cache: "no-store",
-          signal: controller.signal,
         });
-        clearTimeout(abortTimer);
         if (res.ok) {
-          connected = true;
           const data = await res.json();
           if (Array.isArray(data?.commands) && data.commands.length > 0) {
             for (const cmd of data.commands) {
@@ -210,19 +202,28 @@ export default function Admin() {
           }
         }
       } catch {
-        // Silencioso quando a Ayla Desktop não estiver aberta neste computador
+        // Silencioso em oscilações momentâneas de rede
       }
       if (!cancelled) {
-        timerId = setTimeout(pollDesktopBridge, connected ? 1200 : 10000);
+        const delay = document.visibilityState === "visible" ? 1800 : 7000;
+        timerId = setTimeout(pollDesktopBridge, delay);
       }
     };
 
     pollDesktopBridge();
+    const onVisChange = () => {
+      if (!cancelled && document.visibilityState === "visible") {
+        if (timerId) clearTimeout(timerId);
+        pollDesktopBridge();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisChange);
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", onVisChange);
       if (timerId) clearTimeout(timerId);
     };
-  }, [auth.token]);
+  }, [auth.token, auth.role]);
 
   // Abre o Tour Guiado com a Ayla automaticamente no 1º acesso de cada dono de empresa
   useEffect(() => {
