@@ -12,7 +12,7 @@ from sqlalchemy import select
 from pydantic import BaseModel
 
 from app.database import get_db
-from app.models import User, Company
+from app.models import User, Company, Lead
 from app.security import verify_password, create_access_token, decode_access_token
 
 load_dotenv()
@@ -247,3 +247,62 @@ async def desktop_bridge_command(
     _DESKTOP_BRIDGE_COMMANDS.append(cmd)
     snap = _desktop_bridge_snapshot()
     return {"ok": True, "queued": True, "command_id": cmd["id"], "connected": snap["connected"], "state": snap}
+
+
+@router.get("/desktop-bridge/radar")
+async def desktop_bridge_radar(
+    x_ayla_bridge_key: Optional[str] = Header(default=None, alias="X-Ayla-Bridge-Key"),
+    db: AsyncSession = Depends(get_db),
+):
+    """Radar Proativo da Ayla Desktop (Modo Sentinela): retorna resumo da plataforma sem expor dados financeiros privados dos lojistas."""
+    _verify_desktop_bridge_key(x_ayla_bridge_key)
+
+    leads_res = await db.execute(select(Lead).order_by(Lead.id.desc()))
+    leads = leads_res.scalars().all()
+    new_leads = [l for l in leads if (l.status or "novo") == "novo"]
+    latest = leads[0] if leads else None
+
+    comp_res = await db.execute(select(Company).order_by(Company.id.asc()))
+    companies = comp_res.scalars().all()
+
+    open_count = 0
+    suspended_count = 0
+    expiring_soon = []
+    for c in companies:
+        if c.effective_is_open and not c.is_subscription_blocked:
+            open_count += 1
+        if (c.subscription_status or "").lower() == "suspended" or c.is_subscription_blocked:
+            suspended_count += 1
+        days_left = c.subscription_days_left
+        if days_left is not None and days_left <= 3:
+            expiring_soon.append({
+                "name": c.name,
+                "slug": c.slug,
+                "days_left": days_left,
+                "status": c.subscription_status or "active",
+            })
+
+    return {
+        "ok": True,
+        "leads_total": len(leads),
+        "leads_new_count": len(new_leads),
+        "latest_lead": (
+            {
+                "id": latest.id,
+                "name": latest.name,
+                "business_name": latest.business_name,
+                "whatsapp": latest.whatsapp,
+                "city": latest.city or "",
+                "segment": latest.segment or "",
+                "status": latest.status or "novo",
+                "created_at": latest.created_at.isoformat() if latest.created_at else None,
+            }
+            if latest
+            else None
+        ),
+        "companies_total": len(companies),
+        "companies_open_count": open_count,
+        "companies_suspended_count": suspended_count,
+        "expiring_soon": expiring_soon,
+    }
+

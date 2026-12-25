@@ -2482,3 +2482,33 @@ async def test_ayla_desktop_https_bridge_security_and_live_commands(monkeypatch)
         )
         assert p3.status_code == 200
         assert p3.json()["commands"] == []
+
+        # 6. Radar Proativo (Modo Sentinela): bloqueia chave errada e detecta lead novo
+        bad_radar = await client.get(
+            "/api/auth/desktop-bridge/radar",
+            headers={"X-Ayla-Bridge-Key": "errada"},
+        )
+        assert bad_radar.status_code == 403
+
+        lead_create = await client.post(
+            "/api/leads",
+            json={
+                "name": "Carlos Sentinela",
+                "business_name": "Pizzaria Radar",
+                "whatsapp": "65999887766",
+                "city": "Pontes e Lacerda",
+                "segment": "Delivery / Alimentação",
+            },
+        )
+        assert lead_create.status_code == 201
+
+        radar_ok = await client.get(
+            "/api/auth/desktop-bridge/radar",
+            headers={"X-Ayla-Bridge-Key": bridge_key},
+        )
+        assert radar_ok.status_code == 200
+        rdata = radar_ok.json()
+        assert rdata["ok"] is True
+        assert rdata["leads_total"] >= 1
+        assert rdata["latest_lead"]["business_name"] == "Pizzaria Radar"
+        assert rdata["companies_total"] >= 1
