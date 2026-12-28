@@ -6,7 +6,7 @@ import jwt
 # Chave secreta para assinar os tokens JWT (em produção fica no .env)
 SECRET_KEY = os.getenv("SECRET_KEY", "omnisite_chave_secreta_super_segura_123456")
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 # Token válido por 24 horas
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # Token válido por 7 dias
 
 # Gerenciador de senhas com algoritmo Bcrypt
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")

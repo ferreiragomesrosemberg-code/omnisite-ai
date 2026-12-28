@@ -19,21 +19,36 @@ const STATUS_LABEL = {
 export default function LeadsTab() {
   const [leads, setLeads] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
-  async function loadLeads() {
-    setLoading(true);
+  async function loadLeads(silent = false) {
+    if (!silent) setLoading(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/leads`, { headers: getAuthHeaders() });
-      if (res.ok) {
-        setLeads(await res.json());
+      const res = await fetch(`${API_BASE_URL}/leads`, {
+        headers: getAuthHeaders(),
+        cache: "no-store",
+      });
+      if (res.status === 401) {
+        setErrorMsg("Sua sessão expirou! Clique em 'Sair' no menu à esquerda e faça login novamente para ver os interessados.");
+        return;
       }
+      if (res.ok) {
+        setErrorMsg("");
+        setLeads(await res.json());
+      } else {
+        setErrorMsg("Não foi possível carregar os interessados agora. Tente clicar em Atualizar.");
+      }
+    } catch {
+      if (!silent) setErrorMsg("Sem conexão com o servidor agora. Tente novamente em instantes.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadLeads();
+    loadLeads(false);
+    const id = setInterval(() => loadLeads(true), 15000);
+    return () => clearInterval(id);
   }, []);
 
   async function updateStatus(id, status) {
@@ -74,13 +89,19 @@ export default function LeadsTab() {
         </div>
 
         <button
-          onClick={loadLeads}
+          onClick={() => loadLeads(false)}
           disabled={loading}
           className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /> Atualizar
         </button>
       </div>
+
+      {errorMsg && (
+        <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-4 text-sm font-semibold">
+          ⚠️ {errorMsg}
+        </div>
+      )}
 
       {leads.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-400 text-sm">
@@ -129,7 +150,7 @@ export default function LeadsTab() {
                     )}
                   </div>
                   {l.notes && (
-                    <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100 mt-1">
+                    <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100 mt-1 whitespace-pre-line">
                       💬 {l.notes}
                     </p>
                   )}

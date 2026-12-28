@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import TrialOnboardingWizard from "../components/TrialOnboardingWizard";
 import {
   ArrowRight,
   Bot,
@@ -149,9 +150,12 @@ export default function Landing() {
     whatsapp: "",
     city: "",
     segment: "Bares, Espetarias & Restaurantes",
-    notes: "",
+    email: "",
   });
   const [submitting, setSubmitting] = useState(false);
+  const [preparingTrial, setPreparingTrial] = useState(false);
+  const [trialSession, setTrialSession] = useState(null);
+  const [trialOwnerName, setTrialOwnerName] = useState("");
   const [leadFeedback, setLeadFeedback] = useState({ type: "", text: "" });
 
   useEffect(() => {
@@ -180,9 +184,22 @@ export default function Landing() {
   async function handleLeadSubmit(e) {
     e.preventDefault();
     setLeadFeedback({ type: "", text: "" });
+    if (
+      (leadForm.name || "").trim().length < 2 ||
+      (leadForm.business_name || "").trim().length < 2 ||
+      (leadForm.whatsapp || "").trim().length < 8
+    ) {
+      setLeadFeedback({
+        type: "error",
+        text: "Preencha seu nome, nome da empresa e WhatsApp com DDD.",
+      });
+      return;
+    }
+
     setSubmitting(true);
+    setPreparingTrial(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/leads`, {
+      const res = await fetch(`${API_BASE_URL}/leads/start-trial`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(leadForm),
@@ -194,9 +211,11 @@ export default function Landing() {
           text: data.detail || "Verifique os campos e tente novamente.",
         });
       } else {
+        setTrialOwnerName(leadForm.name.trim());
+        setTrialSession(data);
         setLeadFeedback({
           type: "ok",
-          text: "✅ Solicitação recebida! Nossa equipe da CiberCosmos IA entrará em contato no seu WhatsApp para ativar seus 15 dias grátis com tudo pronto.",
+          text: `✅ Seu site de 15 dias grátis da ${data.company_name} foi preparado pela Ayla!`,
         });
         setLeadForm({
           name: "",
@@ -204,7 +223,7 @@ export default function Landing() {
           whatsapp: "",
           city: "",
           segment: "Bares, Espetarias & Restaurantes",
-          notes: "",
+          email: "",
         });
       }
     } catch {
@@ -214,6 +233,7 @@ export default function Landing() {
       });
     } finally {
       setSubmitting(false);
+      setPreparingTrial(false);
     }
   }
 
@@ -808,13 +828,13 @@ export default function Landing() {
           <div id="teste-gratis" className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-3xl p-7 sm:p-8 shadow-2xl">
             <div className="mb-6">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-400">
-                <MessageCircle className="w-4 h-4" /> Comece Agora Sem Risco
+                <MessageCircle className="w-4 h-4" /> Prévia Instantânea com a Ayla IA
               </span>
               <h2 className="text-2xl sm:text-3xl font-black text-white mt-1">
                 Solicite seus 15 dias grátis
               </h2>
               <p className="text-sm text-slate-400 mt-1">
-                Preencha abaixo e nós preparamos sua loja pronta para você testar no seu próprio WhatsApp.
+                Preencha abaixo e a <b>Ayla</b> já prepara seu site na hora com um formulário guiado super fácil!
               </p>
             </div>
 
@@ -826,7 +846,7 @@ export default function Landing() {
                     required
                     value={leadForm.name}
                     onChange={(e) => setLeadForm({ ...leadForm, name: e.target.value })}
-                    placeholder="Ex: João Silva"
+                    placeholder="Ex: Laura Silva"
                     className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
                   />
                 </div>
@@ -836,7 +856,7 @@ export default function Landing() {
                     required
                     value={leadForm.business_name}
                     onChange={(e) => setLeadForm({ ...leadForm, business_name: e.target.value })}
-                    placeholder="Ex: Espetaria do João"
+                    placeholder="Ex: Salão Sempre Bela"
                     className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
                   />
                 </div>
@@ -858,41 +878,40 @@ export default function Landing() {
                   <input
                     value={leadForm.city}
                     onChange={(e) => setLeadForm({ ...leadForm, city: e.target.value })}
-                    placeholder="Ex: Cuiabá - MT"
+                    placeholder="Ex: Pontes e Lacerda - MT"
                     className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">Ramo do Negócio</label>
-                <select
-                  value={leadForm.segment}
-                  onChange={(e) => setLeadForm({ ...leadForm, segment: e.target.value })}
-                  className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
-                >
-                  <option value="Bares, Espetarias & Restaurantes">Bares, Espetarias & Restaurantes</option>
-                  <option value="Pizzaria / Hamburgueria / Delivery">Pizzaria / Hamburgueria / Delivery</option>
-                  <option value="Clínica / Consultório / Estética">Clínica / Consultório / Estética</option>
-                  <option value="Oficina Mecânica / Auto Center">Oficina Mecânica / Auto Center</option>
-                  <option value="Barbearia / Salão de Beleza">Barbearia / Salão de Beleza</option>
-                  <option value="Pet Shop / Loja / Comércio Local">Pet Shop / Loja / Comércio Local</option>
-                  <option value="Distribuidora / Bebidas / Conveniência">Distribuidora / Bebidas / Conveniência</option>
-                  <option value="Prestação de Serviços / Outro">Prestação de Serviços / Outro</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                  Observação (opcional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={leadForm.notes}
-                  onChange={(e) => setLeadForm({ ...leadForm, notes: e.target.value })}
-                  placeholder="Ex: Atendo das 18h às 23h e quero testar no WhatsApp da loja..."
-                  className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5">Ramo do Negócio</label>
+                  <select
+                    value={leadForm.segment}
+                    onChange={(e) => setLeadForm({ ...leadForm, segment: e.target.value })}
+                    className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
+                  >
+                    <option value="Bares, Espetarias & Restaurantes">Bares, Espetarias & Restaurantes</option>
+                    <option value="Pizzaria / Hamburgueria / Delivery">Pizzaria / Hamburgueria / Delivery</option>
+                    <option value="Clínica / Consultório / Estética">Clínica / Consultório / Estética</option>
+                    <option value="Oficina Mecânica / Auto Center">Oficina Mecânica / Auto Center</option>
+                    <option value="Barbearia / Salão de Beleza">Barbearia / Salão de Beleza</option>
+                    <option value="Pet Shop / Loja / Comércio Local">Pet Shop / Loja / Comércio Local</option>
+                    <option value="Distribuidora / Bebidas / Conveniência">Distribuidora / Bebidas / Conveniência</option>
+                    <option value="Prestação de Serviços / Outro">Prestação de Serviços / Outro</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5">E-mail pro seu painel (opcional)</label>
+                  <input
+                    type="email"
+                    value={leadForm.email}
+                    onChange={(e) => setLeadForm({ ...leadForm, email: e.target.value })}
+                    placeholder="Ex: contato@suaempresa.com"
+                    className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
+                  />
+                </div>
               </div>
 
               {leadFeedback.text && (
@@ -912,11 +931,11 @@ export default function Landing() {
                 disabled={submitting}
                 className="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-black text-base shadow-xl shadow-emerald-500/20 transition cursor-pointer"
               >
-                {submitting ? "Enviando..." : "🚀 Quero Meus 15 Dias Grátis"}
+                {submitting ? "✨ Preparando seu site com a Ayla..." : "🚀 Quero Meus 15 Dias Grátis"}
               </button>
 
               <p className="text-[11px] text-center text-slate-500">
-                Sem cartão de crédito • Sem compromisso • Cancelamento livre a qualquer momento.
+                Sem cartão de crédito • Prévia pronta em segundos • Cancelamento livre a qualquer momento.
               </p>
             </form>
           </div>
@@ -1044,6 +1063,31 @@ export default function Landing() {
           document.getElementById("teste-gratis")?.scrollIntoView({ behavior: "smooth" });
         }}
       />
+
+      {preparingTrial && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-emerald-500/40 rounded-3xl p-6 max-w-sm w-full text-center space-y-3 shadow-2xl">
+            <img
+              src="/media/ayla-avatar.jpg"
+              alt="Ayla preparando site"
+              className="w-16 h-16 rounded-2xl object-cover border-2 border-emerald-400 mx-auto animate-pulse"
+            />
+            <h3 className="text-lg font-black text-white">Aguarde um instante... ✨</h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              A <b>Ayla</b> está preparando o site e o painel de 15 dias grátis da{" "}
+              <span className="text-emerald-300 font-bold">{leadForm.business_name || "sua empresa"}</span>!
+            </p>
+          </div>
+        </div>
+      )}
+
+      {trialSession && (
+        <TrialOnboardingWizard
+          trialData={trialSession}
+          ownerName={trialOwnerName}
+          onClose={() => setTrialSession(null)}
+        />
+      )}
 
       <SalesChatWidget />
     </div>

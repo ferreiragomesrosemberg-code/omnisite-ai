@@ -193,6 +193,10 @@ export default function Admin() {
           headers: getAuthHeaders(),
           cache: "no-store",
         });
+        if (res.status === 401) {
+          logout();
+          return;
+        }
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data?.commands) && data.commands.length > 0) {
@@ -290,11 +294,32 @@ export default function Admin() {
 
   useEffect(() => {
     if (!auth.token) return;
-    if (auth.role === "admin") {
-      loadCompanies();
-    } else if (auth.companySlug) {
-      loadCompanyIntoForm(auth.companySlug);
-    }
+    let active = true;
+    // Valida se o crachá JWT ainda está ativo (evita mostrar painel "logado" vazio após expirar!)
+    fetch(`${API_BASE_URL}/auth/me`, { headers: getAuthHeaders() })
+      .then((res) => {
+        if (!active) return;
+        if (res.status === 401) {
+          logout();
+          return;
+        }
+        if (auth.role === "admin") {
+          loadCompanies();
+        } else if (auth.companySlug) {
+          loadCompanyIntoForm(auth.companySlug);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        if (auth.role === "admin") {
+          loadCompanies();
+        } else if (auth.companySlug) {
+          loadCompanyIntoForm(auth.companySlug);
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [auth.token]);
 
   function logout() {

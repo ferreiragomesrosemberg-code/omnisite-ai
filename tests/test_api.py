@@ -2512,3 +2512,97 @@ async def test_ayla_desktop_https_bridge_security_and_live_commands(monkeypatch)
         assert rdata["leads_total"] >= 1
         assert rdata["latest_lead"]["business_name"] == "Pizzaria Radar"
         assert rdata["companies_total"] >= 1
+        assert len(rdata["recent_leads"]) >= 1
+
+        # 7. Briefing 2 Etapas + Provisionamento Automático de 15 Dias Grátis pela Ayla Desktop
+        brief_lead = await client.post(
+            "/api/leads",
+            json={
+                "name": "Laura Teste",
+                "business_name": "Salão Sempre Bela Teste",
+                "whatsapp": "65984466197",
+                "city": "Pontes e Lacerda",
+                "segment": "Barbearia / Salão de Beleza",
+                "notes": (
+                    "Cor: rose | Tema: dark | Layout: editorial\n"
+                    "Fotos: Usar fotos profissionais provisórias (trocar depois)\n"
+                    "Email: laura.teste@bela.com\n"
+                    "Horário: Ter a Sáb 08h às 19h\n"
+                    "Serviços: Corte R$ 45, Escova R$ 60"
+                ),
+            },
+        )
+        assert brief_lead.status_code == 201
+        lead_id = brief_lead.json()["id"]
+
+        prov = await client.post(
+            "/api/auth/desktop-bridge/provision-trial",
+            headers={"X-Ayla-Bridge-Key": bridge_key},
+            json={"lead_id": lead_id},
+        )
+        assert prov.status_code == 200
+        pdata = prov.json()
+        assert pdata["ok"] is True
+        assert pdata["primary_color"] == "rose"
+        assert pdata["theme_mode"] == "dark"
+        assert pdata["layout_style"] == "editorial"
+        assert pdata["owner_email"] == "laura.teste@bela.com"
+        assert pdata["trial_days"] == 15
+        assert "5565984466197" in pdata["whatsapp_url"]
+
+        # Dona recém-criada consegue fazer login real no painel dela!
+        owner_login = await client.post(
+            "/api/auth/login",
+            data={"username": pdata["owner_email"], "password": pdata["owner_password"]},
+        )
+        assert owner_login.status_code == 200
+        assert owner_login.json()["role"] == "owner"
+        assert owner_login.json()["company_slug"] == pdata["company_slug"]
+
+        # Atualiza status do lead pela ponte
+        upd = await client.post(
+            "/api/auth/desktop-bridge/update-lead",
+            headers={"X-Ayla-Bridge-Key": bridge_key},
+            json={"lead_id": lead_id, "status": "cliente"},
+        )
+        assert upd.status_code == 200
+        assert upd.json()["status"] == "cliente"
+
+        # 8. Prévia Instantânea de 15 Dias Grátis (/api/leads/start-trial) com isolamento total de Owner
+        inst = await client.post(
+            "/api/leads/start-trial",
+            json={
+                "name": "Marina Instantânea",
+                "business_name": "Studio Marina Bela",
+                "whatsapp": "65988776655",
+                "city": "Pontes e Lacerda",
+                "segment": "Barbearia / Salão de Beleza",
+            },
+        )
+        assert inst.status_code == 201
+        idata = inst.json()
+        assert idata["ok"] is True
+        assert idata["role"] == "owner"
+        assert idata["trial_days"] == 15
+        owner_hdr = {"Authorization": f"Bearer {idata['access_token']}"}
+
+        # Owner consegue personalizar a própria loja no assistente da Ayla
+        upd_co = await client.put(
+            f"/api/companies/{idata['company_slug']}",
+            headers=owner_hdr,
+            json={
+                "primary_color": "purple",
+                "theme_mode": "dark",
+                "services": [
+                    {"title": "Progressiva", "category": "Cabelo", "description": "Alisamento", "price": "R$ 150,00"}
+                ],
+            },
+        )
+        assert upd_co.status_code == 200
+        assert upd_co.json()["primary_color"] == "purple"
+        assert upd_co.json()["theme_mode"] == "dark"
+        assert len(upd_co.json()["services"]) == 1
+
+        # Segurança: Owner NUNCA acessa rota de Super Admin (/api/leads -> 403)
+        forbidden = await client.get("/api/leads", headers=owner_hdr)
+        assert forbidden.status_code == 403

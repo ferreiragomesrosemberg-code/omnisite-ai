@@ -1,23 +1,32 @@
 from datetime import datetime, timedelta, timezone
+import secrets
 from typing import List
+from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import Lead, User
-from app.routers.auth import get_current_user
+from app.models import Company, Lead, Service, User
+from app.routers.auth import (
+    _infer_business_type,
+    _slugify_company,
+    _starter_services_for_segment,
+    get_current_user,
+)
 from app.schemas import LeadCreate, LeadOut, LeadStatusUpdate
+from app.security import create_access_token, get_password_hash
 from app.services.ai_service import ai_service
 
 router = APIRouter(tags=["Leads / Comercial"])
 
 VALID_LEAD_STATUSES = {"novo", "em_contato", "cliente", "descartado"}
 
-# Proteção simples anti-spam por IP (máx. 5 envios de lead / 15 min; máx. 25 msgs chat / 10 min)
+# Proteção simples anti-spam por IP (máx. 5 envios de lead / 15 min; máx. 25 msgs chat / 10 min; máx. 3 lojas teste / 30 min)
 _LEAD_IP_HITS: dict[str, list[datetime]] = {}
 _SALES_CHAT_IP_HITS: dict[str, list[datetime]] = {}
+_TRIAL_IP_HITS: dict[str, list[datetime]] = {}
 
 VERTICE_SALES_CONTEXT = """
 EMPRESA: CiberCosmos IA (plataforma OmniSite AI)
@@ -141,13 +150,170 @@ async def create_lead(
         whatsapp=whatsapp[:40],
         city=(payload.city or "").strip()[:100],
         segment=(payload.segment or "Delivery / Alimentação").strip()[:60],
-        notes=(payload.notes or "").strip()[:500],
+        notes=(payload.notes or "").strip()[:2000],
         status="novo",
     )
     db.add(lead)
     await db.commit()
     await db.refresh(lead)
     return lead
+
+
+class StartTrialRequest(BaseModel):
+    name: str
+    business_name: str
+    whatsapp: str
+    city: str = ""
+    segment: str = "Bares, Espetarias & Restaurantes"
+    email: str = ""
+
+
+@router.post("/leads/start-trial", status_code=status.HTTP_201_CREATED)
+async def start_instant_trial(
+    payload: StartTrialRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Cria Lead + Loja Teste de 15 Dias Grátis + Login Owner isolado na hora para o Assistente Guiado da Ayla."""
+    name = (payload.name or "").strip()
+    business_name = (payload.business_name or "").strip()
+    whatsapp = (payload.whatsapp or "").strip()
+    city = (payload.city or "").strip()[:100]
+    segment = (payload.segment or "Comércio Local").strip()[:60]
+
+    if len(name) < 2 or len(business_name) < 2 or len(whatsapp) < 8:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Preencha seu nome, nome da empresa e WhatsApp com DDD.",
+        )
+
+    client_ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "local")).split(",")[0].strip()
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(minutes=30)
+    hits = [ts for ts in _TRIAL_IP_HITS.get(client_ip, []) if ts >= cutoff]
+    if len(hits) >= 3:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Limite temporário de testes atingido neste aparelho. Aguarde alguns minutos ou fale com nossa equipe!",
+        )
+    hits.append(now)
+    _TRIAL_IP_HITS[client_ip] = hits
+
+    business_type = _infer_business_type(segment)
+    default_color = "rose" if any(k in segment.lower() for k in ("sal", "belez", "estet")) else (
+        "blue" if business_type in ("clinic", "workshop") else "emerald"
+    )
+
+    base_slug = _slugify_company(business_name)
+    slug = base_slug
+    suffix = 2
+    while True:
+        existing_co = await db.execute(select(Company).where(Company.slug == slug))
+        if not existing_co.scalar_one_or_none():
+            break
+        slug = f"{base_slug}-{suffix}"
+        suffix += 1
+
+    requested_email = (payload.email or "").strip().lower()
+    owner_email = requested_email if ("@" in requested_email and "." in requested_email) else f"contato@{slug}.cibercosmos.app"
+    existing_user = await db.execute(select(User).where(User.email == owner_email))
+    if existing_user.scalar_one_or_none():
+        owner_email = f"{slug}-{secrets.randbelow(900) + 100}@cibercosmos.app"
+
+    owner_password = f"Ciber@{secrets.randbelow(9000) + 1000}"
+
+    starter = _starter_services_for_segment(segment, business_type, "")
+    new_company = Company(
+        slug=slug,
+        name=business_name[:120],
+        tagline=f"{business_name} — {segment}"[:180],
+        business_type=business_type,
+        primary_color=default_color,
+        font_family="sans",
+        theme_mode="light",
+        layout_style="hero_cover",
+        section_title="Nossos Serviços" if business_type in ("retail", "clinic", "workshop") else "Nosso Cardápio",
+        menu_note="Prévia de 15 dias grátis criada com a Ayla — personalize fotos, banner e preços quando quiser!",
+        email=owner_email,
+        phone=whatsapp[:40],
+        address=city or "Atendimento local",
+        hours="Seg a Sáb • 08h às 19h",
+        order_channel="both",
+        is_open=True,
+        subscription_status="trial",
+        subscription_expires_at=now + timedelta(days=15),
+        ai_prompt_context=(
+            f"Você é a atendente virtual oficial da {business_name} ({segment}) em {city or 'sua cidade'}. "
+            f"Atenda com simpatia, apresente os serviços/produtos, tire dúvidas e ajude o cliente."
+        ),
+    )
+    for s in starter:
+        new_company.services.append(
+            Service(
+                title=s["title"],
+                category=s["category"],
+                description=s["description"],
+                price=s["price"],
+                options_json="[]",
+                image_url="",
+                is_available=True,
+            )
+        )
+
+    db.add(new_company)
+    await db.flush()
+
+    new_user = User(
+        email=owner_email,
+        hashed_password=get_password_hash(owner_password),
+        role="owner",
+        company_id=new_company.id,
+        is_active=True,
+    )
+    db.add(new_user)
+
+    lead = Lead(
+        name=name[:100],
+        business_name=business_name[:120],
+        whatsapp=whatsapp[:40],
+        city=city,
+        segment=segment,
+        notes=f"✨ Teste 15 dias iniciado pela Ayla! Loja criada: /loja/{slug} | Login dono: {owner_email}",
+        status="novo",
+    )
+    db.add(lead)
+    await db.commit()
+    await db.refresh(new_company)
+    await db.refresh(new_user)
+    await db.refresh(lead)
+
+    access_token = create_access_token({
+        "sub": new_user.email,
+        "user_id": new_user.id,
+        "role": "owner",
+        "company_id": new_company.id,
+        "company_slug": slug,
+    })
+
+    return {
+        "ok": True,
+        "lead_id": lead.id,
+        "company_slug": slug,
+        "company_name": new_company.name,
+        "business_type": business_type,
+        "primary_color": default_color,
+        "theme_mode": "light",
+        "layout_style": "hero_cover",
+        "hours": new_company.hours,
+        "address": new_company.address,
+        "services": starter,
+        "owner_email": owner_email,
+        "owner_password": owner_password,
+        "access_token": access_token,
+        "role": "owner",
+        "site_path": f"/loja/{quote(slug, safe='')}",
+        "trial_days": 15,
+    }
 
 
 @router.get("/leads", response_model=List[LeadOut])
