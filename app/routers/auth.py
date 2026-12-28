@@ -332,7 +332,9 @@ def _infer_business_type(segment: str) -> str:
         return "clinic"
     if any(k in s for k in ("oficina", "mecanic", "auto center", "automot")):
         return "workshop"
-    if any(k in s for k in ("barbear", "salao", "beleza", "estetic", "pet", "loja", "comercio", "servic")):
+    if any(k in s for k in ("barbear", "salao", "beleza", "estetic", "cabel", "manicur")):
+        return "salon"
+    if any(k in s for k in ("pet", "loja", "comercio", "servic")):
         return "retail"
     return "delivery"
 
@@ -464,7 +466,7 @@ async def desktop_bridge_provision_trial(
     layout_style = layout_raw if layout_raw in valid_layouts else "hero_cover"
 
     btype_raw = (payload.business_type or _infer_business_type(segment)).strip().lower()
-    business_type = btype_raw if btype_raw in ("delivery", "retail", "clinic", "workshop") else "delivery"
+    business_type = btype_raw if btype_raw in ("delivery", "retail", "clinic", "workshop", "salon") else "delivery"
 
     base_slug = _slugify_company(payload.slug or business_name)
     slug = base_slug
@@ -499,7 +501,7 @@ async def desktop_bridge_provision_trial(
         font_family="sans",
         theme_mode=theme_mode,
         layout_style=layout_style,
-        section_title="Nossos Serviços" if business_type in ("retail", "clinic", "workshop") else "Nosso Cardápio",
+        section_title="Nossos Serviços" if business_type in ("retail", "clinic", "workshop", "salon") else "Nosso Cardápio",
         menu_note="Preços e fotos iniciais do teste de 15 dias grátis — edite tudo em segundos pelo seu painel!",
         email=owner_email,
         phone=whatsapp[:40],

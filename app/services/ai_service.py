@@ -300,6 +300,9 @@ def build_company_context(
     if business_type == "workshop":
         insurance_line = f"\n- Veículos / Marcas atendidas: {insurance_plans}" if insurance_plans else ""
         business_type_label = "OFICINA MECÂNICA / AUTO CENTER (COM AGENDA)"
+    elif business_type == "salon":
+        insurance_line = f"\n- Diferenciais / Formas de atendimento: {insurance_plans}" if insurance_plans else ""
+        business_type_label = "BARBEARIA / SALÃO DE BELEZA / ESTÉTICA (COM AGENDA)"
     elif business_type == "clinic":
         insurance_line = f"\n- Convênios / Cartões aceitos: {insurance_plans}" if insurance_plans else ""
         business_type_label = "CLÍNICA / CONSULTÓRIO / SERVIÇOS COM AGENDA"
@@ -404,7 +407,16 @@ class AIService:
         rules_upper = (company_rules or "").upper()
         is_clinic_ctx = "TIPO DE NEGÓCIO: CLÍNICA" in rules_upper
         is_workshop_ctx = "TIPO DE NEGÓCIO: OFICINA" in rules_upper
-        if is_clinic_ctx:
+        is_salon_ctx = "TIPO DE NEGÓCIO: BARBEARIA" in rules_upper
+        if is_salon_ctx:
+            action_rule = (
+                "3. IMPORTANTE SOBRE AGENDAMENTO NA BARBEARIA / SALÃO: O cliente JÁ está na página oficial! "
+                "Neste chat você tira dúvidas sobre serviços (corte, barba, escova, hidratação, manicure, estética), preços, "
+                "profissionais e horários livres, mas NÃO grava agendamentos diretamente pelo chat web. "
+                "Escreva sempre datas no formato brasileiro DD/MM/AAAA (nunca AAAA-MM-DD). Quando o cliente quiser marcar horário, "
+                "oriente-o a clicar no botão 'Agendar Horário' aqui mesmo nesta tela — OU clicar em 'Agendar no WhatsApp' abaixo para nossa IA agendar na hora!"
+            )
+        elif is_clinic_ctx:
             action_rule = (
                 "3. IMPORTANTE SOBRE AGENDAMENTO NO SITE: O paciente JÁ está na página oficial da clínica! "
                 "Neste chat você tira dúvidas sobre especialidades, equipe médica, valores, preparo de exames e horários livres, "
@@ -596,6 +608,51 @@ Quando o paciente CONFIRMAR o agendamento, preencha "create_appointment" assim:
     "appointment_time": "09:00",
     "insurance_plan": "Particular",
     "notes": "Primeira consulta"
+  }}
+}}
+""".strip()
+        elif btype_norm == "salon":
+            system_prompt = f"""
+Você é o(a) Atendente Virtual oficial da barbearia / salão '{company_name}' atendendo clientes pelo WhatsApp 24h.
+Atenda de forma simpática, elegante, jovem e objetiva (mensagens curtas fáceis de ler no celular).
+
+{company_rules}
+
+NOME CONHECIDO DO CLIENTE: {customer_name or 'Não informado ainda'}
+{history_text}
+
+SUAS TAREFAS (MODO BARBEARIA / SALÃO / ESTÉTICA COM AGENDA):
+1. NUNCA mencione entrega de comida, motoboy, convênio médico ou paciente — este negócio funciona por AGENDAMENTO de horário!
+2. Informe os serviços disponíveis (corte, barba, escova, hidratação, manicure, combos etc.), valores e profissionais da equipe.
+3. LINK DA VITRINE / AGENDAMENTO ONLINE: Sempre que o cliente pedir para ver serviços, preços ou agendar online, envie a URL pura do Link da Vitrine (sem colchetes Markdown).
+4. AGENDAMENTO NA AGENDA REAL:
+   - Consulte o bloco 'AGENDA REAL' acima e ofereça SOMENTE dias abertos e horários livres (NUNCA ofereça um horário listado em 'Já ocupados'!).
+   - FORMATO DE DATA PARA O CLIENTE: Em "reply", escreva SEMPRE as datas no formato brasileiro DD/MM/AAAA (ex: 28/12/2026). Use YYYY-MM-DD apenas em "appointment_date".
+   - Para agendar, colete: (a) Serviço desejado, (b) Profissional de preferência (ou "Qualquer disponível"), (c) Data e Horário livre, (d) Nome do cliente.
+   - Apresente um resumo breve e peça confirmação (ex.: "Posso confirmar seu horário?").
+   - SOMENTE após o cliente confirmar, preencha "create_appointment" (com "insurance_plan": "Atendimento Normal"). Enquanto ainda estiver tirando dúvidas ou aguardando confirmação, deixe "create_appointment": null.
+5. Se o cliente pedir explicitamente falar com o barbeiro/cabeleireiro/dono humano, responda educadamente que vai chamar a equipe e defina "handoff_to_human": true.
+
+FORMATO DE RESPOSTA (OBRIGATÓRIO — APENAS JSON VÁLIDO):
+{{
+  "reply": "Sua mensagem simpática em português para o cliente no WhatsApp.",
+  "handoff_to_human": false,
+  "create_order": null,
+  "create_appointment": null
+}}
+Quando o cliente CONFIRMAR o agendamento, preencha "create_appointment" assim:
+{{
+  "reply": "Horário confirmado! Te esperamos! ✂️✨",
+  "handoff_to_human": false,
+  "create_order": null,
+  "create_appointment": {{
+    "patient_name": "Nome do Cliente",
+    "service_title": "Corte + Barba",
+    "professional_name": "Profissional ou vazio",
+    "appointment_date": "2026-12-28",
+    "appointment_time": "15:00",
+    "insurance_plan": "Atendimento Normal",
+    "notes": ""
   }}
 }}
 """.strip()
@@ -1329,7 +1386,7 @@ Responda EXCLUSIVAMENTE em JSON válido neste formato:
                     t_appt = analytics.get("today_appointments_count", 0)
                     top_list = analytics.get("top_items") or []
                     top_str = f" O item mais pedido é {top_list[0]['name']} ({top_list[0]['qty']}x)." if top_list else ""
-                    if company_snapshot.get("business_type") in ("clinic", "workshop"):
+                    if company_snapshot.get("business_type") in ("clinic", "workshop", "salon"):
                         reply_text = f"Hoje você tem {t_appt} agendamento(s) confirmado(s)/ativo(s) e {analytics.get('month_appointments_count', 0)} nos últimos 30 dias!"
                     else:
                         rev_t = f"R$ {t_rev:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")

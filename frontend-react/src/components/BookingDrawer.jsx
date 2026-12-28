@@ -32,6 +32,7 @@ export default function BookingDrawer({
   themeBgStyle = {},
 }) {
   const isWorkshop = businessType === "workshop";
+  const isSalon = businessType === "salon";
   const [serviceTitle, setServiceTitle] = useState(initialServiceTitle);
   const [professionalName, setProfessionalName] = useState(initialProfessional);
   const [dateStr, setDateStr] = useState(todayISO());
@@ -39,7 +40,7 @@ export default function BookingDrawer({
   const [selectedTime, setSelectedTime] = useState("");
   const [patientName, setPatientName] = useState("");
   const [patientPhone, setPatientPhone] = useState("");
-  const [insurancePlan, setInsurancePlan] = useState(isWorkshop ? "" : "Particular");
+  const [insurancePlan, setInsurancePlan] = useState(isWorkshop ? "" : isSalon ? "Atendimento Normal" : "Particular");
   const [notes, setNotes] = useState("");
   const [attachmentUrl, setAttachmentUrl] = useState("");
   const [readingPhoto, setReadingPhoto] = useState(false);
@@ -275,7 +276,7 @@ export default function BookingDrawer({
                 </p>
                 <div className="text-xs text-slate-700 bg-white rounded-xl p-3 border border-emerald-200/80 text-left space-y-1">
                   <p>
-                    <strong>{isWorkshop ? "Cliente:" : "Paciente:"}</strong> {confirmedAppt.patient_name}
+                    <strong>{isWorkshop || isSalon ? "Cliente:" : "Paciente:"}</strong> {confirmedAppt.patient_name}
                   </p>
                   <p>
                     <strong>Serviço:</strong> {confirmedAppt.service_title}
@@ -326,7 +327,8 @@ export default function BookingDrawer({
                 </div>
               )}
 
-              {/* Leitor de Foto com IA (Guia Médica na Clínica | Painel / Problema na Oficina) */}
+              {/* Leitor de Foto com IA (Guia Médica na Clínica | Painel / Problema na Oficina — oculto em Barbearia/Salão!) */}
+              {!isSalon && (
               <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -406,11 +408,12 @@ export default function BookingDrawer({
                   </div>
                 )}
               </div>
+              )}
 
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5 flex items-center gap-1">
-                  {isWorkshop ? <Wrench className="w-3.5 h-3.5" /> : <Stethoscope className="w-3.5 h-3.5" />}{" "}
-                  {isWorkshop ? "Serviço / Revisão *" : "Consulta / Exame / Serviço *"}
+                  {isWorkshop ? <Wrench className="w-3.5 h-3.5" /> : isSalon ? <CalendarDays className="w-3.5 h-3.5" /> : <Stethoscope className="w-3.5 h-3.5" />}{" "}
+                  {isWorkshop ? "Serviço / Revisão *" : isSalon ? "Serviço Desejado *" : "Consulta / Exame / Serviço *"}
                 </label>
                 {serviceSelectOptions.length > 0 ? (
                   <select
@@ -420,7 +423,7 @@ export default function BookingDrawer({
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
                   >
                     <option value="">
-                      {isWorkshop ? "Escolha o serviço ou revisão..." : "Escolha a consulta ou exame..."}
+                      {isWorkshop ? "Escolha o serviço ou revisão..." : isSalon ? "Escolha o serviço (corte, barba, escova...)..." : "Escolha a consulta ou exame..."}
                     </option>
                     {serviceSelectOptions.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -433,7 +436,7 @@ export default function BookingDrawer({
                     required
                     value={serviceTitle}
                     onChange={(e) => setServiceTitle(e.target.value)}
-                    placeholder={isWorkshop ? "Ex: Alinhamento + Balanceamento" : "Ex: Consulta Clínico Geral"}
+                    placeholder={isWorkshop ? "Ex: Alinhamento + Balanceamento" : isSalon ? "Ex: Corte Degradê + Barba" : "Ex: Consulta Clínico Geral"}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
                   />
                 )}
@@ -473,6 +476,7 @@ export default function BookingDrawer({
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
                   />
                 </div>
+                {!isSalon && (
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">
                     {isWorkshop ? "Veículo (Modelo / Ano) *" : "Particular / Convênio"}
@@ -500,6 +504,7 @@ export default function BookingDrawer({
                     </select>
                   )}
                 </div>
+                )}
               </div>
 
               {/* Grade de Horários Livres */}
@@ -545,7 +550,7 @@ export default function BookingDrawer({
                 <input
                   type="text"
                   required
-                  placeholder={isWorkshop ? "Seu nome completo *" : "Nome completo do paciente *"}
+                  placeholder={isWorkshop || isSalon ? "Seu nome completo *" : "Nome completo do paciente *"}
                   value={patientName}
                   onChange={(e) => setPatientName(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm outline-none"
@@ -563,6 +568,8 @@ export default function BookingDrawer({
                   <p className="text-[11px] text-slate-500 mt-1">
                     {isWorkshop
                       ? "📲 Usado pela oficina para confirmar o horário e avisar quando seu veículo estiver pronto!"
+                      : isSalon
+                      ? "📲 Usado pela equipe para confirmar seu horário e enviar lembrete no WhatsApp!"
                       : "📲 Usado pela recepção para confirmar seu horário e enviar lembrete no WhatsApp."}
                   </p>
                 </div>
@@ -572,6 +579,8 @@ export default function BookingDrawer({
                   placeholder={
                     isWorkshop
                       ? "Sintoma / KM / Observações (opcional — ex: barulho na roda dianteira, revisão 50.000 km...)"
+                      : isSalon
+                      ? "Observações (opcional — ex: corte degradê, preferência de profissional...)"
                       : "Observações (opcional — ex: 1ª consulta, retorno, nome da empresa p/ ASO...)"
                   }
                   value={notes}

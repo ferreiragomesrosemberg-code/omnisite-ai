@@ -483,16 +483,16 @@ export default function TrialOnboardingWizard({ trialData, ownerName, onClose })
                 </div>
               </div>
 
-              {/* Cartão com os dados de acesso gerados */}
+              {/* Cartão com os dados de acesso escolhidos pelo cliente */}
               <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-1.5 text-xs">
                 <p className="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">
-                  🔐 Guarde seu acesso ao Painel (15 dias grátis):
+                  🔐 Seu acesso ao Painel (15 dias grátis):
                 </p>
                 <p className="text-slate-200">
-                  <b>Login:</b> <span className="font-mono text-white">{trialData.owner_email}</span>
+                  <b>Login (E-mail):</b> <span className="font-mono text-white">{trialData.owner_email}</span>
                 </p>
-                <p className="text-slate-200">
-                  <b>Senha provisória:</b> <span className="font-mono text-amber-300">{trialData.owner_password}</span>
+                <p className="text-slate-300">
+                  <b>Senha:</b> a senha que você acabou de criar no cadastro ✅
                 </p>
               </div>
 

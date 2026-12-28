@@ -52,6 +52,46 @@ function buildStepsFor(role, businessType) {
     ];
   }
 
+  if (businessType === "salon") {
+    return [
+      {
+        key: "companies",
+        tab: "companies",
+        title: "Bem-vindo! Configure sua Barbearia / Salão",
+        badge: "Passo Inicial",
+        text: "Olá! Eu sou a Ayla, sua guia na CiberCosmos IA. Aqui em Minha Empresa você cadastra seus serviços (corte, barba, escova, manicure), sua equipe de profissionais, fotos, banner e troca entre 4 modelos de visual sem perder nada!",
+      },
+      {
+        key: "appointments",
+        tab: "appointments",
+        title: "Agenda de Horários & Aviso no WhatsApp",
+        badge: "Agenda",
+        text: "Aqui você acompanha todos os clientes agendados por horário e profissional, confirma em 1 clique e o sistema envia lembrete direto no WhatsApp sem choque de horário!",
+      },
+      {
+        key: "whatsapp",
+        tab: "whatsapp",
+        title: "Atendente IA 24h no WhatsApp",
+        badge: "WhatsApp IA",
+        text: "Conecte o WhatsApp do seu salão/barbearia por QR Code em 10 segundos. Enquanto você está atendendo na cadeira, a IA responde preços, horários livres e agenda clientes automaticamente!",
+      },
+      {
+        key: "customers",
+        tab: "customers",
+        title: "Clientes (CRM) & Relatórios Privados",
+        badge: "Gestão Privada",
+        text: "Sua base de clientes é 100% privada. Veja quem não volta há mais de 15 dias e mande um convite no WhatsApp em 1 clique pra encher sua agenda!",
+      },
+      {
+        key: "tv",
+        tab: null,
+        title: "Modo TV, Placa QR Code & App no Celular",
+        badge: "Diferenciais",
+        text: "Coloque sua tabela de preços e promos na TV do salão, imprima sua Placa QR Code de agendamento pro espelho/balcão e instale este painel como App no seu celular!",
+      },
+    ];
+  }
+
   if (businessType === "clinic") {
     return [
       {

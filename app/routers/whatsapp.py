@@ -371,7 +371,7 @@ async def process_incoming_whatsapp_event(
 
     # 5. Chama a IA multimodal (texto, áudio e/ou foto) com o contexto completo
     btype = (getattr(company, "business_type", "delivery") or "delivery").strip().lower()
-    is_booking_mode = btype in ("clinic", "workshop")
+    is_booking_mode = btype in ("clinic", "workshop", "salon")
     top_items = [] if is_booking_mode else await fetch_top_selling_items(db, company.id, limit=5)
     open_orders = 0 if is_booking_mode else await count_open_orders(db, company.id)
     effective_time = "" if is_booking_mode else resolve_delivery_time(company, open_orders)
@@ -484,9 +484,9 @@ async def process_incoming_whatsapp_event(
                             recent_photo_url = u_match.group(1).rstrip(").,")
                             break
 
-            default_name = "Cliente WhatsApp" if btype == "workshop" else "Paciente WhatsApp"
-            default_service = "Avaliação / Serviço" if btype == "workshop" else "Consulta"
-            default_plan = "Não informado" if btype == "workshop" else "Particular"
+            default_name = "Cliente WhatsApp" if btype in ("workshop", "salon") else "Paciente WhatsApp"
+            default_service = "Corte / Serviço" if btype == "salon" else ("Avaliação / Serviço" if btype == "workshop" else "Consulta")
+            default_plan = "Atendimento Normal" if btype == "salon" else ("Não informado" if btype == "workshop" else "Particular")
             new_appt = Appointment(
                 company_id=company.id,
                 patient_name=str(appt_data.get("patient_name") or conv.customer_name or default_name)[:120],
@@ -848,7 +848,7 @@ async def resume_ai_and_continue_order(
     history_msgs = list(hist_res.scalars().all())
 
     btype = (getattr(company, "business_type", "delivery") or "delivery").strip().lower()
-    is_booking_mode = btype in ("clinic", "workshop")
+    is_booking_mode = btype in ("clinic", "workshop", "salon")
     top_items = [] if is_booking_mode else await fetch_top_selling_items(db, company.id, limit=5)
     open_orders = 0 if is_booking_mode else await count_open_orders(db, company.id)
     effective_time = "" if is_booking_mode else resolve_delivery_time(company, open_orders)
@@ -925,9 +925,9 @@ async def resume_ai_and_continue_order(
                 "Qual outro horário livre fica melhor para você?"
             )
         else:
-            default_name = "Cliente WhatsApp" if btype == "workshop" else "Paciente WhatsApp"
-            default_service = "Avaliação / Serviço" if btype == "workshop" else "Consulta"
-            default_plan = "Não informado" if btype == "workshop" else "Particular"
+            default_name = "Cliente WhatsApp" if btype in ("workshop", "salon") else "Paciente WhatsApp"
+            default_service = "Corte / Serviço" if btype == "salon" else ("Avaliação / Serviço" if btype == "workshop" else "Consulta")
+            default_plan = "Atendimento Normal" if btype == "salon" else ("Não informado" if btype == "workshop" else "Particular")
             new_appt = Appointment(
                 company_id=company.id,
                 patient_name=str(appt_data.get("patient_name") or conv.customer_name or default_name)[:120],

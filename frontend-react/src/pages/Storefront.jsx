@@ -153,7 +153,8 @@ export default function Storefront() {
       : company.is_open !== false
     : true;
   const isWorkshop = company?.business_type === "workshop";
-  const isClinic = company?.business_type === "clinic" || isWorkshop;
+  const isSalon = company?.business_type === "salon";
+  const isClinic = company?.business_type === "clinic" || isWorkshop || isSalon;
   const activeTeamMembers = (company?.team_members || []).filter((m) => m && m.name && m.is_active !== false);
 
   function openBookingModal(serviceTitle = "", profName = "") {

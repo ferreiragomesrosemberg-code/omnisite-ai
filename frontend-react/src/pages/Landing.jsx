@@ -151,6 +151,7 @@ export default function Landing() {
     city: "",
     segment: "Bares, Espetarias & Restaurantes",
     email: "",
+    password: "",
   });
   const [submitting, setSubmitting] = useState(false);
   const [preparingTrial, setPreparingTrial] = useState(false);
@@ -195,6 +196,21 @@ export default function Landing() {
       });
       return;
     }
+    const emailClean = (leadForm.email || "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailClean)) {
+      setLeadFeedback({
+        type: "error",
+        text: "Informe um e-mail válido (ex: seunome@gmail.com) — ele será seu login e contato oficial.",
+      });
+      return;
+    }
+    if ((leadForm.password || "").trim().length < 6) {
+      setLeadFeedback({
+        type: "error",
+        text: "Crie uma senha com pelo menos 6 caracteres para acessar seu painel.",
+      });
+      return;
+    }
 
     setSubmitting(true);
     setPreparingTrial(true);
@@ -224,6 +240,7 @@ export default function Landing() {
           city: "",
           segment: "Bares, Espetarias & Restaurantes",
           email: "",
+          password: "",
         });
       }
     } catch {
@@ -884,31 +901,51 @@ export default function Landing() {
                 </div>
               </div>
 
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1.5">Ramo do Negócio</label>
+                <select
+                  value={leadForm.segment}
+                  onChange={(e) => setLeadForm({ ...leadForm, segment: e.target.value })}
+                  className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
+                >
+                  <option value="Bares, Espetarias & Restaurantes">Bares, Espetarias & Restaurantes</option>
+                  <option value="Pizzaria / Hamburgueria / Delivery">Pizzaria / Hamburgueria / Delivery</option>
+                  <option value="Clínica / Consultório / Estética">Clínica / Consultório / Estética</option>
+                  <option value="Oficina Mecânica / Auto Center">Oficina Mecânica / Auto Center</option>
+                  <option value="Barbearia / Salão de Beleza">Barbearia / Salão de Beleza</option>
+                  <option value="Pet Shop / Loja / Comércio Local">Pet Shop / Loja / Comércio Local</option>
+                  <option value="Distribuidora / Bebidas / Conveniência">Distribuidora / Bebidas / Conveniência</option>
+                  <option value="Prestação de Serviços / Outro">Prestação de Serviços / Outro</option>
+                </select>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1.5">Ramo do Negócio</label>
-                  <select
-                    value={leadForm.segment}
-                    onChange={(e) => setLeadForm({ ...leadForm, segment: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
-                  >
-                    <option value="Bares, Espetarias & Restaurantes">Bares, Espetarias & Restaurantes</option>
-                    <option value="Pizzaria / Hamburgueria / Delivery">Pizzaria / Hamburgueria / Delivery</option>
-                    <option value="Clínica / Consultório / Estética">Clínica / Consultório / Estética</option>
-                    <option value="Oficina Mecânica / Auto Center">Oficina Mecânica / Auto Center</option>
-                    <option value="Barbearia / Salão de Beleza">Barbearia / Salão de Beleza</option>
-                    <option value="Pet Shop / Loja / Comércio Local">Pet Shop / Loja / Comércio Local</option>
-                    <option value="Distribuidora / Bebidas / Conveniência">Distribuidora / Bebidas / Conveniência</option>
-                    <option value="Prestação de Serviços / Outro">Prestação de Serviços / Outro</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1.5">E-mail pro seu painel (opcional)</label>
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                    Seu E-mail válido (será seu login) *
+                  </label>
                   <input
+                    required
                     type="email"
+                    autoComplete="email"
                     value={leadForm.email}
                     onChange={(e) => setLeadForm({ ...leadForm, email: e.target.value })}
-                    placeholder="Ex: contato@suaempresa.com"
+                    placeholder="Ex: seunome@gmail.com"
+                    className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                    Crie sua Senha do Painel (mín. 6) *
+                  </label>
+                  <input
+                    required
+                    type="password"
+                    minLength={6}
+                    autoComplete="new-password"
+                    value={leadForm.password}
+                    onChange={(e) => setLeadForm({ ...leadForm, password: e.target.value })}
+                    placeholder="Mínimo 6 caracteres"
                     className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none text-sm text-white"
                   />
                 </div>

@@ -470,7 +470,7 @@ async def get_company_reports(
 
     btype = (getattr(company, "business_type", "delivery") or "delivery").strip().lower()
     appointments_report = None
-    if btype in ("clinic", "workshop"):
+    if btype in ("clinic", "workshop", "salon"):
         appts_res = await db.execute(
             select(Appointment).where(Appointment.company_id == company.id).order_by(desc(Appointment.id))
         )

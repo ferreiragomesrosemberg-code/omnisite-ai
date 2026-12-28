@@ -120,7 +120,7 @@ def _serialize_team_members(members) -> str:
 
 def _normalize_business_type(value: str) -> str:
     val = (value or "delivery").strip().lower()
-    return val if val in ("delivery", "retail", "clinic", "workshop") else "delivery"
+    return val if val in ("delivery", "retail", "clinic", "workshop", "salon") else "delivery"
 
 
 def _normalize_layout_style(value: str) -> str:
@@ -1141,7 +1141,7 @@ async def ai_build_company(
         c for c in (ai_out.get("add_coupons") or [])
         if isinstance(c, dict) and str(c.get("code") or "").strip()
     ]
-    if add_coupons and company.business_type not in ("clinic", "workshop"):
+    if add_coupons and company.business_type not in ("clinic", "workshop", "salon"):
         current_coupons = list(company.coupons or [])
         existing_codes = {str(c.get("code") or "").upper() for c in current_coupons}
         added_cp = 0

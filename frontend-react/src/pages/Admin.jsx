@@ -123,7 +123,7 @@ export default function Admin() {
     }
     if (uiActions.open_tab) {
       const target = uiActions.open_tab;
-      const isClinicOrWorkshop = form.business_type === "clinic" || form.business_type === "workshop";
+      const isClinicOrWorkshop = form.business_type === "clinic" || form.business_type === "workshop" || form.business_type === "salon";
       if (target === "orders" && (auth.role === "admin" || !isClinicOrWorkshop)) {
         setActiveTab("orders");
       } else if (target === "appointments" && (auth.role === "admin" || isClinicOrWorkshop)) {
@@ -635,7 +635,7 @@ export default function Admin() {
               {auth.role === "admin" ? "Empresas" : "Minha Empresa"}
             </button>
 
-            {(auth.role === "admin" || (form.business_type !== "clinic" && form.business_type !== "workshop")) && (
+            {(auth.role === "admin" || (form.business_type !== "clinic" && form.business_type !== "workshop" && form.business_type !== "salon")) && (
               <button
                 onClick={() => selectTab("orders")}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
@@ -646,7 +646,7 @@ export default function Admin() {
               </button>
             )}
 
-            {(auth.role === "admin" || form.business_type === "clinic" || form.business_type === "workshop") && (
+            {(auth.role === "admin" || form.business_type === "clinic" || form.business_type === "workshop" || form.business_type === "salon") && (
               <button
                 onClick={() => selectTab("appointments")}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${
@@ -654,7 +654,7 @@ export default function Admin() {
                 } ${tourRing("appointments")}`}
               >
                 <CalendarDays className="w-4 h-4" />{" "}
-                {form.business_type === "workshop" ? "Agenda / OS" : "Agenda / Consultas"}
+                {form.business_type === "workshop" ? "Agenda / OS" : form.business_type === "salon" ? "Agenda / Horários" : "Agenda / Consultas"}
               </button>
             )}
 
@@ -987,7 +987,7 @@ export default function Admin() {
         )}
 
         {/* Mantém Pedidos ao Vivo sempre montado em segundo plano para Som e Auto-Imprimir (apenas quando não é dono de clínica ou oficina) */}
-        {(auth.role === "admin" || (form.business_type !== "clinic" && form.business_type !== "workshop")) && (
+        {(auth.role === "admin" || (form.business_type !== "clinic" && form.business_type !== "workshop" && form.business_type !== "salon")) && (
           <div className={activeTab === "orders" ? "" : "hidden"}>
             <OrdersTab
               companies={companies}

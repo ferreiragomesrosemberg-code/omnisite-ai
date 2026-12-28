@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import re
 import secrets
 from typing import List
 from urllib.parse import quote
@@ -165,7 +166,11 @@ class StartTrialRequest(BaseModel):
     whatsapp: str
     city: str = ""
     segment: str = "Bares, Espetarias & Restaurantes"
-    email: str = ""
+    email: str
+    password: str
+
+
+_EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
 
 
 @router.post("/leads/start-trial", status_code=status.HTTP_201_CREATED)
@@ -174,17 +179,38 @@ async def start_instant_trial(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    """Cria Lead + Loja Teste de 15 Dias Grátis + Login Owner isolado na hora para o Assistente Guiado da Ayla."""
+    """Cria Lead + Loja Teste de 15 Dias Grátis + Login Owner escolhido pelo cliente para o Assistente Guiado da Ayla."""
     name = (payload.name or "").strip()
     business_name = (payload.business_name or "").strip()
     whatsapp = (payload.whatsapp or "").strip()
     city = (payload.city or "").strip()[:100]
     segment = (payload.segment or "Comércio Local").strip()[:60]
+    owner_email = (payload.email or "").strip().lower()
+    owner_password = (payload.password or "").strip()
 
     if len(name) < 2 or len(business_name) < 2 or len(whatsapp) < 8:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Preencha seu nome, nome da empresa e WhatsApp com DDD.",
+        )
+
+    if not _EMAIL_REGEX.match(owner_email) or ".." in owner_email or len(owner_email) > 120:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Informe um e-mail válido (ex: seunome@gmail.com) — ele será seu login e contato oficial.",
+        )
+
+    if len(owner_password) < 6 or len(owner_password) > 72:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Crie uma senha com pelo menos 6 caracteres para proteger seu painel.",
+        )
+
+    existing_user = await db.execute(select(User).where(User.email == owner_email))
+    if existing_user.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Este e-mail já possui uma conta cadastrada! Faça login em /admin ou use outro e-mail.",
         )
 
     client_ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "local")).split(",")[0].strip()
@@ -214,14 +240,6 @@ async def start_instant_trial(
         slug = f"{base_slug}-{suffix}"
         suffix += 1
 
-    requested_email = (payload.email or "").strip().lower()
-    owner_email = requested_email if ("@" in requested_email and "." in requested_email) else f"contato@{slug}.cibercosmos.app"
-    existing_user = await db.execute(select(User).where(User.email == owner_email))
-    if existing_user.scalar_one_or_none():
-        owner_email = f"{slug}-{secrets.randbelow(900) + 100}@cibercosmos.app"
-
-    owner_password = f"Ciber@{secrets.randbelow(9000) + 1000}"
-
     starter = _starter_services_for_segment(segment, business_type, "")
     new_company = Company(
         slug=slug,
@@ -232,7 +250,7 @@ async def start_instant_trial(
         font_family="sans",
         theme_mode="light",
         layout_style="hero_cover",
-        section_title="Nossos Serviços" if business_type in ("retail", "clinic", "workshop") else "Nosso Cardápio",
+        section_title="Nossos Serviços" if business_type in ("retail", "clinic", "workshop", "salon") else "Nosso Cardápio",
         menu_note="Prévia de 15 dias grátis criada com a Ayla — personalize fotos, banner e preços quando quiser!",
         email=owner_email,
         phone=whatsapp[:40],
@@ -308,7 +326,6 @@ async def start_instant_trial(
         "address": new_company.address,
         "services": starter,
         "owner_email": owner_email,
-        "owner_password": owner_password,
         "access_token": access_token,
         "role": "owner",
         "site_path": f"/loja/{quote(slug, safe='')}",

@@ -98,7 +98,8 @@ export default function CustomersTab({ defaultSlug }) {
   const btype = data?.business_type || "delivery";
   const isClinic = btype === "clinic";
   const isWorkshop = btype === "workshop";
-  const isBooking = isClinic || isWorkshop;
+  const isSalon = btype === "salon";
+  const isBooking = isClinic || isWorkshop || isSalon;
 
   const entityLabel = isClinic ? "Pacientes" : "Clientes";
   const extraColLabel = isClinic

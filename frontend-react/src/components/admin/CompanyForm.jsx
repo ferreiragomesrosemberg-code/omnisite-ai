@@ -14,7 +14,8 @@ export default function CompanyForm({
   const isSuperAdmin = role === "admin";
   const isClinic = form.business_type === "clinic";
   const isWorkshop = form.business_type === "workshop";
-  const isBookingMode = isClinic || isWorkshop;
+  const isSalon = form.business_type === "salon";
+  const isBookingMode = isClinic || isWorkshop || isSalon;
   const [importingMenu, setImportingMenu] = useState(false);
   const [importCategoryHint, setImportCategoryHint] = useState("");
   const [importFeedback, setImportFeedback] = useState({ type: "", text: "" });
@@ -637,10 +638,11 @@ export default function CompanyForm({
             <label className="block text-xs font-bold uppercase text-slate-600 mb-2">
               Tipo de Negócio (Exclusivo Super-Admin — adapta Site, Painel e IA automaticamente)
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
               {[
                 { id: "delivery", title: "🛵 Delivery / Bar / Restaurante", desc: "Cardápio, carrinho, motoboy e comanda" },
                 { id: "retail", title: "🛍️ Loja / Varejo", desc: "Vitrine de produtos, variações e Pix" },
+                { id: "salon", title: "✂️ Barbearia / Salão", desc: "Agendamento de horários, profissionais e serviços" },
                 { id: "clinic", title: "🏥 Clínica / Saúde", desc: "Agendamento de consultas, exames e convênios" },
                 { id: "workshop", title: "🔧 Oficina / Auto Center", desc: "Agenda de pátio, OS, scanner e IA técnica" },
               ].map((bt) => {
@@ -652,9 +654,9 @@ export default function CompanyForm({
                     onClick={() =>
                       setForm((prev) => {
                         const next = { ...prev, business_type: bt.id };
-                        // Se mudou para clínica ou oficina e a grade ainda estava no padrão noturno de delivery, ajusta p/ comercial
+                        // Se mudou para agenda (clínica, oficina ou barbearia/salão) e estava no padrão noturno, ajusta p/ comercial
                         if (
-                          (bt.id === "clinic" || bt.id === "workshop") &&
+                          (bt.id === "clinic" || bt.id === "workshop" || bt.id === "salon") &&
                           prev.auto_hours_schedule?.tue?.open === "18:00" &&
                           prev.auto_hours_schedule?.tue?.close === "22:40"
                         ) {

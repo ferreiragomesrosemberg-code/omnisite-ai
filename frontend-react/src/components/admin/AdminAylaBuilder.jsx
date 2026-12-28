@@ -24,6 +24,14 @@ import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 import { playHologramChime } from "../../utils/hologramFx";
 
 function getQuickPrompts(businessType) {
+  if (businessType === "salon") {
+    return [
+      "Como está minha agenda de horários hoje?",
+      "Cria um post pro Instagram e Status divulgando horários disponíveis essa semana",
+      "Adiciona Corte Degradê R$ 40, Barba R$ 30 e Combo Corte+Barba R$ 65",
+      "Muda pro Modo Escuro com cor dourada e ativa o layout Capa Impacto",
+    ];
+  }
   if (businessType === "clinic") {
     return [
       "Como está minha agenda de atendimentos hoje?",

@@ -2568,7 +2568,19 @@ async def test_ayla_desktop_https_bridge_security_and_live_commands(monkeypatch)
         assert upd.status_code == 200
         assert upd.json()["status"] == "cliente"
 
-        # 8. Prévia Instantânea de 15 Dias Grátis (/api/leads/start-trial) com isolamento total de Owner
+        # 8. Prévia Instantânea de 15 Dias Grátis (/api/leads/start-trial) com e-mail válido + senha própria + isolamento Owner
+        bad_email = await client.post(
+            "/api/leads/start-trial",
+            json={
+                "name": "Marina",
+                "business_name": "Studio Marina",
+                "whatsapp": "65988776655",
+                "email": "email-invalido",
+                "password": "minhasenha123",
+            },
+        )
+        assert bad_email.status_code == 400
+
         inst = await client.post(
             "/api/leads/start-trial",
             json={
@@ -2577,14 +2589,26 @@ async def test_ayla_desktop_https_bridge_security_and_live_commands(monkeypatch)
                 "whatsapp": "65988776655",
                 "city": "Pontes e Lacerda",
                 "segment": "Barbearia / Salão de Beleza",
+                "email": "marina.bela@gmail.com",
+                "password": "Marina2026!",
             },
         )
         assert inst.status_code == 201
         idata = inst.json()
         assert idata["ok"] is True
         assert idata["role"] == "owner"
+        assert idata["business_type"] == "salon"
+        assert idata["owner_email"] == "marina.bela@gmail.com"
         assert idata["trial_days"] == 15
         owner_hdr = {"Authorization": f"Bearer {idata['access_token']}"}
+
+        # Cliente consegue entrar no /admin usando o próprio e-mail e senha escolhidos!
+        self_login = await client.post(
+            "/api/auth/login",
+            data={"username": "marina.bela@gmail.com", "password": "Marina2026!"},
+        )
+        assert self_login.status_code == 200
+        assert self_login.json()["company_slug"] == idata["company_slug"]
 
         # Owner consegue personalizar a própria loja no assistente da Ayla
         upd_co = await client.put(

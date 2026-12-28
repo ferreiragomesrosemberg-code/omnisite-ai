@@ -56,7 +56,7 @@ function formatDateBR(iso) {
 export default function AppointmentsTab({ companies, defaultSlug, role }) {
   const [selectedSlug, setSelectedSlug] = useState(
     defaultSlug ||
-      companies.find((c) => c.business_type === "clinic" || c.business_type === "workshop")?.slug ||
+      companies.find((c) => c.business_type === "clinic" || c.business_type === "workshop" || c.business_type === "salon")?.slug ||
       companies[0]?.slug ||
       ""
   );
@@ -245,7 +245,7 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
             >
               {companies.map((c) => (
                 <option key={c.slug} value={c.slug}>
-                  {c.business_type === "clinic" ? "🏥 " : c.business_type === "workshop" ? "🔧 " : ""}
+                  {c.business_type === "clinic" ? "🏥 " : c.business_type === "workshop" ? "🔧 " : c.business_type === "salon" ? "✂️ " : ""}
                   {c.name}
                 </option>
               ))}

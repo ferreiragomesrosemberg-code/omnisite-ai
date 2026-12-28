@@ -194,7 +194,7 @@ export default function TVDisplay() {
   const tickerItems = useMemo(() => {
     if (!company) return [];
     const workshop = company.business_type === "workshop";
-    const clinic = company.business_type === "clinic" || workshop;
+    const clinic = company.business_type === "clinic" || workshop || company.business_type === "salon";
     const customRaw = (company.tv_ticker_text || "").trim();
     if (customRaw) {
       return customRaw
@@ -238,7 +238,7 @@ export default function TVDisplay() {
   }
 
   const isWorkshop = company.business_type === "workshop";
-  const isClinic = company.business_type === "clinic" || isWorkshop;
+  const isClinic = company.business_type === "clinic" || isWorkshop || company.business_type === "salon";
   const currentSlide = slides[slideIdx] || { type: "welcome" };
   const isOpenNow =
     company.effective_is_open !== undefined ? Boolean(company.effective_is_open) : company.is_open !== false;

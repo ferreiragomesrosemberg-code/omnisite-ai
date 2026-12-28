@@ -62,7 +62,8 @@ export default function ReportsTab({ companies, defaultSlug, role }) {
 
   const isClinic = report?.business_type === "clinic";
   const isWorkshop = report?.business_type === "workshop";
-  const isBookingMode = isClinic || isWorkshop;
+  const isSalon = report?.business_type === "salon";
+  const isBookingMode = isClinic || isWorkshop || isSalon;
   const apptRep = report?.appointments_report || null;
 
   const totalRevenue = report?.total_revenue || 0;
