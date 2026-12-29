@@ -2630,3 +2630,10 @@ async def test_ayla_desktop_https_bridge_security_and_live_commands(monkeypatch)
         # Segurança: Owner NUNCA acessa rota de Super Admin (/api/leads -> 403)
         forbidden = await client.get("/api/leads", headers=owner_hdr)
         assert forbidden.status_code == 403
+
+        # Super Admin consegue excluir empresa com usuário dono + serviços vinculados sem erro de FK!
+        del_co = await client.delete(
+            f"/api/companies/{idata['company_slug']}",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert del_co.status_code == 204

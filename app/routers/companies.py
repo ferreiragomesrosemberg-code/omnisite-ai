@@ -8,11 +8,11 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import desc, select
+from sqlalchemy import delete as sql_delete, desc, select, update as sql_update
 from typing import List
 
 from app.database import get_db
-from app.models import Appointment, Company, Order, Service, User
+from app.models import Appointment, Company, Order, Service, User, WhatsAppConversation, WhatsAppMessage
 from app.schemas import (
     CompanySchema,
     CompanyAdminSchema,
@@ -449,11 +449,30 @@ async def delete_company(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_admin)
 ):
-    """Remove uma empresa e seus serviços do sistema (somente Super Admin)."""
+    """Remove uma empresa e todos os dados vinculados (usuários donos, pedidos, agenda e WhatsApp) com segurança no PostgreSQL."""
     result = await db.execute(select(Company).where(Company.slug == slug))
     company = result.scalar_one_or_none()
     if not company:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada.")
+
+    # Limpa registros filhos com chave estrangeira (obrigatório no PostgreSQL!)
+    conv_ids_res = await db.execute(
+        select(WhatsAppConversation.id).where(WhatsAppConversation.company_id == company.id)
+    )
+    conv_ids = list(conv_ids_res.scalars().all())
+    if conv_ids:
+        await db.execute(sql_delete(WhatsAppMessage).where(WhatsAppMessage.conversation_id.in_(conv_ids)))
+        await db.execute(sql_delete(WhatsAppConversation).where(WhatsAppConversation.id.in_(conv_ids)))
+
+    await db.execute(sql_delete(Appointment).where(Appointment.company_id == company.id))
+    await db.execute(sql_delete(Order).where(Order.company_id == company.id))
+    # Remove usuários donos daquela empresa (nunca apaga Super Admin!)
+    await db.execute(
+        sql_delete(User).where(User.company_id == company.id, User.role != "admin")
+    )
+    await db.execute(
+        sql_update(User).where(User.company_id == company.id).values(company_id=None)
+    )
 
     await db.delete(company)
     await db.commit()

@@ -548,14 +548,21 @@ export default function Admin() {
   }
 
   async function handleDeleteCompany(slug) {
-    if (!confirm(`Excluir a empresa '${slug}'?`)) return;
-    const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(slug)}`, {
-      method: "DELETE",
-      headers: getAuthHeaders(),
-    });
-    if (res.ok) {
-      loadCompanies();
-      if (editingSlug === slug) prepareNewCompany();
+    if (!confirm(`Excluir a empresa '${slug}' e o login do dono vinculado? Esta ação não pode ser desfeita.`)) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(slug)}`, {
+        method: "DELETE",
+        headers: getAuthHeaders(),
+      });
+      if (res.ok) {
+        loadCompanies();
+        if (editingSlug === slug) prepareNewCompany();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.detail || `Não foi possível excluir a empresa (HTTP ${res.status}).`);
+      }
+    } catch {
+      alert("Erro de conexão ao tentar excluir a empresa.");
     }
   }
 
