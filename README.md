@@ -97,3 +97,11 @@ docker compose up --build
 
 Desenvolvido por **Rosemberg Ferreira Gomes**  
 GitHub: [@ferreiragomesrosemberg-code](https://github.com/ferreiragomesrosemberg-code)
+
+---
+
+## 🔒 Licença
+
+**Software Proprietário — Todos os direitos reservados.**  
+Copyright © 2026 Rosemberg Ferreira Gomes. Consulte o arquivo [LICENSE](./LICENSE).  
+O código-fonte não pode ser copiado, redistribuído ou utilizado comercialmente sem autorização expressa do autor.

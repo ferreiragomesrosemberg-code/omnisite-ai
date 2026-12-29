@@ -5,7 +5,8 @@ description = "site mult plataforma"
 authors = [
     {name = "rosembergfg",email = "ferreiragomesrosemberg@gmail.com"}
 ]
-license = "mit"
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "fastapi (>=0.165.0,<0.166.0)",
