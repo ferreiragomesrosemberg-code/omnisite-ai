@@ -1126,7 +1126,7 @@ export default function Landing() {
         />
       )}
 
-      <SalesChatWidget />
+      {!preparingTrial && !trialSession && <SalesChatWidget />}
     </div>
   );
 }

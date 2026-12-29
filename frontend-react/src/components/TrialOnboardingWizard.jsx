@@ -354,7 +354,7 @@ export default function TrialOnboardingWizard({ trialData, ownerName, onClose })
                 <Camera className="w-4 h-4 text-sky-300 shrink-0" />
                 {scanningMenu
                   ? "✨ Ayla está lendo sua foto com IA..."
-                  : "📷 Enviar Foto do Cardápio / Tabela de Preços (IA cadastra sozinha!)"}
+                  : "Enviar Foto do Cardápio / Tabela de Preços (IA cadastra sozinha!)"}
                 <input
                   type="file"
                   accept="image/*"

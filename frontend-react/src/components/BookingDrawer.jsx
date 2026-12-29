@@ -74,13 +74,14 @@ export default function BookingDrawer({
     }
     if (isWorkshop) {
       pushOpt("Avaliação / Diagnóstico Técnico (foto anexa)", "🔧 Avaliação / Diagnóstico Técnico (foto anexa)");
-    } else {
+    } else if (!isSalon) {
       pushOpt("Exames conforme pedido médico (guia anexa)", "📄 Exames conforme pedido médico (guia anexa)");
     }
     if (selectedMember && selectedMember.specialty) {
-      const consultTitle = isWorkshop
-        ? `Atendimento — ${selectedMember.specialty}`
-        : `Consulta — ${selectedMember.specialty}`;
+      const consultTitle =
+        isWorkshop || isSalon
+          ? `Atendimento — ${selectedMember.specialty}`
+          : `Consulta — ${selectedMember.specialty}`;
       pushOpt(consultTitle, consultTitle);
     }
     for (const s of services || []) {
@@ -95,7 +96,7 @@ export default function BookingDrawer({
         pushOpt(s.title, `${s.title}${s.price ? ` — ${s.price}` : ""}`);
       }
     }
-    if (!isWorkshop) {
+    if (!isWorkshop && !isSalon) {
       for (const m of activeTeam) {
         if (m.specialty) {
           const consultTitle = `Consulta — ${m.specialty}`;
@@ -116,7 +117,7 @@ export default function BookingDrawer({
         const foundProf = activeTeam.find((m) => m.name === prof);
         setServiceTitle(
           foundProf?.specialty
-            ? isWorkshop
+            ? isWorkshop || isSalon
               ? `Atendimento — ${foundProf.specialty}`
               : `Consulta — ${foundProf.specialty}`
             : ""
