@@ -283,6 +283,9 @@ export default function Landing() {
           </a>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
+            <Link to="/lojas" className="text-emerald-300 hover:text-emerald-200 font-bold transition inline-flex items-center gap-1.5">
+              <Store className="w-4 h-4" /> Lojas
+            </Link>
             <a href="#calculadora" className="hover:text-white transition">
               Economia
             </a>
@@ -379,6 +382,12 @@ export default function Landing() {
                     ✨ Teste nossos modelos reais ao vivo agora:
                   </p>
                   <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5">
+                    <Link
+                      to="/lojas"
+                      className="px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 font-extrabold text-xs sm:text-sm transition flex items-center gap-2"
+                    >
+                      <Store className="w-4 h-4 text-emerald-300" /> Explorar Lojas Cadastradas
+                    </Link>
                     <Link
                       to={demoPath}
                       target="_blank"

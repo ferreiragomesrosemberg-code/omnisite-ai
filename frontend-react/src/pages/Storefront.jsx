@@ -1,12 +1,13 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Clock, Phone, MapPin, Store, Settings, Navigation, Info, Flame, Plus, Minus, ShoppingCart, Moon, Sun, CalendarDays, Users, ShieldCheck, Search, X } from "lucide-react";
+import { Clock, Phone, MapPin, Store, Settings, Navigation, Info, Flame, Plus, Minus, ShoppingCart, Moon, Sun, CalendarDays, Users, ShieldCheck, Search, X, Heart } from "lucide-react";
 import { API_BASE_URL, fetchCompanies, fetchCompanyBySlug } from "../services/api";
 import ServiceCard from "../components/ServiceCard";
 import ChatWidget from "../components/ChatWidget";
 import BookingDrawer from "../components/BookingDrawer";
 import InstallAppButton from "../components/InstallAppButton";
 import CartDrawer, { parsePrice, formatBRL, formatDisplayPrice } from "../components/CartDrawer";
+import { getFavoriteSlugs, toggleFavoriteSlug } from "../utils/favoriteStores";
 
 const COLOR_MAP = {
   blue:    { bg: "bg-blue-600",    badge: "bg-blue-50 text-blue-700" },
@@ -73,6 +74,7 @@ export default function Storefront() {
   const [bookingOpen, setBookingOpen] = useState(false);
   const [bookingService, setBookingService] = useState("");
   const [bookingProfessional, setBookingProfessional] = useState("");
+  const [isFavorite, setIsFavorite] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -100,24 +102,9 @@ export default function Storefront() {
         setSearchQuery("");
         setDarkOverride(null);
         document.title = `${data.name} - Site Oficial`;
-        const manifestEl = document.getElementById("pwa-manifest-link");
-        if (manifestEl && data.slug) {
-          manifestEl.setAttribute(
-            "href",
-            `${API_BASE_URL}/companies/${encodeURIComponent(data.slug)}/manifest.webmanifest`
-          );
-        }
-        const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
-        if (appleTitle && data.name) {
-          appleTitle.setAttribute("content", data.name);
-        }
+        setIsFavorite(getFavoriteSlugs().includes(data.slug));
       })
       .catch((err) => setError(err.message));
-
-    return () => {
-      const manifestEl = document.getElementById("pwa-manifest-link");
-      if (manifestEl) manifestEl.setAttribute("href", "/manifest.webmanifest");
-    };
   }, [activeSlug]);
 
   function handleUpdateQty(service, newQty) {
@@ -299,8 +286,34 @@ export default function Storefront() {
                 <span className="hidden sm:inline">Instagram</span>
               </a>
             )}
+            <Link
+              to="/lojas"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition whitespace-nowrap"
+              title="Ver todas as lojas no App CiberCosmos"
+            >
+              <Store className="w-3.5 h-3.5 text-emerald-600" />
+              <span className="hidden sm:inline">Lojas</span>
+            </Link>
+            {company?.slug && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = toggleFavoriteSlug(company.slug);
+                  setIsFavorite(next.includes(company.slug));
+                }}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                  isFavorite
+                    ? "bg-rose-50 text-rose-600 border-rose-200"
+                    : "bg-slate-100 text-slate-600 border-slate-200 hover:text-rose-500"
+                }`}
+                title={isFavorite ? "Loja salva nos seus favoritos do CiberCosmos" : "Favoritar esta loja no App CiberCosmos"}
+              >
+                <Heart className={`w-3.5 h-3.5 ${isFavorite ? "fill-current" : ""}`} />
+                <span className="hidden md:inline">{isFavorite ? "Favorita" : "Favoritar"}</span>
+              </button>
+            )}
             <InstallAppButton
-              appName={company?.name || "App"}
+              appName="CiberCosmos IA"
               className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200"
             />
             <button

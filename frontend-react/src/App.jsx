@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Landing from "./pages/Landing";
+import Marketplace from "./pages/Marketplace";
 import Storefront from "./pages/Storefront";
 import TVDisplay from "./pages/TVDisplay";
 import Admin from "./pages/Admin";
@@ -10,6 +11,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/lojas" element={<Marketplace />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/loja/:slug" element={<Storefront />} />
         <Route path="/tv/:slug" element={<TVDisplay />} />

@@ -1,8 +1,9 @@
 {
-  "name": "CiberCosmos IA — Site & Atendimento IA",
+  "id": "/",
+  "name": "CiberCosmos IA — Lojas, Delivery & Agendamento com IA",
   "short_name": "CiberCosmos IA",
-  "description": "Plataforma de Site Próprio, Cardápio/Agenda Online, Modo TV e Atendente IA 24h no WhatsApp.",
-  "start_url": "/",
+  "description": "Encontre lojas, deliveries, barbearias, clínicas e oficinas com atendimento inteligente 24h.",
+  "start_url": "/lojas",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
