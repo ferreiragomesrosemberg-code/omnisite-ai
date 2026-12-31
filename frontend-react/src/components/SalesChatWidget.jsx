@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { API_BASE_URL } from "../services/api";
 import { playHologramChime } from "../utils/hologramFx";
+import { useDialog } from "./ui/DialogProvider";
 
 const QUICK_QUESTIONS = [
   "Quanto custa e tem comissão?",
@@ -33,6 +34,7 @@ const HOLOGRAM_MASK = {
 };
 
 export default function SalesChatWidget() {
+  const dialog = useDialog();
   const [isOpen, setIsOpen] = useState(false);
   const [viewMode, setViewMode] = useState("chat"); // "chat" | "stage"
   const [messages, setMessages] = useState([
@@ -150,9 +152,11 @@ export default function SalesChatWidget() {
     stopAudio();
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      alert(
-        "Seu navegador não suporta ditado por voz. Use Chrome, Edge ou Safari, ou digite sua dúvida."
-      );
+      dialog.toast({
+        title: "Microfone indisponível",
+        message: "Seu navegador não suporta ditado por voz. Use Chrome, Edge ou Safari, ou digite sua dúvida.",
+        tone: "warning",
+      });
       return;
     }
     try {

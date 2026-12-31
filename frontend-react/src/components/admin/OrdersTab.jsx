@@ -3,6 +3,7 @@ import { Bell, Printer, RefreshCw, DollarSign, ShoppingBag, Clock, Power, Messag
 import QRCode from "qrcode";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 import { parsePrice, formatBRL } from "../CartDrawer";
+import { useDialog } from "../ui/DialogProvider";
 
 const MAPS_URL_REGEX = /https?:\/\/(?:www\.)?(?:google\.com\/maps|maps\.google\.com)\S+/i;
 const BR_UF_CODES = "AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RO|RR|SC|SP|SE|TO";
@@ -123,7 +124,12 @@ async function printThermalReceipt(order, companyName, options = {}) {
 
   // Abre a janela sincronamente no clique para nunca ser bloqueada pelo bloqueador de pop-ups
   const win = window.open("", "_blank", "width=400,height=740");
-  if (!win) return alert("Permita pop-ups para imprimir a comanda.");
+  if (!win) {
+    if (typeof options.onPopupBlocked === "function") {
+      options.onPopupBlocked("Permita pop-ups no navegador para imprimir a comanda.");
+    }
+    return;
+  }
 
   const { cleanAddress, mapsUrl, hasExactGps } = extractReceiptLocation(order, options.companyAddress || "");
   let qrDataUrl = "";
@@ -288,6 +294,9 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
   const [paperWidth, setPaperWidth] = useState(() => localStorage.getItem("omnisite_print_paper") || "80mm");
   const [printFontSize, setPrintFontSize] = useState(() => localStorage.getItem("omnisite_print_size") || "large");
   const [isStoreOpen, setIsStoreOpen] = useState(true);
+  const dialog = useDialog();
+  const notifyPopupBlocked = (msg) =>
+    dialog.toast({ title: "Pop-up bloqueado", message: msg, tone: "warning" });
   const [autoHoursEnabled, setAutoHoursEnabled] = useState(false);
   const [effectiveIsOpen, setEffectiveIsOpen] = useState(true);
   const [autoHoursNote, setAutoHoursNote] = useState("");
@@ -475,7 +484,12 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
             showDesktopNotification(ord);
           }
           if (printOn) {
-            printThermalReceipt(ord, cname, { paperWidth: pw, fontSize: fs, companyAddress: caddr });
+            printThermalReceipt(ord, cname, {
+              paperWidth: pw,
+              fontSize: fs,
+              companyAddress: caddr,
+              onPopupBlocked: notifyPopupBlocked,
+            });
           }
         }
       }
@@ -525,9 +539,14 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
   }
 
   async function deleteOrder(order) {
-    const confirmed = window.confirm(
-      `Tem certeza que deseja excluir permanentemente o Pedido #${order.id} (${order.customer_name})?\n\nEle também será removido dos relatórios.`
-    );
+    const confirmed = await dialog.confirm({
+      title: `Excluir Pedido #${order.id}?`,
+      message: `Tem certeza que deseja excluir permanentemente a comanda de ${order.customer_name}?`,
+      detail: "Este pedido também será removido dos relatórios financeiros e esta ação não pode ser desfeita.",
+      confirmText: "Excluir comanda",
+      cancelText: "Manter pedido",
+      tone: "danger",
+    });
     if (!confirmed) return;
     const res = await fetch(`${API_BASE_URL}/orders/${order.id}`, {
       method: "DELETE",
@@ -535,8 +554,9 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
     });
     if (res.ok) {
       fetchOrders(false);
+      dialog.toast({ title: "Comanda excluída", message: `Pedido #${order.id} removido com sucesso.`, tone: "success" });
     } else {
-      alert("Não foi possível excluir a comanda.");
+      dialog.toast({ title: "Erro ao excluir", message: "Não foi possível excluir a comanda.", tone: "error" });
     }
   }
 
@@ -588,7 +608,11 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        alert(data.detail || "Não foi possível lançar o pedido manual.");
+        dialog.toast({
+          title: "Erro no pedido manual",
+          message: data.detail || "Não foi possível lançar o pedido manual.",
+          tone: "error",
+        });
         return;
       }
       // Atualiza refs para evitar impressão dupla caso Auto-Imprimir também esteja ligado
@@ -611,6 +635,7 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
           paperWidth,
           fontSize: printFontSize,
           companyAddress: currentCompanyAddress,
+          onPopupBlocked: notifyPopupBlocked,
         });
       }
     } finally {
@@ -961,6 +986,7 @@ export default function OrdersTab({ companies, defaultSlug, role, syncTick = 0 }
                       paperWidth,
                       fontSize: printFontSize,
                       companyAddress: currentCompanyAddress,
+                      onPopupBlocked: notifyPopupBlocked,
                     })
                   }
                   className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"

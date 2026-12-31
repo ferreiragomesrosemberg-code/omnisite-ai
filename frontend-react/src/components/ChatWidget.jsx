@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { API_BASE_URL, sendChatMessage } from "../services/api";
 import { playHologramChime } from "../utils/hologramFx";
+import { useDialog } from "./ui/DialogProvider";
 
 export default function ChatWidget({
   slug,
@@ -31,6 +32,7 @@ export default function ChatWidget({
   themeBgStyle = {},
   cartSummary = "",
 }) {
+  const dialog = useDialog();
   const vipVideoTrim = (aiAvatarVideoUrl || "").trim();
   const hasVipVideo = Boolean(vipVideoTrim);
   const isFullbodyHologram = vipVideoTrim.endsWith("-talking.webm");
@@ -317,9 +319,11 @@ export default function ChatWidget({
     const SpeechRec =
       window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      alert(
-        "Seu navegador não suporta ditado por microfone. Use Chrome, Edge ou Safari, ou digite sua pergunta."
-      );
+      dialog.toast({
+        title: "Microfone indisponível",
+        message: "Seu navegador não suporta ditado por microfone. Use Chrome, Edge ou Safari, ou digite sua pergunta.",
+        tone: "warning",
+      });
       return;
     }
     try {

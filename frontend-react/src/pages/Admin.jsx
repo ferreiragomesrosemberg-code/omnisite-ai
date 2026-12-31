@@ -16,6 +16,7 @@ import QRCodePlaqueModal from "../components/admin/QRCodePlaqueModal";
 import AdminAylaTour from "../components/admin/AdminAylaTour";
 import AdminAylaBuilder from "../components/admin/AdminAylaBuilder";
 import InstallAppButton from "../components/InstallAppButton";
+import { useDialog } from "../components/ui/DialogProvider";
 
 const DEFAULT_AUTO_SCHEDULE = {
   mon: { enabled: false, open: "18:00", close: "22:40" },
@@ -75,6 +76,7 @@ const EMPTY_COMPANY = {
 };
 
 export default function Admin() {
+  const dialog = useDialog();
   const [auth, setAuth] = useState(() => ({
     token: localStorage.getItem("omnisite_token"),
     role: localStorage.getItem("omnisite_role"),
@@ -342,7 +344,10 @@ export default function Admin() {
       logout();
       return;
     }
-    if (!res.ok) return alert("Erro ao carregar dados da empresa.");
+    if (!res.ok) {
+      dialog.toast({ title: "Erro ao carregar", message: "Não foi possível carregar os dados da empresa.", tone: "error" });
+      return;
+    }
     const c = await res.json();
     setEditingSlug(c.slug);
     setOwnerSubscription({
@@ -548,7 +553,15 @@ export default function Admin() {
   }
 
   async function handleDeleteCompany(slug) {
-    if (!confirm(`Excluir a empresa '${slug}' e o login do dono vinculado? Esta ação não pode ser desfeita.`)) return;
+    const confirmed = await dialog.confirm({
+      title: "Excluir empresa permanentemente?",
+      message: `Tem certeza que deseja excluir a empresa "${slug}" e o login do dono vinculado?`,
+      detail: "Esta ação não pode ser desfeita e remove o cardápio, configurações e acesso do lojista.",
+      confirmText: "Sim, excluir empresa",
+      cancelText: "Cancelar",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     try {
       const res = await fetch(`${API_BASE_URL}/companies/${encodeURIComponent(slug)}`, {
         method: "DELETE",
@@ -557,20 +570,39 @@ export default function Admin() {
       if (res.ok) {
         loadCompanies();
         if (editingSlug === slug) prepareNewCompany();
+        dialog.toast({
+          title: "Empresa excluída",
+          message: `A empresa "${slug}" foi removida com sucesso.`,
+          tone: "success",
+        });
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(err.detail || `Não foi possível excluir a empresa (HTTP ${res.status}).`);
+        dialog.toast({
+          title: "Não foi possível excluir",
+          message: err.detail || `Falha ao excluir a empresa (HTTP ${res.status}).`,
+          tone: "error",
+        });
       }
     } catch {
-      alert("Erro de conexão ao tentar excluir a empresa.");
+      dialog.toast({
+        title: "Erro de conexão",
+        message: "Não foi possível conectar ao servidor para excluir a empresa.",
+        tone: "error",
+      });
     }
   }
 
   async function handleSubscriptionAction(company, action) {
     if (action === "suspend") {
-      if (!confirm(`Suspender temporariamente "${company.name}"? A IA e os pedidos online serão pausados sem apagar o cardápio.`)) {
-        return;
-      }
+      const confirmed = await dialog.confirm({
+        title: "Suspender loja temporariamente?",
+        message: `Deseja pausar a loja "${company.name}" agora?`,
+        detail: "A IA e os pedidos online ficam pausados sem apagar o cardápio, produtos ou histórico.",
+        confirmText: "Suspender loja",
+        cancelText: "Manter ativa",
+        tone: "warning",
+      });
+      if (!confirmed) return;
     }
     setSubUpdatingSlug(company.slug);
     try {
@@ -581,9 +613,21 @@ export default function Admin() {
       });
       if (res.ok) {
         await loadCompanies();
+        dialog.toast({
+          title: "Assinatura atualizada",
+          message:
+            action === "suspend"
+              ? `"${company.name}" foi suspensa temporariamente.`
+              : `Assinatura de "${company.name}" atualizada com sucesso!`,
+          tone: action === "suspend" ? "warning" : "success",
+        });
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(err.detail || "Não foi possível atualizar a assinatura.");
+        dialog.toast({
+          title: "Erro na assinatura",
+          message: err.detail || "Não foi possível atualizar a assinatura.",
+          tone: "error",
+        });
       }
     } finally {
       setSubUpdatingSlug("");

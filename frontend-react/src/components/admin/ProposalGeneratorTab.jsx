@@ -14,6 +14,7 @@ import {
   QrCode,
   ExternalLink,
 } from "lucide-react";
+import { useDialog } from "../ui/DialogProvider";
 
 const SEGMENTS = {
   delivery: {
@@ -161,6 +162,7 @@ function cleanPhone(raw) {
 }
 
 export default function ProposalGeneratorTab({ companies = [] }) {
+  const dialog = useDialog();
   const [clientName, setClientName] = useState("");
   const [contactName, setContactName] = useState("");
   const [clientPhone, setClientPhone] = useState("");
@@ -262,7 +264,11 @@ export default function ProposalGeneratorTab({ companies = [] }) {
   function handlePrintPDF() {
     const win = window.open("", "_blank", "width=900,height=1150");
     if (!win) {
-      alert("Permita pop-ups no navegador para abrir a proposta em PDF/Impressão.");
+      dialog.toast({
+        title: "Pop-up bloqueado",
+        message: "Permita pop-ups no navegador para abrir a proposta em PDF/Impressão.",
+        tone: "warning",
+      });
       return;
     }
 

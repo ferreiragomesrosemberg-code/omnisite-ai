@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { MessageCircle, RefreshCw, Trash2, UserPlus, MapPin, Building2 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
+import { useDialog } from "../ui/DialogProvider";
 
 const STATUS_STYLE = {
   novo: "bg-emerald-100 text-emerald-800 border-emerald-200",
@@ -17,6 +18,7 @@ const STATUS_LABEL = {
 };
 
 export default function LeadsTab() {
+  const dialog = useDialog();
   const [leads, setLeads] = useState([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -61,12 +63,21 @@ export default function LeadsTab() {
   }
 
   async function deleteLead(lead) {
-    if (!window.confirm(`Remover o interessado "${lead.name} (${lead.business_name})"?`)) return;
+    const confirmed = await dialog.confirm({
+      title: "Remover interessado?",
+      message: `Deseja remover "${lead.name}" (${lead.business_name}) da lista de interessados?`,
+      confirmText: "Remover",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     const res = await fetch(`${API_BASE_URL}/leads/${lead.id}`, {
       method: "DELETE",
       headers: getAuthHeaders(),
     });
-    if (res.ok) loadLeads();
+    if (res.ok) {
+      loadLeads();
+      dialog.toast({ title: "Interessado removido", message: `${lead.business_name} saiu da lista.`, tone: "success" });
+    }
   }
 
   const newCount = leads.filter((l) => l.status === "novo").length;

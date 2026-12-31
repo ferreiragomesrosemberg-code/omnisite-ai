@@ -14,6 +14,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
+import { useDialog } from "../ui/DialogProvider";
 
 const STATUS_STYLE = {
   agendado: "bg-amber-100 text-amber-800",
@@ -54,6 +55,7 @@ function formatDateBR(iso) {
 }
 
 export default function AppointmentsTab({ companies, defaultSlug, role }) {
+  const dialog = useDialog();
   const [selectedSlug, setSelectedSlug] = useState(
     defaultSlug ||
       companies.find((c) => c.business_type === "clinic" || c.business_type === "workshop" || c.business_type === "salon")?.slug ||
@@ -114,12 +116,24 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
   }
 
   async function deleteAppointment(appt) {
-    if (!window.confirm(`Excluir o agendamento #${appt.id} de ${appt.patient_name}?`)) return;
+    const confirmed = await dialog.confirm({
+      title: "Excluir agendamento?",
+      message: `Deseja excluir o agendamento #${appt.id} de ${appt.patient_name}?`,
+      detail: "O horário voltará a ficar disponível na agenda.",
+      confirmText: "Excluir agendamento",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     const res = await fetch(`${API_BASE_URL}/appointments/${appt.id}`, {
       method: "DELETE",
       headers: getAuthHeaders(),
     });
-    if (res.ok) fetchData();
+    if (res.ok) {
+      fetchData();
+      dialog.toast({ title: "Agendamento excluído", message: `Horário #${appt.id} removido com sucesso.`, tone: "success" });
+    } else {
+      dialog.toast({ title: "Erro ao excluir", message: "Não foi possível remover o agendamento.", tone: "error" });
+    }
   }
 
   async function handleCreateManual(e) {
@@ -134,7 +148,11 @@ export default function AppointmentsTab({ companies, defaultSlug, role }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        alert(data.detail || "Não foi possível salvar o agendamento.");
+        dialog.toast({
+          title: "Não foi possível salvar",
+          message: data.detail || "Não foi possível salvar o agendamento.",
+          tone: "error",
+        });
         return;
       }
       setModalOpen(false);

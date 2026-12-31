@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
+import { useDialog } from "../ui/DialogProvider";
 
 function formatMoney(v) {
   return Number(v || 0).toLocaleString("pt-BR", {
@@ -46,6 +47,7 @@ function defaultCampaignFor(btype, companyName, publicUrl) {
 }
 
 export default function CustomersTab({ defaultSlug }) {
+  const dialog = useDialog();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -143,7 +145,11 @@ export default function CustomersTab({ defaultSlug }) {
 
   function handleExportCsv() {
     if (!filteredCustomers.length) {
-      alert("Nenhum cliente na lista filtrada para exportar.");
+      dialog.toast({
+        title: "Lista vazia",
+        message: "Nenhum cliente na lista filtrada para exportar.",
+        tone: "warning",
+      });
       return;
     }
     const headers = [

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
 import { playHologramChime } from "../../utils/hologramFx";
+import { useDialog } from "../ui/DialogProvider";
 
 function getQuickPrompts(businessType) {
   if (businessType === "salon") {
@@ -63,6 +64,7 @@ export default function AdminAylaBuilder({
   onCompanyUpdated,
   onUiActions,
 }) {
+  const dialog = useDialog();
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [showChatBox, setShowChatBox] = useState(false); // false = Modo Presença Pura (Só Ayla + Voz, SEM caixa de chat!)
@@ -267,9 +269,11 @@ export default function AdminAylaBuilder({
     const SpeechRec =
       window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      alert(
-        "Seu navegador não suporta microfone. Use Chrome, Edge ou Safari, ou digite o que deseja alterar."
-      );
+      dialog.toast({
+        title: "Microfone indisponível",
+        message: "Seu navegador não suporta ditado por voz. Use Chrome, Edge ou Safari, ou digite o que deseja alterar.",
+        tone: "warning",
+      });
       return;
     }
     try {

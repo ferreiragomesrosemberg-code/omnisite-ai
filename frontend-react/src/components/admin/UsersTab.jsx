@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
+import { useDialog } from "../ui/DialogProvider";
 
 export default function UsersTab({ companies }) {
+  const dialog = useDialog();
   const [users, setUsers] = useState([]);
   const [newUser, setNewUser] = useState({ email: "", password: "", role: "owner", company_id: "" });
   const [feedback, setFeedback] = useState({ type: "", text: "" });
@@ -53,16 +55,25 @@ export default function UsersTab({ companies }) {
   }
 
   async function handleDeleteUser(id) {
-    if (!confirm("Excluir este usuário?")) return;
+    const confirmed = await dialog.confirm({
+      title: "Excluir usuário?",
+      message: "Tem certeza que deseja excluir este usuário do painel?",
+      detail: "O acesso ao painel será removido imediatamente.",
+      confirmText: "Excluir usuário",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     const res = await fetch(`${API_BASE_URL}/users/${id}`, {
       method: "DELETE",
       headers: getAuthHeaders(),
     });
     if (!res.ok) {
-      const d = await res.json();
-      return alert(d.detail);
+      const d = await res.json().catch(() => ({}));
+      dialog.toast({ title: "Não foi possível excluir", message: d.detail || "Erro ao excluir usuário.", tone: "error" });
+      return;
     }
     loadUsers();
+    dialog.toast({ title: "Usuário excluído", message: "Acesso removido com sucesso.", tone: "success" });
   }
 
   return (

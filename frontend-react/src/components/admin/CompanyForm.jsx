@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Plus, Upload, Camera, Video, Image as ImageIcon, Palette, Trash2, Copy, Layers, X, Store, Truck, Tag, Flame, Sparkles, Loader2, Search, Stethoscope, Users, Wrench } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
+import { useDialog } from "../ui/DialogProvider";
 
 export default function CompanyForm({
   form,
@@ -11,6 +12,7 @@ export default function CompanyForm({
   feedback,
   onSubmit,
 }) {
+  const dialog = useDialog();
   const isSuperAdmin = role === "admin";
   const isClinic = form.business_type === "clinic";
   const isWorkshop = form.business_type === "workshop";
@@ -95,7 +97,7 @@ export default function CompanyForm({
       const url = await uploadFile(file);
       setForm((prev) => ({ ...prev, [field]: url }));
     } catch (err) {
-      alert(err.message);
+      dialog.toast({ title: "Falha no envio", message: err.message, tone: "error" });
     }
   }
 
@@ -106,7 +108,7 @@ export default function CompanyForm({
       const url = await uploadFile(file);
       updateService(index, "image_url", url);
     } catch (err) {
-      alert(err.message);
+      dialog.toast({ title: "Falha no envio", message: err.message, tone: "error" });
     }
   }
 
@@ -251,7 +253,7 @@ export default function CompanyForm({
       const url = await uploadFile(file);
       updatePromotion(index, "image_url", url);
     } catch (err) {
-      alert(err.message);
+      dialog.toast({ title: "Falha no envio", message: err.message, tone: "error" });
     }
   }
 
@@ -295,7 +297,7 @@ export default function CompanyForm({
       const url = await uploadFile(file);
       updateTeamMember(index, "photo_url", url);
     } catch (err) {
-      alert(err.message);
+      dialog.toast({ title: "Falha no envio", message: err.message, tone: "error" });
     }
   }
 

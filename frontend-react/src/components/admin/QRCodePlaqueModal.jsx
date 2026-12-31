@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { X, Printer, QrCode, ExternalLink, Copy, Check } from "lucide-react";
+import { useDialog } from "../ui/DialogProvider";
 
 const COLOR_HEX = {
   blue: "#2563eb",
@@ -41,6 +42,7 @@ function escapeHtml(str) {
 }
 
 export default function QRCodePlaqueModal({ isOpen, onClose, company }) {
+  const dialog = useDialog();
   const btype = company?.business_type || "delivery";
   const [headline, setHeadline] = useState(defaultHeadlineFor(btype));
   const [subline, setSubline] = useState(defaultSublineFor(btype));
@@ -72,7 +74,11 @@ export default function QRCodePlaqueModal({ isOpen, onClose, company }) {
     const isCompact = sizeMode === "compact";
     const win = window.open("", "_blank", "width=850,height=1050");
     if (!win) {
-      alert("Permita pop-ups no navegador para abrir a impressão da placa.");
+      dialog.toast({
+        title: "Pop-up bloqueado",
+        message: "Permita pop-ups no navegador para abrir a impressão da placa.",
+        tone: "warning",
+      });
       return;
     }
 

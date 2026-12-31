@@ -22,6 +22,7 @@ import {
   Camera,
 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "../../services/api";
+import { useDialog } from "../ui/DialogProvider";
 
 const PROVIDERS = [
   {
@@ -45,6 +46,7 @@ const PROVIDERS = [
 ];
 
 export default function WhatsAppTab({ companies, defaultSlug, role, syncTick = 0 }) {
+  const dialog = useDialog();
   const [selectedSlug, setSelectedSlug] = useState(defaultSlug || companies[0]?.slug || "");
   const [config, setConfig] = useState({
     whatsapp_enabled: false,
@@ -432,7 +434,11 @@ export default function WhatsAppTab({ companies, defaultSlug, role, syncTick = 0
       recorder.start();
       setRecording(true);
     } catch {
-      alert("Não foi possível acessar o microfone. Você também pode enviar um arquivo de áudio clicando no botão de upload.");
+      dialog.toast({
+        title: "Microfone indisponível",
+        message: "Não foi possível acessar o microfone. Você também pode enviar um arquivo de áudio clicando no botão de upload.",
+        tone: "warning",
+      });
     }
   }
 
@@ -468,7 +474,11 @@ export default function WhatsAppTab({ companies, defaultSlug, role, syncTick = 0
         await loadConversations(conv.id);
         await loadMessages(conv.id);
       } else {
-        alert(data.detail || "Não foi possível retomar e continuar o pedido.");
+        dialog.toast({
+          title: "Não foi possível retomar",
+          message: data.detail || "Não foi possível retomar e continuar o pedido.",
+          tone: "error",
+        });
       }
     } finally {
       setSending(false);
