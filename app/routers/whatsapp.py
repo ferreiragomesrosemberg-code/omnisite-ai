@@ -9,9 +9,10 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import Appointment, Company, Order, User, WhatsAppConversation, WhatsAppMessage
+from app.models import Appointment, Company, Lead, Order, User, WhatsAppConversation, WhatsAppMessage
 from app.routers.appointments import _find_booked_times, build_upcoming_schedule_context
 from app.routers.auth import get_current_user
+from app.routers.leads import VERTICE_SALES_CONTEXT
 from app.routers.upload import save_media_bytes
 from app.schemas import (
     WhatsAppConfigOut,
@@ -37,6 +38,8 @@ from app.services.whatsapp_service import normalize_phone, whatsapp_service
 router = APIRouter(tags=["WhatsApp IA"])
 
 VALID_PROVIDERS = {"simulator", "evolution", "cloud_api"}
+PLATFORM_AYLA_SLUG = "cibercosmos-ia"
+PLATFORM_BUSINESS_TYPE = "platform"
 
 # Rastreia respostas recém-enviadas pela própria IA para que o eco `fromMe=True`
 # da Evolution API não acione pausa humana acidentalmente.
@@ -371,19 +374,29 @@ async def process_incoming_whatsapp_event(
 
     # 5. Chama a IA multimodal (texto, áudio e/ou foto) com o contexto completo
     btype = (getattr(company, "business_type", "delivery") or "delivery").strip().lower()
-    is_booking_mode = btype in ("clinic", "workshop", "salon")
-    top_items = [] if is_booking_mode else await fetch_top_selling_items(db, company.id, limit=5)
-    open_orders = 0 if is_booking_mode else await count_open_orders(db, company.id)
-    effective_time = "" if is_booking_mode else resolve_delivery_time(company, open_orders)
-    last_order = None if is_booking_mode else await fetch_customer_last_order(db, company.id, clean_phone)
-    upcoming_schedule = await build_upcoming_schedule_context(db, company) if is_booking_mode else ""
-    full_context = build_company_context(
-        company,
-        top_items=top_items,
-        effective_delivery_time=effective_time,
-        customer_last_order=last_order,
-        upcoming_schedule=upcoming_schedule,
-    )
+    is_platform_ayla = btype == PLATFORM_BUSINESS_TYPE or company.slug == PLATFORM_AYLA_SLUG
+    is_booking_mode = (not is_platform_ayla) and btype in ("clinic", "workshop", "salon")
+    if is_platform_ayla:
+        extra_prompt = (company.ai_prompt_context or "").strip()
+        full_context = (
+            VERTICE_SALES_CONTEXT
+            + "\n\nLINK DO MARKETPLACE E LOJAS MODELO AO VIVO: https://omnisite-ai.onrender.com/lojas"
+            + (f"\n\nINSTRUÇÕES ADICIONAIS DO ADMINISTRADOR:\n{extra_prompt}" if extra_prompt else "")
+        )
+        last_order = None
+    else:
+        top_items = [] if is_booking_mode else await fetch_top_selling_items(db, company.id, limit=5)
+        open_orders = 0 if is_booking_mode else await count_open_orders(db, company.id)
+        effective_time = "" if is_booking_mode else resolve_delivery_time(company, open_orders)
+        last_order = None if is_booking_mode else await fetch_customer_last_order(db, company.id, clean_phone)
+        upcoming_schedule = await build_upcoming_schedule_context(db, company) if is_booking_mode else ""
+        full_context = build_company_context(
+            company,
+            top_items=top_items,
+            effective_delivery_time=effective_time,
+            customer_last_order=last_order,
+            upcoming_schedule=upcoming_schedule,
+        )
     ai_result = await ai_service.generate_whatsapp_reply(
         company_name=company.name,
         company_rules=full_context,
@@ -394,7 +407,7 @@ async def process_incoming_whatsapp_event(
         audio_mime_type=audio_mime_type,
         image_bytes=image_bytes,
         image_mime_type=image_mime_type,
-        business_type=getattr(company, "business_type", "delivery") or "delivery",
+        business_type=PLATFORM_BUSINESS_TYPE if is_platform_ayla else btype,
     )
 
     transcript = ai_result.get("transcript") or ""
@@ -404,10 +417,45 @@ async def process_incoming_whatsapp_event(
     reply_text = ai_result.get("reply") or ""
     created_order_out = None
     created_appointment_out = None
+    created_lead_out = None
 
-    # 6. Trava em código: se pagamento for Dinheiro e ainda não foi perguntado nem informado o troco,
+    # 6. No modo Ayla Comercial (CiberCosmos IA), captura Lead automaticamente para a aba Interessados!
+    lead_data = ai_result.get("create_lead") if is_platform_ayla else None
+    if is_platform_ayla and isinstance(lead_data, dict) and lead_data.get("business_name"):
+        lead_name = str(lead_data.get("name") or conv.customer_name or "Interessado WhatsApp").strip()[:100]
+        lead_biz = str(lead_data.get("business_name") or "").strip()[:120]
+        if len(lead_biz) >= 2:
+            # Evita duplicar lead do mesmo telefone nas últimas 24h
+            cutoff_lead = _utcnow() - timedelta(hours=24)
+            dup_res = await db.execute(
+                select(Lead)
+                .where(Lead.whatsapp == clean_phone, Lead.created_at >= cutoff_lead)
+                .order_by(desc(Lead.id))
+            )
+            existing_lead = dup_res.scalars().first()
+            if not existing_lead:
+                new_lead = Lead(
+                    name=lead_name,
+                    business_name=lead_biz,
+                    whatsapp=clean_phone[:40],
+                    city=str(lead_data.get("city") or "").strip()[:100],
+                    segment=str(lead_data.get("segment") or "Comércio Local").strip()[:60],
+                    notes=str(lead_data.get("notes") or "Capturado pela Ayla no WhatsApp oficial CiberCosmos IA").strip()[:2000],
+                    status="novo",
+                )
+                db.add(new_lead)
+                await db.flush()
+                created_lead_out = {
+                    "id": new_lead.id,
+                    "name": new_lead.name,
+                    "business_name": new_lead.business_name,
+                    "whatsapp": new_lead.whatsapp,
+                    "segment": new_lead.segment,
+                }
+
+    # 6a. Trava em código: se pagamento for Dinheiro e ainda não foi perguntado nem informado o troco,
     # pergunta "Precisa de troco para quanto?" antes de enviar à cozinha!
-    order_data = ai_result.get("create_order")
+    order_data = None if is_platform_ayla else ai_result.get("create_order")
     if company.effective_is_open and isinstance(order_data, dict) and order_data.get("items_text"):
         pay_low = str(order_data.get("payment_method") or "").lower()
         user_low = (message_text or transcript or "").lower()
@@ -564,8 +612,89 @@ async def process_incoming_whatsapp_event(
         "ai_paused": _is_paused(conv),
         "created_order": created_order_out,
         "created_appointment": created_appointment_out,
+        "created_lead": created_lead_out,
         "delivery": delivery_res,
         "audio_delivery": audio_delivery,
+    }
+
+
+# ==============================================================================
+# CANAL OFICIAL DA PLATAFORMA (AYLA NO WHATSAPP DA CIBERCOSMOS IA)
+# ==============================================================================
+
+@router.post("/whatsapp/platform/ensure")
+async def ensure_platform_ayla_channel(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Garante o canal interno oficial da Ayla (CiberCosmos IA) para conectar QR Code no painel Super Admin."""
+    if current_user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso restrito ao Super Admin.")
+
+    res = await db.execute(select(Company).where(Company.slug == PLATFORM_AYLA_SLUG))
+    company = res.scalar_one_or_none()
+
+    # Procura credenciais da Evolution API já configuradas em alguma loja para pré-preencher automaticamente!
+    evo_url = (os.getenv("EVOLUTION_API_URL", "") or "").strip()
+    evo_key = (os.getenv("EVOLUTION_API_KEY", "") or "").strip()
+    if not evo_url or not evo_key:
+        existing_evo = await db.execute(
+            select(Company)
+            .where(Company.whatsapp_evolution_url != "")
+            .order_by(desc(Company.id))
+        )
+        donor = existing_evo.scalars().first()
+        if donor:
+            if not evo_url:
+                evo_url = (donor.whatsapp_evolution_url or "").strip()
+            if not evo_key:
+                evo_key = (donor.whatsapp_evolution_key or "").strip()
+
+    if not company:
+        company = Company(
+            slug=PLATFORM_AYLA_SLUG,
+            name="✨ CiberCosmos IA — Atendente Ayla (Oficial)",
+            tagline="Site Próprio, Cardápio Digital, Agenda Online e IA 24h no WhatsApp",
+            business_type=PLATFORM_BUSINESS_TYPE,
+            primary_color="emerald",
+            theme_mode="dark",
+            is_open=True,
+            subscription_status="active",
+            whatsapp_enabled=True,
+            whatsapp_provider="evolution" if evo_url else "simulator",
+            whatsapp_instance=PLATFORM_AYLA_SLUG,
+            whatsapp_evolution_url=evo_url,
+            whatsapp_evolution_key=evo_key,
+            whatsapp_call_auto_reply=(
+                "Olá! Aqui é a Ayla da CiberCosmos IA. Não atendemos ligações por este número, "
+                "mas pode mandar um texto ou áudio que eu te explico tudo sobre nossos sites, app e IA 24h em segundos!"
+            ),
+        )
+        db.add(company)
+        await db.commit()
+        await db.refresh(company)
+    else:
+        changed = False
+        if company.business_type != PLATFORM_BUSINESS_TYPE:
+            company.business_type = PLATFORM_BUSINESS_TYPE
+            changed = True
+        if evo_url and not (company.whatsapp_evolution_url or "").strip():
+            company.whatsapp_evolution_url = evo_url
+            if (company.whatsapp_provider or "simulator") == "simulator":
+                company.whatsapp_provider = "evolution"
+            changed = True
+        if evo_key and not (company.whatsapp_evolution_key or "").strip():
+            company.whatsapp_evolution_key = evo_key
+            changed = True
+        if changed:
+            await db.commit()
+            await db.refresh(company)
+
+    return {
+        "slug": company.slug,
+        "name": company.name,
+        "business_type": company.business_type,
+        "has_evolution_prefill": bool((company.whatsapp_evolution_url or "").strip()),
     }
 
 

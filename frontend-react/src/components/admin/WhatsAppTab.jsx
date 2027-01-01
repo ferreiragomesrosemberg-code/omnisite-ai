@@ -47,6 +47,7 @@ const PROVIDERS = [
 
 export default function WhatsAppTab({ companies, defaultSlug, role, syncTick = 0 }) {
   const dialog = useDialog();
+  const [platformChannel, setPlatformChannel] = useState(null);
   const [selectedSlug, setSelectedSlug] = useState(defaultSlug || companies[0]?.slug || "");
   const [config, setConfig] = useState({
     whatsapp_enabled: false,
@@ -137,11 +138,35 @@ export default function WhatsAppTab({ companies, defaultSlug, role, syncTick = 0
   const audioChunksRef = useRef([]);
   const fileInputRef = useRef(null);
 
+  const channelOptions = platformChannel
+    ? [platformChannel, ...companies.filter((c) => c.slug !== platformChannel.slug)]
+    : companies;
+  const isPlatformAyla = selectedSlug === "cibercosmos-ia";
+
   useEffect(() => {
-    if (!selectedSlug && companies.length > 0) {
-      setSelectedSlug(companies[0].slug);
+    if (role !== "admin") return;
+    let active = true;
+    fetch(`${API_BASE_URL}/whatsapp/platform/ensure`, {
+      method: "POST",
+      headers: getAuthHeaders(),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.slug) return;
+        setPlatformChannel(data);
+        if (!selectedSlug) setSelectedSlug(data.slug);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [role]);
+
+  useEffect(() => {
+    if (!selectedSlug && channelOptions.length > 0) {
+      setSelectedSlug(channelOptions[0].slug);
     }
-  }, [companies, selectedSlug]);
+  }, [companies, platformChannel, selectedSlug]);
 
   useEffect(() => {
     if (!selectedSlug) return;
@@ -542,13 +567,13 @@ export default function WhatsAppTab({ companies, defaultSlug, role, syncTick = 0
         </div>
 
         <div className="flex items-center gap-3">
-          {role === "admin" && companies.length > 0 && (
+          {role === "admin" && channelOptions.length > 0 && (
             <select
               value={selectedSlug}
               onChange={(e) => setSelectedSlug(e.target.value)}
               className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-semibold"
             >
-              {companies.map((c) => (
+              {channelOptions.map((c) => (
                 <option key={c.slug} value={c.slug}>
                   {c.name}
                 </option>
@@ -564,6 +589,22 @@ export default function WhatsAppTab({ companies, defaultSlug, role, syncTick = 0
           </button>
         </div>
       </div>
+
+      {isPlatformAyla && (
+        <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-cyan-950 text-white rounded-2xl border border-emerald-500/40 p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          <div className="space-y-0.5">
+            <p className="text-sm font-extrabold text-emerald-300">
+              ✨ Canal Oficial da Plataforma — Atendente Ayla Vendedora (CiberCosmos IA)
+            </p>
+            <p className="text-xs text-slate-300">
+              Este canal usa o cérebro comercial oficial da Ayla (R$ 100/mês • 0% comissão • 15 dias grátis • captura leads direto na aba Interessados) e fica oculto no Marketplace público.
+            </p>
+          </div>
+          <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+            🤖 Ayla Comercial Ativa
+          </span>
+        </div>
+      )}
 
       {/* Configuração por Loja */}
       <form onSubmit={handleSaveConfig} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-6">

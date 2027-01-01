@@ -80,7 +80,11 @@ export default function Marketplace() {
     fetchCompanies()
       .then((list) => {
         const active = (Array.isArray(list) ? list : []).filter(
-          (c) => !c.is_subscription_blocked && c.subscription_status !== "suspended"
+          (c) =>
+            !c.is_subscription_blocked &&
+            c.subscription_status !== "suspended" &&
+            c.business_type !== "platform" &&
+            c.slug !== "cibercosmos-ia"
         );
         setCompanies(active);
       })

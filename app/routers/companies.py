@@ -150,7 +150,9 @@ def _serialize_promotions(promotions) -> str:
 @router.get("/", response_model=List[CompanySchema])
 async def list_companies(db: AsyncSession = Depends(get_db)):
     """Lista todas as empresas cadastradas na plataforma (público para a vitrine)."""
-    result = await db.execute(select(Company))
+    result = await db.execute(
+        select(Company).where(Company.business_type != "platform", Company.slug != "cibercosmos-ia")
+    )
     return result.scalars().all()
 
 

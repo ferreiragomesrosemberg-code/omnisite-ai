@@ -2637,3 +2637,130 @@ async def test_ayla_desktop_https_bridge_security_and_live_commands(monkeypatch)
             headers={"Authorization": f"Bearer {admin_token}"},
         )
         assert del_co.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_platform_ayla_whatsapp_channel_and_hidden_from_public(monkeypatch):
+    from app.services.ai_service import ai_service
+
+    original_client = ai_service.client
+    ai_service.client = None
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            owner_login = await client.post(
+                "/api/auth/login",
+                data={"username": "donoa@test.com", "password": "dono123"},
+            )
+            owner_token = owner_login.json()["access_token"]
+
+            admin_login = await client.post(
+                "/api/auth/login",
+                data={"username": "admin@test.com", "password": "admin123"},
+            )
+            admin_token = admin_login.json()["access_token"]
+
+            # 1. Owner comum NÃO pode provisionar o canal oficial da plataforma -> 403
+            forb = await client.post(
+                "/api/whatsapp/platform/ensure",
+                headers={"Authorization": f"Bearer {owner_token}"},
+            )
+            assert forb.status_code == 403
+
+            # 2. Configura Evolution API numa loja existente para validar herança automática
+            await client.put(
+                "/api/companies/loja-a/whatsapp/config",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                json={
+                    "whatsapp_provider": "evolution",
+                    "whatsapp_evolution_url": "http://109.111.47.84:8080",
+                    "whatsapp_evolution_key": "chave-evolution-teste",
+                },
+            )
+
+            # 3. Super Admin cria/garante o canal oficial da CiberCosmos IA (Ayla)
+            ens = await client.post(
+                "/api/whatsapp/platform/ensure",
+                headers={"Authorization": f"Bearer {admin_token}"},
+            )
+            assert ens.status_code == 200
+            edata = ens.json()
+            assert edata["slug"] == "cibercosmos-ia"
+            assert edata["business_type"] == "platform"
+
+            # 4. Canal interno da plataforma NÃO aparece na vitrine pública /api/companies/
+            pub = await client.get("/api/companies/")
+            assert pub.status_code == 200
+            slugs = [c["slug"] for c in pub.json()]
+            assert "cibercosmos-ia" not in slugs
+
+            # 5. Config do WhatsApp da Ayla já nasce ligada e herdando URL/Key da Evolution API
+            cfg = await client.get(
+                "/api/companies/cibercosmos-ia/whatsapp/config",
+                headers={"Authorization": f"Bearer {admin_token}"},
+            )
+            assert cfg.status_code == 200
+            cdata = cfg.json()
+            assert cdata["whatsapp_enabled"] is True
+            assert cdata["whatsapp_evolution_url"] == "http://109.111.47.84:8080"
+            assert cdata["whatsapp_evolution_key"] == "chave-evolution-teste"
+
+            # 6. Simulação no canal da Ayla responde como vendedora comercial (sem pedido de comida)
+            sim = await client.post(
+                "/api/companies/cibercosmos-ia/whatsapp/simulate",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                json={
+                    "customer_phone": "5565988112233",
+                    "customer_name": "Marcos Empresário",
+                    "message": "Quanto custa a CiberCosmos IA?",
+                },
+            )
+            assert sim.status_code == 200
+            sdata = sim.json()
+            assert sdata["handled"] is True
+            assert sdata["created_order"] is None
+            assert "ayla" in sdata["reply"].lower()
+            assert "100" in sdata["reply"]
+
+            # 7. Quando Ayla captura interesse via create_lead, salva automaticamente na aba Leads
+            async def fake_ayla_lead_reply(**kwargs):
+                assert kwargs.get("business_type") == "platform"
+                return {
+                    "reply": "Perfeito, Marcos! Já anotei os dados da Padaria Sol para liberar seus 15 dias grátis!",
+                    "transcript": "",
+                    "handoff_to_human": False,
+                    "create_order": None,
+                    "create_lead": {
+                        "name": "Marcos Empresário",
+                        "business_name": "Padaria Sol",
+                        "city": "Pontes e Lacerda",
+                        "segment": "Padaria",
+                        "notes": "Quer testar o WhatsApp IA",
+                    },
+                }
+
+            monkeypatch.setattr(ai_service, "generate_whatsapp_reply", fake_ayla_lead_reply)
+            sim2 = await client.post(
+                "/api/companies/cibercosmos-ia/whatsapp/simulate",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                json={
+                    "customer_phone": "5565988112233",
+                    "customer_name": "Marcos Empresário",
+                    "message": "Quero testar na minha Padaria Sol em Pontes e Lacerda!",
+                },
+            )
+            assert sim2.status_code == 200
+            assert sim2.json()["created_lead"] is not None
+
+            leads_res = await client.get(
+                "/api/leads",
+                headers={"Authorization": f"Bearer {admin_token}"},
+            )
+            assert leads_res.status_code == 200
+            assert any(
+                l["business_name"] == "Padaria Sol" and "5565988112233" in l["whatsapp"]
+                for l in leads_res.json()
+            )
+    finally:
+        ai_service.client = original_client
+
